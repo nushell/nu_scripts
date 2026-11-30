@@ -1,7 +1,7 @@
 def complete-commands [
-    context: string
+    place: record
 ] {
-    with-env {COMP_LINE: $context} {
+    with-env {COMP_LINE: $place.buffer} {
         let completer = if ((which aws_completer | is-empty) and ("/usr/libexec/aws_completer" | path exists)) {
             "/usr/libexec/aws_completer"
         } else {
