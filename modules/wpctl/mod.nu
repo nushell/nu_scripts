@@ -6,7 +6,7 @@
 # change volume levels, set default devices, inspect object properties, and modify settings.
 @category audio
 @search-terms audio pipewire
-@complete external # PLZ use fish to complete it instead of carapace
+@complete external
 export extern main []
 
 def media [] { [audio video] }
