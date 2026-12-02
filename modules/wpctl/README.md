@@ -1,5 +1,7 @@
 # Wpctl
 
+[Wpctl](https://pipewire.pages.freedesktop.org/wireplumber)
+
 Wpctl's wrapper including completions, documentation,
 and makes some subcommands output structured Nushell data.
 
