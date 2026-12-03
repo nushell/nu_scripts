@@ -24,6 +24,7 @@
   - [progress\_bar](#progress_bar)
   - [rbenv](#rbenv)
   - [record](#record)
+  - [socialmediascraper](#socialmediascraper)
   - [system](#system)
   - [virtual\_environments](#virtual_environments)
   - [weather](#weather)
@@ -257,6 +258,10 @@ It is basically a join of the tables produced by the `lsof` command, and the nus
 
 ## [record](../stdlib-candidate/record/)
 A module to manipulate nu's record
+
+## [socialmediascraper](./socialmediascraper/)
+
+Offline search, schema inspection and synthetic request previews through the existing SocialMediaScraper Node stdio MCP client. No paid execution command or provider key; see its README for installation, dated snapshot and cost boundaries.
 
 ## [system](./system/)
 Currently holds the `clip` command which was previously incorrectly in the standard library of Nushell.
