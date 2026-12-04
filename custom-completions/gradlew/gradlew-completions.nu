@@ -1,92 +1,117 @@
-def "nu-complete gradlew" [] {
-    ./gradlew tasks
-    | lines 
-    | parse --regex '(?P<value>[a-zA-Z]+) - (?P<description>.+)'
+# Completions for the Gradle wrapper (`./gradlew`), written in the completion language.
+#
+# Tasks are Gradle's lifecycle and help tasks, plus `:project:task` for the main tasks of every
+# project settings.gradle(.kts) includes (`./gradlew tasks` is far too slow to run while typing).
+# Options that Gradle can switch off take their `--no-` form; `-Dname=value` and `-Pname=value`
+# are glued properties.
+
+# Gradle's lifecycle, build and help tasks.
+const gradle_tasks = [
+    [value description];
+    [build "Assemble and test this project"]
+    [assemble "Assemble the outputs of this project"]
+    [check "Run all checks"]
+    [test "Run the unit tests"]
+    [clean "Delete the build directory"]
+    [jar "Assemble a jar archive"]
+    [javadoc "Generate Javadoc API documentation"]
+    [run "Run this project as a JVM application"]
+    [bootRun "Run this project as a Spring Boot application"]
+    [installDebug "Install the Debug build (Android)"]
+    [assembleDebug "Assemble the Debug build (Android)"]
+    [assembleRelease "Assemble the Release build (Android)"]
+    [lint "Run lint (Android)"]
+    [dependencies "Display the declared dependencies"]
+    [dependencyInsight "Explain why a dependency is selected"]
+    [projects "Display the sub-projects"]
+    [properties "Display the properties"]
+    [tasks "Display the runnable tasks"]
+    [help "Display a help message"]
+    [init "Initialize a new Gradle build"]
+    [wrapper "Generate Gradle wrapper files"]
+    [buildEnvironment "Display the buildscript dependencies"]
+    [publish "Publish all publications"]
+    [publishToMavenLocal "Publish to the local Maven repository"]
+]
+
+# The projects settings.gradle(.kts) includes, such as `:app` or `:lib:core`.
+@refresh --watch [settings.gradle.kts settings.gradle]
+export def gradlew-projects []: nothing -> list<string> {
+    let settings = [settings.gradle.kts settings.gradle] | where {|f| $f | path exists }
+    if ($settings | is-empty) { return [] }
+    try { open --raw ($settings | first) | parse --regex `["'](?<p>:[\w:.-]+)["']` | get p | uniq } catch { [] }
 }
 
-def "nu-complete gradlew console" [] {
-    [
-        "plain" 
-        "auto" 
-        "rich" 
-        "verbose"
-    ]
+# The tasks to offer: Gradle's own, then build/test/clean/assemble of every included project.
+@refresh --watch [settings.gradle.kts settings.gradle]
+export def gradlew-tasks []: nothing -> table<value: string, description: string> {
+    let per_project = gradlew-projects | each {|p|
+        [build test clean assemble] | each {|t| {value: $"($p):($t)", description: $"($t) in ($p)"} }
+    }
+    $gradle_tasks ++ ($per_project | flatten)
 }
 
-def "nu-complete gradlew deps-verify" [] {
-    [
-        "strict" 
-        "lenient" 
-        "off"
-    ]
-}
-
-def "nu-complete gradlew warning-mode" [] {
-    [
-        "all"
-        "fail"
-        "summary"
-        "none"
-    ]
-}
-
-# Tool used to automate compilation process using gradle
+# Run Gradle tasks through the project's wrapper.
 export extern "./gradlew" [
-    task?: string@"nu-complete gradlew"
-    --help(-h)                                                              # Shows this help message.
-    --no-rebuild(-a)                                                        # Do not rebuild project dependencies.
-    --build-file(-b)                                                        # Specify the build file. [deprecated]
-    --build-cache                                                           # Enables the Gradle build cache. Gradle will try to reuse outputs from previous builds.
-    --no-build-cache                                                        # Disables the Gradle build cache.
-    --settings-file(-c)                                                     # Specify the settings file. [deprecated]
-    --configuration-cache                                                   # Enables the configuration cache. Gradle will try to reuse the build configuration from previous builds.
-    --no-configuration-cache                                                # Disables the configuration cache.
-    --configuration-cache-problems                                          # Configures how the configuration cache handles problems (fail or warn). Defaults to fail.
-    --configure-on-demand                                                   # Configure necessary projects only. Gradle will attempt to reduce configuration time for large multi-project builds. [incubating]
-    --no-configure-on-demand                                                # Disables the use of configuration on demand. [incubating]
-    --console: string@"nu-complete gradlew console"                         # Specifies which type of console output to generate. Values are 'plain', 'auto' (default), 'rich' or 'verbose'.
-    --continue                                                              # Continue task execution after a task failure.
-    --no-continue                                                           # Stop task execution after a task failure.
-    --system-prop(-D)                                                       # Set system property of the JVM (e.g. -Dmyprop=myvalue).
-    --debug(-d)                                                             # Log in debug mode (includes normal stacktrace).
-    --daemon                                                                # Uses the Gradle daemon to run the build. Starts the daemon if not running.
-    --no-daemon                                                             # Do not use the Gradle daemon to run the build. Useful occasionally if you have configured Gradle to always run with the daemon by default.
-    --export-keys                                                           # Exports the public keys used for dependency verification.
-    --dependency-verification(-F): string@"nu-complete gradlew deps-verify" # Configures the dependency verification mode. Values are 'strict', 'lenient' or 'off'.
-    --foreground                                                            # Starts the Gradle daemon in the foreground.
-    --gradle-user-home(-g)                                                  # Specifies the Gradle user home directory. Defaults to ~/.gradle
-    --init-script(-I)                                                       # Specify an initialization script.
-    --info(-i)                                                              # Set log level to info.
-    --include-build                                                         # Include the specified build in the composite.
-    --write-verification-metadata(-M)                                       # Generates checksums for dependencies used in the project (comma-separated list)
-    --dry-run(-m)                                                           # Run the builds with all task actions disabled.
-    --max-workers                                                           # Configure the number of concurrent workers Gradle is allowed to use.
-    --offline                                                               # Execute the build without accessing network resources.
-    --project-prop(-P)                                                      # Set project property for the build script (e.g. -Pmyprop=myvalue).
-    --project-dir(-p)                                                       # Specifies the start directory for Gradle. Defaults to current directory.
-    --parallel                                                              # Build projects in parallel. Gradle will attempt to determine the optimal number of executor threads to use.
-    --no-parallel                                                           # Disables parallel execution to build projects.
-    --priority                                                              # Specifies the scheduling priority for the Gradle daemon and all processes launched by it. Values are 'normal' (default) or 'low'
-    --profile                                                               # Profile build execution time and generates a report in the <build_dir>/reports/profile directory.
-    --project-cache-dir                                                     # Specify the project-specific cache directory. Defaults to .gradle in the root project directory.
-    --quiet(-q)                                                             # Log errors only.
-    --refresh-keys                                                          # Refresh the public keys used for dependency verification.
-    --rerun-tasks                                                           # Ignore previously cached task results.
-    --full-stacktrace(-S)                                                   # Print out the full (very verbose) stacktrace for all exceptions.
-    --stacktrace(-s)                                                        # Print out the stacktrace for all exceptions.
-    --scan                                                                  # Creates a build scan. Gradle will emit a warning if the build scan plugin has not been applied. (https://gradle.com/build-scans)
-    --no-scan                                                               # Disables the creation of a build scan. For more information about build scans, please visit https://gradle.com/build-scans.
-    --status                                                                # Shows status of running and recently stopped Gradle daemon(s).
-    --stop                                                                  # Stops the Gradle daemon if it is running.
-    --continuous(-t)                                                        # Enables continuous build. Gradle does not exit and will re-execute tasks when task file inputs change.
-    --refresh-dependencies(-U)                                              # Refresh the state of dependencies.
-    --update-locks                                                          # Perform a partial update of the dependency lock, letting passed in module notations change version. [incubating]
-    --show-version(-V)                                                      # Print version info and continue.
-    --version(-v)                                                           # Print version info and exit.
-    --warn(-w)                                                              # Set log level to warn.
-    --warning-mode: string@"nu-complete gradlew warning-mode"               # Specifies which mode of warnings to generate. Values are 'all', 'fail', 'summary'(default) or 'none'
-    --watch-fs                                                              # Enables watching the file system for changes, allowing data about the file system to be re-used for the next build.
-    --no-watch-fs                                                           # Disables watching the file system.
-    --write-locks                                                           # Persists dependency resolution for locked configurations, ignoring existing locking information if it exists
-    --exclude-task(-x)                                                      # Specify a task to be excluded from execution.
+    (
+        --quiet(-q)                                     # Log errors only
+        | --warn(-w)                                    # Log warnings and errors
+        | --info(-i)                                    # Log at info level
+        | --debug(-d)                                   # Log at debug level
+    )?
+    (
+        --stacktrace(-s)                                # Print the stacktrace of exceptions
+        | --full-stacktrace(-S)                         # Print the full stacktrace of exceptions
+    )?
+    --[no-]build-cache                                  # Use the Gradle build cache
+    --[no-]configuration-cache                          # Use the configuration cache
+    --configuration-cache-problems: string@[fail warn]  # How the configuration cache handles problems
+    --[no-]configure-on-demand                          # Configure only the projects needed (incubating)
+    --[no-]continue                                     # Keep running tasks after a task fails
+    --[no-]daemon                                       # Run the build in the Gradle daemon
+    --foreground                                        # Start the Gradle daemon in the foreground
+    --[no-]parallel                                     # Build projects in parallel
+    --[no-]scan                                         # Create a build scan
+    --[no-]watch-fs                                     # Watch the file system for changes
+    --console: string@[plain auto rich verbose]         # Kind of console output
+    --warning-mode: string@[all fail summary none]      # Which warnings to show
+    --priority: string@[normal low]                     # Scheduling priority of the daemon
+    --max-workers: int                                  # Number of concurrent workers
+    --dry-run(-m)                                       # Run with every task action disabled
+    --continuous(-t)                                    # Run the tasks again when their inputs change
+    --rerun-tasks                                       # Ignore the results of earlier runs
+    --profile                                           # Profile the build's execution time
+    (
+        --offline                                       # Build without network access
+        | --refresh-dependencies(-U)                    # Refresh the state of dependencies
+    )?
+    "-D<property>": string@none                         # Set a JVM system property: -Dname=value
+    "-P<property>": string@none                         # Set a project property: -Pname=value
+    --project-dir(-p): directory                        # Directory Gradle starts in
+    --project-cache-dir: directory                      # Project-specific cache directory
+    --gradle-user-home(-g): directory                   # Gradle user home (default ~/.gradle)
+    --init-script(-I)*: path                            # Initialization script to run
+    --include-build*: directory                         # Include this build in the composite
+    --build-file(-b): path                              # Build file to use (deprecated)
+    --settings-file(-c): path                           # Settings file to use (deprecated)
+    --no-rebuild(-a)                                    # Do not rebuild project dependencies
+    --dependency-verification(-F): string@[strict lenient off]  # Dependency verification mode
+    --write-verification-metadata(-M): list<string@[sha256 sha512 pgp]>  # Write dependency checksums
+    --export-keys                                       # Export the public keys used for verification
+    --refresh-keys                                      # Refresh the public keys used for verification
+    --update-locks: list<string@none>                   # Update these modules in the dependency lock
+    --write-locks                                       # Save dependency resolution for locked configurations
+    --show-version(-V)                                  # Print the version and continue
+    --exclude-task(-x)*: string@gradlew-tasks           # Leave this task out
+    ...tasks: string@gradlew-tasks                      # Tasks to run
+]
+
+# Print help or the version, or control the daemon.
+export extern "./gradlew" [
+    (
+        --help(-h)       # Print help
+        | --version(-v)  # Print the version and exit
+        | --status       # Show the running and recently stopped daemons
+        | --stop         # Stop the Gradle daemon if it is running
+    )
 ]
