@@ -1,227 +1,66 @@
 # Use IPv4 query transport only
 extern "dig" [
-
-	...args
-]
-
-# TCP mode
-extern "dig +vc +novc" [
-
-	...args
-]
-
-# TCP mode, alternate syntax
-extern "dig +tcp +notcp" [
-
-	...args
-]
-
-# Set whether to use searchlist
-extern "dig +search +nosearch" [
-
-	...args
-]
-
-# Search with intermediate results
-extern "dig +showsearch +noshowsearch" [
-
-	...args
-]
-
-# Deprecated, treated as a synonym for +[no]search
-extern "dig +defname +nodefname" [
-
-	...args
-]
-
-# Recursive mode
-extern "dig +recurse +norecurse" [
-
-	...args
-]
-
-# Dont revert to TCP for TC responses.
-extern "dig +ignore +noignore" [
-
-	...args
-]
-
-# Dont try next server on SERVFAIL
-extern "dig +fail +nofail" [
-
-	...args
-]
-
-# Try to parse even illegal messages
-extern "dig +besteffort +nobesteffort" [
-
-	...args
-]
-
-# Set AA flag in query (+[no]aaflag)
-extern "dig +aaonly +noaaonly" [
-
-	...args
-]
-
-# Set AD flag in query
-extern "dig +adflag +noadflag" [
-
-	...args
-]
-
-# Set CD flag in query
-extern "dig +cdflag +nocdflag" [
-
-	...args
-]
-
-# Control display of class in records
-extern "dig +cl +nocl" [
-
-	...args
-]
-
-# Control display of command line
-extern "dig +cmd +nocmd" [
-
-	...args
-]
-
-# Control display of comment lines
-extern "dig +comments +nocomments" [
-
-	...args
-]
-
-# Control display of question
-extern "dig +question +noquestion" [
-
-	...args
-]
-
-# Control display of answer
-extern "dig +answer +noanswer" [
-
-	...args
-]
-
-# Control display of authority
-extern "dig +authority +noauthority" [
-
-	...args
-]
-
-# Control display of additional
-extern "dig +additional +noadditional" [
-
-	...args
-]
-
-# Control display of statistics
-extern "dig +stats +nostats" [
-
-	...args
-]
-
-# Disable everything except short form of answer
-extern "dig +short +noshort" [
-
-	...args
-]
-
-# Control display of ttls in records
-extern "dig +ttlid +nottlid" [
-
-	...args
-]
-
-# Set or clear all display flags
-extern "dig +all +noall" [
-
-	...args
-]
-
-# Print question before sending
-extern "dig +qr +noqr" [
-
-	...args
-]
-
-# Search all authoritative nameservers
-extern "dig +nssearch +nonssearch" [
-
-	...args
-]
-
-# ID responders in short answers
-extern "dig +identify +noidentify" [
-
-	...args
-]
-
-# Trace delegation down from root
-extern "dig +trace +notrace" [
-
-	...args
-]
-
-# Request DNSSEC records
-extern "dig +dnssec +nodnssec" [
-
-	...args
-]
-
-# Request Name Server ID
-extern "dig +nsid +nonsid" [
-
-	...args
-]
-
-# Print records in an expanded format
-extern "dig +multiline +nomultiline" [
-
-	...args
-]
-
-# AXFR prints only one soa record
-extern "dig +onesoa +noonesoa" [
-
-	...args
-]
-
-# Set number of UDP attempts
-extern "dig +tries=" [
-
-	...args
-]
-
-# Set number of UDP retries
-extern "dig +retry=" [
-
-	...args
-]
-
-# Set query timeout
-extern "dig +time=" [
-
-	...args
-]
-
-# Set EDNS0 Max UDP packet size
-extern "dig +bufsize=" [
-
-	...args
-]
-
-# Set NDOTS value
-extern "dig +ndots=" [
-
-	...args
-]
-
-# Set EDNS version
-extern "dig +edns=" [
-
+	+vc					# TCP mode
+	+novc					# TCP mode
+	+tcp					# TCP mode, alternate syntax
+	+notcp					# TCP mode, alternate syntax
+	+search					# Set whether to use searchlist
+	+nosearch					# Set whether to use searchlist
+	+showsearch					# Search with intermediate results
+	+noshowsearch					# Search with intermediate results
+	+defname					# Deprecated, treated as a synonym for +[no]search
+	+nodefname					# Deprecated, treated as a synonym for +[no]search
+	+recurse					# Recursive mode
+	+norecurse					# Recursive mode
+	+ignore					# Dont revert to TCP for TC responses.
+	+noignore					# Dont revert to TCP for TC responses.
+	+fail					# Dont try next server on SERVFAIL
+	+nofail					# Dont try next server on SERVFAIL
+	+besteffort					# Try to parse even illegal messages
+	+nobesteffort					# Try to parse even illegal messages
+	+aaonly					# Set AA flag in query (+[no]aaflag)
+	+noaaonly					# Set AA flag in query (+[no]aaflag)
+	+adflag					# Set AD flag in query
+	+noadflag					# Set AD flag in query
+	+cdflag					# Set CD flag in query
+	+nocdflag					# Set CD flag in query
+	+cl					# Control display of class in records
+	+nocl					# Control display of class in records
+	+cmd					# Control display of command line
+	+nocmd					# Control display of command line
+	+comments					# Control display of comment lines
+	+nocomments					# Control display of comment lines
+	+question					# Control display of question
+	+noquestion					# Control display of question
+	+answer					# Control display of answer
+	+noanswer					# Control display of answer
+	+authority					# Control display of authority
+	+noauthority					# Control display of authority
+	+additional					# Control display of additional
+	+noadditional					# Control display of additional
+	+stats					# Control display of statistics
+	+nostats					# Control display of statistics
+	+short					# Disable everything except short form of answer
+	+noshort					# Disable everything except short form of answer
+	+ttlid					# Control display of ttls in records
+	+nottlid					# Control display of ttls in records
+	+all					# Set or clear all display flags
+	+noall					# Set or clear all display flags
+	+qr					# Print question before sending
+	+noqr					# Print question before sending
+	+nssearch					# Search all authoritative nameservers
+	+nonssearch					# Search all authoritative nameservers
+	+identify					# ID responders in short answers
+	+noidentify					# ID responders in short answers
+	+trace					# Trace delegation down from root
+	+notrace					# Trace delegation down from root
+	+dnssec					# Request DNSSEC records
+	+nodnssec					# Request DNSSEC records
+	+nsid					# Request Name Server ID
+	+nonsid					# Request Name Server ID
+	+multiline					# Print records in an expanded format
+	+nomultiline					# Print records in an expanded format
+	+onesoa					# AXFR prints only one soa record
+	+noonesoa					# AXFR prints only one soa record
 	...args
 ]

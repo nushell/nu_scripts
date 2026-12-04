@@ -1,41 +1,10 @@
-# Specify the list of choices to be created
-extern "choice /c" [
-
-	...args
-]
-
-# Hide the list of choices
-extern "choice /n" [
-
-	...args
-]
-
-# Specify that the choices are case-sensitive
-extern "choice /cs" [
-
-	...args
-]
-
-# Specify the number of seconds
-extern "choice /t" [
-
-	...args
-]
-
-# Specify the default choice
-extern "choice /d" [
-
-	...args
-]
-
-# Specify a message
-extern "choice /m" [
-
-	...args
-]
-
-# Show help
-extern "choice /?" [
-
+extern "choice" [
+	/c					# Specify the list of choices to be created
+	/n					# Hide the list of choices
+	/cs					# Specify that the choices are case-sensitive
+	/t					# Specify the number of seconds
+	/d					# Specify the default choice
+	/m					# Specify a message
+	"/?"					# Show help
 	...args
 ]
