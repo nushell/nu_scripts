@@ -1,9 +1,9 @@
 # Converts specific JSON to JSON schema.
 def to-json-schema [schema: int, url: string, json: string] {
-    if ($schema != 4 or $schema != 7) {
+    if $schema not-in [4 7] {
         error make { msg: $"'http://json-schema.org/draft-0($schema)/schema' is not supported yet." }
     }
-    if url == "" {
+    if $url == "" {
         error make { msg: "Documentation url can't be empty." }
     }
 
