@@ -1,99 +1,55 @@
-# nu-version: 0.102.0
+# Completions for lftp, written in the completion language.
+#
+# The site is typed: `sftp://`, `fish://`, `ftp://`… URLs complete the hosts ssh knows (its
+# configuration, `known_hosts` and `/etc/hosts`, see `../ssh/ssh-hosts.nu`), and `bm:` the
+# bookmarks of lftp. `-u` reads `user[,password]`.
 
-module lftp-completion-utils {
-    def extract-host []: list<string> -> record<name: string, addr: string> {
-        # Host is a list of lines, like:
-        # ╭───┬──────────────────────────────╮
-        # │ 0 │ Host quanweb                 │
-        # │ 1 │     User quan                │
-        # │ 2 │     Hostname quan.hoabinh.vn │
-        # │ 3 │     # ProxyJump farmb-omz    │
-        # │ 4 │                              │
-        # ╰───┴──────────────────────────────╯
-        let host = $in
-        let $first_line = try { $host | first | str trim } catch { null }
-        # Don't accept blocks like "Host *"
-        if ($first_line | is-empty) or '*' in $first_line {
-            null
-        } else {
-            let name = $first_line |  split row -r '\s+' | get 1
-            # May not contain hostname
-            match ($host | slice 1.. | find -ir '^\s*Hostname\s') {
-                [] => null,
-                $addr => { name: $name, addr: ($addr | str trim | split row -n 2 -r '\s+' | get 1) }
-            }
-        }
-    }
+use ../ssh/ssh-hosts.nu *
 
-    # Process a SSH config file
-    export def process []: string -> record<hosts: list<record<name: string, addr: string>>, includes: list<string>> {
-        let lines = $in | lines
-        # Get 'Include' lines
-        let include_lines = $lines | find -n -ir '^Include\s' | str trim | each { $in | split row -n 2 -r '\s+' | get 1 | str trim -c '"'}
-        # Find "Host" blocks
-        let marks = $lines | enumerate | find -n -ir '^Host\s'
-        let mark_indices = $marks | get index | append ($lines | length)
-        let hosts = $mark_indices | window 2 | each {|w| $lines | slice $w.0..<($w.1) }
-        {
-            hosts: ($hosts | each { $in | extract-host }),
-            includes: $include_lines
-        }
-    }
-
-    export def get-ssh-sites []: nothing -> table<value: string, description: string> {
-      let files = [
-          '/etc/ssh/ssh_config',
-          '~/.ssh/config'
-      ] | where {|file| $file | path exists }
-
-
-      let first_result: record<hosts: list<record<name: string, addr: string>>, includes: list<string>> = $files | par-each {|file|
-          let folder = $file | path expand | path dirname
-          let r = $file | open --raw | process
-          $r | update includes { each {|f| $folder | path join $f } }
-      } | reduce {|it| merge deep $it --strategy=append }
-
-      let $includes: list<string> = $first_result.includes | each {|f|
-          if '*' in $f {
-              glob $f
-          } else if ($f | path exists) {
-              [$f]
-          } else []
-      } | flatten
-
-      # Process include files
-      let included_hosts: list<record<name: string, addr: string>> = (if ($includes | is-empty) { [] } else {
-          let second_result = $includes | par-each {|p| $p | open --raw | process } | reduce {|it| merge deep $it --strategy=append }
-          $second_result.hosts
-      })
-
-      let hosts = $first_result.hosts ++ $included_hosts
-      $hosts | each {|h| [$"sftp://($h.name)" $"fish://($h.name)"] | wrap value | insert description $h.addr } | flatten
-    }
-
-    export def get-bookmark-sites []: nothing -> table<value: string, description: string> {
-      const FILE_PATH = '~/.local/share/lftp/bookmarks' | path expand
-      let sites = try { open --raw $FILE_PATH | lines } catch { [] }
-        | split column -n 2 -r \s+ value description
-      $sites | update value { $"bm:($in)" }
-    }
+# The hosts ssh knows, with where each is known from.
+@refresh --watch [~/.ssh/config ~/.ssh/known_hosts /etc/ssh/ssh_config /etc/hosts]
+def lftp-hosts []: nothing -> table<host: string, description: string> {
+    ssh-known-hosts
 }
 
-
-def "nu-complete lftp-site" [] {
-  use lftp-completion-utils get-ssh-sites
-  use lftp-completion-utils get-bookmark-sites
-  get-ssh-sites | append (get-bookmark-sites)
+# The bookmarks of lftp, with their URL.
+@refresh --watch [~/.local/share/lftp/bookmarks ~/.lftp/bookmarks]
+export def lftp-bookmarks []: nothing -> table<value: string, description: string> {
+    [~/.local/share/lftp/bookmarks ~/.lftp/bookmarks]
+    | each { path expand }
+    | where {|f| $f | path exists }
+    | each {|f| try { open --raw $f | lines | where $it != '' | split column --number 2 --regex '\s+' value description } catch { [] } }
+    | flatten
 }
 
-export extern 'lftp' [
-  -c: string                             # Execute the commands and exit
-  -d                                     # Switch on debugging mode
-  -e: string                             # Execute the command just after selecting
-  -p: int                                # Use the port for connection
-  -u: string                             # Use the user/password for authentication
-  --norc                                 # Don't execute rc files from the home directory
-  --help                                 # Print the help and exit
-  --version                              # Print lftp version and exit
-  site?: string@"nu-complete lftp-site"  # Host name, URL or bookmark name
+# A site: a protocol URL `proto://[user@]host[:port][/path]`, a bookmark `bm:name`, or a host.
+type lftp-site = [string@[sftp:// fish:// ftp:// ftps:// http:// https:// hftp:// torrent://] (user: string@users "@")? host: string@lftp-hosts.host (":" port: int)? ("/" text)?]
+               | ["bm:" string@lftp-bookmarks]
+               | [host: string@lftp-hosts.host]
+
+# A login: `user[,password]`.
+type lftp-login = [user: string@users ("," text)?]
+
+# Transfer files over FTP, SFTP, HTTP and more.
+export extern lftp [
+    (
+        -c: string@none     # Run these commands and exit
+        | -f: path          # Run the commands in this file and exit
+    )?
+    -e: string@none         # Run these commands after connecting
+    -d                      # Switch on debugging
+    -p: int                 # Port to connect to
+    --user(-u): lftp-login  # User and password to log in with: user[,password]
+    --env-password          # Take the password from LFTP_PASSWORD
+    --norc                  # Do not run the rc files of the home directory
+    --rcfile*: path         # Run the commands in this rc file
+    site?: lftp-site        # Host, URL or bm:bookmark
+]
+
+# Print help or the version.
+export extern lftp [
+    (
+        --help(-h)       # Print help and exit
+        | --version(-v)  # Print the version and exit
+    )
 ]
