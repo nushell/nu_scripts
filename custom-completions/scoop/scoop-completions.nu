@@ -1,763 +1,602 @@
-# author: e2dk4r
+# Completions for scoop, the Windows command-line installer, written in the completion language.
+#
+# Apps, buckets, shims and commands are read from scoop's directories ($env.SCOOP or root_path
+# in ~/.config/scoop/config.json, else ~/scoop; $env.SCOOP_GLOBAL or global_path, else
+# %ProgramData%\scoop): installed apps from apps/, manifests from buckets/*/bucket/, commands
+# and their summaries from scoop's libexec, known buckets from its buckets.json. Aliases come
+# from `scoop alias list`. `scoop list` and `scoop search` are commands that return tables.
+# Originally by e2dk4r.
 
-################################################################
-# FUNCTIONS
-################################################################
-
-# list of supported architecture
-def scoopArches [] {
-  ["32bit" "64bit"]
+# scoop's configuration, or an empty record.
+def scoop-config []: nothing -> record {
+    try { open ('~/.config/scoop/config.json' | path expand) } catch { {} }
 }
 
-# list of all installed apps
-def scoopInstalledApps [] {
-  let localAppDir = if ('SCOOP' in $env) {
-    [$env.SCOOP 'apps'] | path join
-  } else {
-    [$env.USERPROFILE 'scoop' 'apps'] | path join
-  }
-  let localApps = (ls $localAppDir | get name | path basename)
-
-  let globalAppDir = if ('SCOOP_GLOBAL' in $env) {
-    [$env.SCOOP_GLOBAL 'apps'] | path join
-  } else {
-    [$env.ProgramData 'scoop' 'apps'] | path join
-  }
-  let globalApps = if ($globalAppDir | path exists) { ls $globalAppDir | get name | path basename }
-
-  $localApps | append $globalApps
+# Where scoop keeps the apps of the user.
+def scoop-root []: nothing -> path {
+    $env.SCOOP? | default (scoop-config | get -o root_path) | default ($env.USERPROFILE? | default $nu.home-dir | path join scoop)
 }
 
-# list of all installed apps with star
-def scoopInstalledAppsWithStar [] {
-  scoopInstalledApps | prepend '*'
+# Where scoop keeps the apps installed with --global.
+def scoop-global-root []: nothing -> path {
+    $env.SCOOP_GLOBAL? | default (scoop-config | get -o global_path) | default ($env.ProgramData? | default 'C:\ProgramData' | path join scoop)
 }
 
-# list of all manifests from all buckets
-def scoopAllApps [] {
-  let bucketsDir = if ('SCOOP' in $env) {
-    [$env.SCOOP 'buckets'] | path join
-  } else {
-    [$env.USERPROFILE 'scoop' 'buckets'] | path join
-  }
-  (ls -s $bucketsDir | get name) | each {|bucket| ls ([$bucketsDir $bucket 'bucket'] | path join) | get name | path parse | where extension == json | get stem } | flatten | uniq
+# The names of the entries of a directory, or none when it doesn't exist.
+def entries-of [dir: path]: nothing -> list<string> {
+    if not ($dir | path exists) { return [] }
+    try { ls $dir | get name | path basename } catch { [] }
 }
 
-# list of all apps that are not installed
-def scoopAvailableApps [] {
-  let all = (scoopAllApps)
-  let installed = (scoopInstalledApps)
-
-  $all | where $it not-in $installed
+# The installed apps, the global ones marked.
+@refresh once
+def scoop-installed []: nothing -> table<value: string, description: string> {
+    let local = entries-of (scoop-root | path join apps) | where $it != scoop | each {|a| {value: $a, description: 'Installed'} }
+    let global = entries-of (scoop-global-root | path join apps) | each {|a| {value: $a, description: 'Installed globally'} }
+    $local ++ $global
 }
 
-# list of all config options
-def scoopConfigs [] {
-  [
-    'use_external_7zip'
-    'use_lessmsi'
-    'use_sqlite_cache'
-    'no_junction'
-    'scoop_repo'
-    'scoop_branch'
-    'proxy'
-    'autostash_on_conflict'
-    'default_architecture'
-    'debug'
-    'force_update'
-    'show_update_log'
-    'show_manifest'
-    'shim'
-    'root_path'
-    'global_path'
-    'cache_path'
-    'gh_token'
-    'virustotal_api_key'
-    'cat_style'
-    'ignore_running_processes'
-    'private_hosts'
-    'hold_update_until'
-    'update_nightly'
-    'use_isolated_path'
-    'aria2-enabled'
-    'aria2-warning-enabled'
-    'aria2-retry-wait'
-    'aria2-split'
-    'aria2-max-connection-per-server'
-    'aria2-min-split-size'
-    'aria2-options'
-  ]
+# The installed apps, and `*` for all of them.
+@refresh once
+def scoop-installed-or-all []: nothing -> table<value: string, description: string> {
+    [{value: '*', description: 'Every installed app'}] ++ (scoop-installed)
 }
 
-# boolean as strings
-def scoopBooleans [] {
-  ["'true'" "'false'" ' ']
-}
-
-def scoopRepos [] {
-  [
-    'https://github.com/ScoopInstaller/Scoop'
-  ]
-}
-
-def scoopBranches [] {
-  ['master' 'develop']
-}
-
-def scoopShimBuilds [] {
-  ['kiennq' 'scoopcs' '71']
-}
-
-def scoopCommands [] {
-  let libexecDir = if ('SCOOP' in $env) {
-    [$env.SCOOP 'apps' 'scoop' 'current' 'libexec'] | path join
-  } else {
-    [$env.USERPROFILE 'scoop' 'apps' 'scoop' 'current' 'libexec'] | path join
-  }
-
-  let commands = (
-    ls $libexecDir
-    | each {|command|
-      [
-        [value description];
-        [
-          # eg. scoop-help.ps1 -> help
-          ($command.name | path parse | get stem | str substring 6..)
-          # second line is starts with '# Summary: '
-          # eg. '# Summary: Install apps' -> 'Install apps'
-          (open $command.name | lines | skip 1 | first | str substring 11..)
-        ]
-      ]
+# Every app of the added buckets, with its bucket.
+@refresh once
+def scoop-manifests []: nothing -> table<value: string, description: string> {
+    let buckets = scoop-root | path join buckets
+    entries-of $buckets
+    | each {|bucket|
+        entries-of ($buckets | path join $bucket bucket)
+        | where $it ends-with '.json'
+        | each {|f| {value: ($f | str substring 0..<(-5)), description: $'From ($bucket)'} }
     }
     | flatten
-  )
-  $commands
+    | uniq-by value
 }
 
-def scoopAliases [] {
-  scoop alias list | str trim | lines | slice 2.. | split column " " | get column0
+# The apps of the added buckets that are not installed.
+@refresh once
+def scoop-available []: nothing -> table<value: string, description: string> {
+    let installed = scoop-installed | get value
+    scoop-manifests | where value not-in $installed
 }
 
-def batStyles [] {
-  ['default' 'auto' 'full' 'plain' 'changes' 'header' 'header-filename' 'header-filesize' 'grid' 'rule' 'numbers' 'snip']
+# The shims, local and global.
+@refresh once
+def scoop-shims []: nothing -> table<value: string, description: string> {
+    let local = entries-of (scoop-root | path join shims) | where $it ends-with '.shim' | each {|s| {value: ($s | str substring 0..<(-5)), description: 'Shim'} }
+    let global = entries-of (scoop-global-root | path join shims) | where $it ends-with '.shim' | each {|s| {value: ($s | str substring 0..<(-5)), description: 'Global shim'} }
+    $local ++ $global | uniq-by value | sort-by value
 }
 
-def scoopShims [] {
-  let localShimDir = if ('SCOOP' in $env) { [$env.SCOOP 'shims'] | path join } else if (scoop config root_path | path exists) { scoop config root_path } else { [$env.USERPROFILE 'scoop' 'shims'] | path join }
-  let localShims = if ($localShimDir | path exists) { ls $localShimDir | get name | path parse | select stem extension | where extension == shim | get stem } else { [] }
-
-  let globalShimDir = if ('SCOOP_GLOBAL' in $env) { [$env.SCOOP_GLOBAL 'shims'] | path join } else if (scoop config global_path | path exists) { scoop config global_path } else { [$env.ProgramData 'scoop' 'shims'] | path join }
-  let globalShims = if ($globalShimDir | path exists) { ls $globalShimDir | get name | path parse | select stem extension | where extension == shim | get stem } else { [] }
-
-  $localShims | append $globalShims | uniq | sort
+# The aliases, with the command each runs, as `scoop alias list` prints them.
+@refresh --watch [~/.config/scoop/config.json]
+def scoop-aliases []: nothing -> table<value: string, description: string> {
+    let out = try { ^scoop alias list | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    $out.stdout | lines | skip 2 | str trim | where $it != ''
+    | parse --regex '^(?<value>\S+)\s+(?<description>.*)$'
 }
 
-################################################################
-# scoop
-################################################################
-
-# Windows command line installer
-export extern "scoop" [
-  alias?: string@scoopCommands # available scoop commands and aliases
-  --help (-h) # Show help for this command.
-  --version (-v) # Show current scoop and added buckets versions
-]
-
-################################################################
-# scoop list
-################################################################
-export def "scoop list" [
-  query?: string@scoopInstalledApps
-] {
-  let result = (^scoop list ($query | default "") | complete)
-  if $result.exit_code == 0 {
-    ($result.stdout | decode utf-8)
-    | lines
-    | skip 4
-    | parse -r '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<updated>\S+\s+\S+)\s+(?P<info>\S+)?'
-  }
-}
-################################################################
-# scoop uninstall
-################################################################
-
-# Uninstall specified application(s).
-export extern "scoop uninstall" [
-  app?: string@scoopInstalledApps # app that will be uninstalled
-  --help (-h) # Show help for this command.
-  --global (-g) # Uninstall a globally installed application(s).
-  --purge (-p) # Persisted data will be removed. Normally when application is being uninstalled, the data defined in persist property/manually persisted are kept.
-]
-
-################################################################
-# scoop cleanup
-################################################################
-
-# Perform cleanup on specified installed application(s) by removing old/not actively used versions.
-export extern "scoop cleanup" [
-  app?: string@scoopInstalledAppsWithStar # app that will be cleaned
-  --help (-h) # Show help for this command.
-  --all (-a) # Cleanup all apps (alternative to '*')
-  --global (-g) # Perform cleanup on globally installed application(s). (Include them if '*' is used)
-  --cache (-k) # Remove outdated download cache. This will keep only the latest version cached.
-]
-
-################################################################
-# scoop info
-################################################################
-
-# Display information about an application.
-export extern "scoop info" [
-  app?: string@scoopAllApps # app that will be questioned
-  --verbose (-v) # Show full paths and URLs
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop update
-################################################################
-
-# Update installed application(s), or scoop itself.
-export extern "scoop update" [
-  app?: string@scoopInstalledAppsWithStar # which apps
-  --help (-h) # Show help for this command.
-  --force (-f) # Force update even when there is not a newer version.
-  --global (-g) # Update a globally installed application(s).
-  --independent (-i) # Do not install dependencies automatically.
-  --no-cache (-k) # Do not use the download cache.
-  --skip (-s) # Skip hash validation (use with caution!).
-  --quiet (-q) # Hide extraneous messages.
-  --all (-a) # Update all apps (alternative to '*')
-]
-
-################################################################
-# scoop install
-################################################################
-
-# Install specific application(s).
-export extern "scoop install" [
-  app?: string@scoopAvailableApps # which apps
-  --arch (-a): string@scoopArches # Use the specified architecture, if the application's manifest supports it.
-  --help (-h) # Show help for this command.
-  --global (-g) # Install the application(s) globally.
-  --independent (-i) # Do not install dependencies automatically.
-  --no-cache (-k) # Do not use the download cache.
-  --skip (-s) # Skip hash validation (use with caution!).
-  --no-update-scoop (-u) # Don't update Scoop before installing if it's outdated
-]
-
-################################################################
-# scoop status
-################################################################
-
-# Show status and check for new app versions.
-export extern "scoop status" [
-  --help (-h) # Show help for this command.
-  --local (-l) # Checks the status for only the locally installed apps, and disables remote fetching/checking for Scoop and buckets
-]
-
-################################################################
-# scoop help
-################################################################
-
-# Show help for scoop
-export extern "scoop help" [
-  --help (-h) # Show help for this command.
-
-  command?: string@scoopCommands # Show help for the specified command
-]
-
-################################################################
-# scoop alias
-################################################################
-
-# Add, remove or list Scoop aliases
-export extern "scoop alias" [
-  --help (-h) # Show help for this command.
-]
-
-# add an alias
-export extern "scoop alias add" [
-  name: string # name of the alias
-  command: string # scoop command
-  description?: string # description of the alias
-]
-
-# list all aliases
-export extern "scoop alias list" [
-  --verbose (-v) # Show alias description and table headers (works only for 'list')
-]
-
-# remove an alias
-export extern "scoop alias rm" [
-  name: string@scoopAliases # alias that will be removed
-]
-
-################################################################
-# scoop shim
-################################################################
-
-# Manipulate Scoop shims
-export extern "scoop shim" [
-  --help (-h) # Show help for this command.
-]
-
-# add a custom shim
-export extern "scoop shim add" [
-  shim_name: string # name of the shim
-  command_path: path # path to executable
-  cmd_args # additional command arguments
-  --global (-g) # Manipulate global shim(s)
-]
-
-# remove shims (CAUTION: this could remove shims added by an app manifest)
-export extern "scoop shim rm" [
-  shim_name: string@scoopShims # shim that will be removed
-  --global (-g) # Manipulate global shim(s)
-]
-
-# list all shims or matching shims
-export extern "scoop shim list" [
-  pattern?: string # list only matching shims
-  --global (-g) # Manipulate global shim(s)
-]
-
-# show a shim's information
-export extern "scoop shim info" [
-  shim_name: string@scoopShims # shim info to retrieve
-  --global (-g) # Manipulate global shim(s)
-]
-
-# alternate a shim's target source
-export extern "scoop shim alter" [
-  shim_name: string@scoopShims # shim that will be alternated
-  --global (-g) # Manipulate global shim(s)
-]
-
-################################################################
-# scoop which
-################################################################
-
-# Locate the path to a shim/executable that was installed with Scoop (similar to 'which' on Linux)
-export extern "scoop which" [
-  command: string # executable name with .exe
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop cat
-################################################################
-
-# Show content of specified manifest.
-export extern "scoop cat" [
-  app?: string@scoopAllApps # app that will be shown
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop checkup
-################################################################
-
-# Performs a series of diagnostic tests to try to identify things that may cause problems with Scoop.
-export extern "scoop checkup" [
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop home
-################################################################
-
-# Opens the app homepage
-export extern "scoop home" [
-  app?: string@scoopAllApps # app that will be shown
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop config ...
-################################################################
-
-# Get or set configuration values
-export extern "scoop config" [
-  --help (-h) # Show help for this command.
-]
-
-# External 7zip (from path) will be used for archives extraction.
-export extern "scoop config use_external_7zip" [
-  value?: string@scoopBooleans
-]
-
-# Prefer lessmsi utility over native msiexec.
-export extern "scoop config use_lessmsi" [
-  value?: string@scoopBooleans
-]
-
-# Use SQLite database for caching.
-export extern "scoop config use_sqlite_cache" [
-  value?: string@scoopBooleans
-]
-
-# The 'current' version alias will not be used.
-export extern "scoop config no_junction" [
-  value?: string@scoopBooleans
-]
-
-# Git repository containing scoop source code.
-export extern "scoop config scoop_repo" [
-  value?: string@scoopRepos
-]
-
-# Allow to use different branch than master.
-export extern "scoop config scoop_branch" [
-  value?: string@scoopBranches
-]
-
-# [username:password@]host:port
-export extern "scoop config proxy" [
-  value?: string
-]
-
-# When a conflict is detected during updating, Scoop will auto-stash the uncommitted changes.
-export extern "scoop config autostash_on_conflict" [
-  value?: string@scoopBooleans
-]
-
-# Allow to configure preferred architecture for application installation. If not specified, architecture is determined by system.
-export extern "scoop config default_architecture" [
-  value?: string@scoopArches
-]
-
-# Additional and detailed output will be shown.
-export extern "scoop config debug" [
-  value?: string@scoopBooleans
-]
-
-# Force apps updating to bucket's version.
-export extern "scoop config force_update" [
-  value?: string@scoopBooleans
-]
-
-# Do not show changed commits on 'scoop update'
-export extern "scoop config show_update_log" [
-  value?: string@scoopBooleans
-]
-
-# Displays the manifest of every app that's about to be installed, then asks user if they wish to proceed.
-export extern "scoop config show_manifest" [
-  value?: string@scoopBooleans
-]
-
-# Choose scoop shim build.
-export extern "scoop config shim" [
-  value?: string@scoopShimBuilds
-]
-
-# Path to Scoop root directory.
-export extern "scoop config root_path" [
-  value?: directory
-]
-
-# Path to Scoop root directory for global apps.
-export extern "scoop config global_path" [
-  value?: directory
-]
-
-# For downloads, defaults to 'cache' folder under Scoop root directory.
-export extern "scoop config cache_path" [
-  value?: directory
-]
-
-# GitHub API token used to make authenticated requests.
-export extern "scoop config gh_token" [
-  value?: string
-]
-
-# API key used for uploading/scanning files using virustotal.
-export extern "scoop config virustotal_api_key" [
-  value?: string
-]
-
-# "scoop cat" display style. requires "bat" to be installed.
-export extern "scoop config cat_style" [
-  value?: string@batStyles
-]
-
-# Discard application running messages when reset, uninstall or update
-export extern "scoop config ignore_running_processes" [
-  value?: string@scoopBooleans
-]
-
-# Array of private hosts that need additional authentication.
-export extern "scoop config private_hosts" [
-  value?: string
-]
-
-# Disable/Hold Scoop self-updates, until the specified date.
-export extern "scoop config hold_update_until" [
-  value?: string
-]
-
-# Nightly version will be updated after one day if this is set to $true.
-export extern "scoop config update_nightly" [
-  value?: string@scoopBooleans
-]
-
-# When set to $true, Scoop will use `SCOOP_PATH` environment variable to store apps' `PATH`s.
-export extern "scoop config use_isolated_path" [
-  value?: string@scoopBooleans
-]
-
-# Aria2c will be used for downloading of artifacts.
-export extern "scoop config aria2-enabled" [
-  value?: string@scoopBooleans
-]
-
-# Disable Aria2c warning which is shown while downloading.
-export extern "scoop config aria2-warning-enabled" [
-  value?: string@scoopBooleans
-]
-
-# Number of seconds to wait between retries.
-export extern "scoop config aria2-retry-wait" [
-  value?: number
-]
-
-# Number of connections used for download.
-export extern "scoop config aria2-split" [
-  value?: number
-]
-
-# The maximum number of connections to one server for each download.
-export extern "scoop config aria2-max-connection-per-server" [
-  value?: number
-]
-
-# Downloaded files will be split by this configured size and downloaded using multiple connections.
-export extern "scoop config aria2-min-split-size" [
-  value?: string
-]
-
-# Array of additional aria2 options.
-export extern "scoop config aria2-options" [
-  value?: string
-]
-
-# Remove a configuration setting
-export extern "scoop config rm" [
-  name: string@scoopConfigs # configuration setting that will be removed
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop hold
-################################################################
-
-# Hold an app to disable updates
-export extern "scoop hold" [
-  app?: string@scoopInstalledApps # app that will be hold back
-  --global (-g) # Hold globally installed apps
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop unhold
-################################################################
-
-# Unhold an app to enable updates
-export extern "scoop unhold" [
-  app?: string@scoopInstalledApps # app that will be unhold back
-  --global (-g) # Unhold globally installed apps
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop depends
-################################################################
-
-# List dependencies for an app, in the order they'll be installed
-export extern "scoop depends" [
-  app?: string@scoopAllApps # app in question
-  --arch (-a): string@scoopArches # Use the specified architecture, if the application's manifest supports it.
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop export
-################################################################
-
-# Exports installed apps, buckets (and optionally configs) in JSON format
-export extern "scoop export" [
-  --config (-c) # Export the Scoop configuration file too
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop import
-################################################################
-
-# Imports apps, buckets and configs from a Scoopfile in JSON format
-export extern "scoop import" [
-  file: path # path to Scoopfile
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop reset
-################################################################
-
-# Reset an app to resolve conflicts
-export extern "scoop reset" [
-  app?: string@scoopInstalledAppsWithStar # app that will be reset
-  --all (-a) # Reset all apps. (alternative to '*')
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop prefix
-################################################################
-
-# Returns the path to the specified app
-export extern "scoop prefix" [
-  app?: string@scoopInstalledApps # app in question
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop create
-################################################################
-
-# Create a custom app manifest
-export extern "scoop create" [
-  url: string # url of manifest
-  --help (-h) # Show help for this command.
-]
-
-################################################################
-# scoop search
-################################################################
-
-# Search available apps
-export def "scoop search" [
-  query?: string # Show app names that match the query
-] {
-    let output = (
-    ^scoop search ($query | default "")
-    | complete
-    | if $in.exit_code == 0 {
-      $in.stdout
-      | lines
-      | skip 4
-      | parse -r '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<binaries>.+)?'
+# scoop's commands, from its libexec scripts with their summaries, and the aliases.
+@refresh once
+def scoop-commands []: nothing -> table<value: string, description: string> {
+    let libexec = scoop-root | path join apps scoop current libexec
+    let commands = entries-of $libexec
+    | where $it =~ '^scoop-.*\.ps1$'
+    | each {|f|
+        let summary = try { open --raw ($libexec | path join $f) | lines | where $it starts-with '# Summary: ' | first | str substring 11.. } catch { '' }
+        {value: ($f | str substring 6..<(-4)), description: $summary}
     }
-  )
-
-  if ($output | is-empty) {
-    print $"(ansi yellow)WARN  No matches found."
-  } else {
-    $output
-  }
+    $commands ++ (scoop-aliases | update description {|a| $'Alias for ($a.description)' })
 }
 
-################################################################
-# scoop cache ...
-################################################################
-
-# Show the download cache
-export extern "scoop cache" [
-  apps: string@scoopInstalledAppsWithStar # apps in question
-  --help (-h) # Show help for this command.
+# The commands with an extern of their own below.
+const scoop_routes = [
+    alias bucket cache cat checkup cleanup config create depends download export help hold home import
+    info install list prefix reset search shim status unhold uninstall update virustotal which
 ]
 
-# Show the download cache
-export extern "scoop cache show" [
-  apps: string@scoopInstalledAppsWithStar # apps in question
-]
-
-# Clear the download cache
-export extern "scoop cache rm" [
-  apps?: string@scoopInstalledAppsWithStar # apps in question
-  --all (-a) # Clear all apps (alternative to '*')
-]
-
-################################################################
-# scoop download
-################################################################
-
-# Download apps in the cache folder and verify hashes
-export extern "scoop download" [
-  app?: string@scoopAvailableApps # apps in question
-  --help (-h) # Show help for this command.
-  --force (-f) # Force download (overwrite cache)
-  --no-hash-check (-h) # Skip hash verification (use with caution!)
-  --no-update-scoop (-u) # Don't update Scoop before downloading if it's outdated
-  --arch (-a): string@scoopArches # Use the specified architecture, if the app supports it
-]
-
-################################################################
-# scoop bucket ...
-################################################################
-
-def scoopKnownBuckets [] {
-  ["main" "extras" "versions" "nirsoft" "php" "nerd-fonts" "nonportable" "java" "games" "sysinternals"]
+# The commands and aliases without an extern of their own.
+@refresh once
+def scoop-other-commands []: nothing -> table<value: string, description: string> {
+    scoop-commands | where value not-in $scoop_routes
 }
 
-def scoopInstalledBuckets [] {
-  let bucketsDir = if ('SCOOP' in $env) {
-    [$env.SCOOP 'buckets'] | path join
-  } else {
-    [$env.USERPROFILE 'scoop' 'buckets'] | path join
-  }
-
-  let buckets = (ls $bucketsDir | get name | path basename)
-  $buckets
+# The buckets scoop knows by name, from its buckets.json.
+@refresh once
+def scoop-known-buckets []: nothing -> table<value: string, description: string> {
+    let file = scoop-root | path join apps scoop current buckets.json
+    try {
+        open $file | transpose value description
+    } catch {
+        [main extras versions nirsoft php nerd-fonts nonportable java games sysinternals] | each {|b| {value: $b, description: 'Known bucket'} }
+    }
 }
 
-def scoopAvailableBuckets [] {
-  let known = (scoopKnownBuckets)
-  let installed = (scoopInstalledBuckets)
-
-  $known | where $it not-in $installed
+# The added buckets.
+@refresh once
+def scoop-buckets []: nothing -> table<value: string, description: string> {
+    entries-of (scoop-root | path join buckets) | each {|b| {value: $b, description: 'Added bucket'} }
 }
 
-# Add, list or remove buckets.
+# The known buckets not added yet.
+@refresh once
+def scoop-addable-buckets []: nothing -> table<value: string, description: string> {
+    let added = scoop-buckets | get value
+    scoop-known-buckets | where value not-in $added
+}
+
+const scoop_arches = [32bit 64bit arm64]
+
+const scoop_settings = [
+    [value description];
+    [use_external_7zip "Extract archives with an external 7zip from PATH"]
+    [use_lessmsi "Prefer lessmsi over msiexec"]
+    [use_sqlite_cache "Cache manifests in an SQLite database"]
+    [no_junction "Don't use the 'current' version alias"]
+    [scoop_repo "Git repository of scoop's source"]
+    [scoop_branch "Branch of scoop's repository to use"]
+    [proxy "Proxy: [username:password@]host:port"]
+    [autostash_on_conflict "Stash uncommitted changes when updating conflicts"]
+    [default_architecture "Architecture to install apps for"]
+    [debug "Show additional, detailed output"]
+    [force_update "Force updating apps to the bucket's version"]
+    [show_update_log "Show the changed commits on scoop update"]
+    [show_manifest "Show each manifest before installing and ask to proceed"]
+    [shim "The shim build to use"]
+    [root_path "Scoop's root directory"]
+    [global_path "Scoop's root directory for global apps"]
+    [cache_path "Directory for downloads"]
+    [gh_token "GitHub API token for authenticated requests"]
+    [virustotal_api_key "VirusTotal API key for uploads and scans"]
+    [cat_style "bat style of scoop cat"]
+    [ignore_running_processes "Don't warn about running processes on reset, uninstall or update"]
+    [private_hosts "Private hosts that need extra authentication"]
+    [hold_update_until "Hold scoop's self-updates until this date"]
+    [update_nightly "Update nightly versions after a day"]
+    [use_isolated_path "Keep apps' PATH entries in SCOOP_PATH"]
+    [aria2-enabled "Download with aria2c"]
+    [aria2-warning-enabled "Show aria2c's warning while downloading"]
+    [aria2-retry-wait "Seconds to wait between retries"]
+    [aria2-split "Connections per download"]
+    [aria2-max-connection-per-server "Most connections to one server per download"]
+    [aria2-min-split-size "Size each download is split by"]
+    [aria2-options "Additional aria2 options"]
+]
+
+# Windows command-line installer.
+export extern scoop [
+    command?: string@scoop-other-commands  # A command or alias
+    ...command_arguments: string           # Arguments of the command
+]
+
+# Print help or the versions of scoop and the added buckets.
+export extern scoop [
+    (
+        --help(-h)       # Print help
+        | --version(-v)  # Print the versions of scoop and the added buckets
+    )
+]
+
+# Manage aliases.
+export extern "scoop alias" [
+    --help(-h)  # Print help
+]
+
+# Add an alias.
+export extern "scoop alias add" [
+    --help(-h)                 # Print help
+    name: string@none          # Name of the alias
+    command: string@none       # The scoop command it runs
+    description?: string@none  # Description of the alias
+]
+
+# List the aliases.
+export extern "scoop alias list" [
+    --verbose(-v)  # Show the descriptions and the table headers
+    --help(-h)     # Print help
+]
+
+# Remove an alias.
+export extern "scoop alias rm" [
+    --help(-h)                      # Print help
+    ...names: string@scoop-aliases  # Aliases to remove
+]
+
+# Manage buckets.
 export extern "scoop bucket" [
-  --help (-h) # Show help for this command.
+    --help(-h)  # Print help
 ]
 
-# add a bucket
+# Add a bucket.
 export extern "scoop bucket add" [
-  name: string@scoopAvailableBuckets # name of the bucket
-  repo?: string # url of git repo
-  --help (-h) # Show help for this command.
+    --help(-h)                          # Print help
+    name: string@scoop-addable-buckets  # A known bucket, or the name of a new one
+    repo?: string@none                  # URL of its git repository (known buckets need none)
 ]
 
-# list installed buckets
+# List the added buckets.
 export extern "scoop bucket list" [
-  --help (-h) # Show help for this command.
+    --help(-h)  # Print help
 ]
 
-# list known buckets
+# List the known buckets.
 export extern "scoop bucket known" [
-  --help (-h) # Show help for this command.
+    --help(-h)  # Print help
 ]
 
-# remove installed buckets
+# Remove a bucket.
 export extern "scoop bucket rm" [
-  name: string@scoopInstalledBuckets # bucket to be removed
-  --help (-h) # Show help for this command.
+    --help(-h)                  # Print help
+    name: string@scoop-buckets  # The bucket
 ]
 
-################################################################
-# scoop virustotal
-################################################################
+# Show the download cache.
+export extern "scoop cache" [
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps whose cache to show
+]
 
-# Look for app's hash or url on virustotal.com
+# Show the download cache.
+export extern "scoop cache show" [
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps whose cache to show
+]
+
+# Clear the download cache.
+export extern "scoop cache rm" [
+    --all(-a)                               # Clear the cache of every app (like *)
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps whose cache to clear
+]
+
+# Print an app's manifest.
+export extern "scoop cat" [
+    --help(-h)                   # Print help
+    app: string@scoop-manifests  # The app
+]
+
+# Look for problems that may affect scoop.
+export extern "scoop checkup" [
+    --help(-h)  # Print help
+]
+
+# Remove the old versions of installed apps.
+export extern "scoop cleanup" [
+    --all(-a)                               # Clean up every app (like *)
+    --global(-g)                            # Clean up global apps (included with *)
+    --cache(-k)                             # Remove outdated downloads, keeping the latest
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps to clean up
+]
+
+# Print, get or set configuration values.
+export extern "scoop config" [
+    --help(-h)            # Print help
+    setting?: string@none  # A setting not listed below, to print
+    value?: string@none   # Its new value
+]
+
+# Remove a configuration setting.
+export extern "scoop config rm" [
+    --help(-h)                    # Print help
+    name: string@$scoop_settings  # The setting
+]
+
+# Extract archives with an external 7zip from PATH.
+export extern "scoop config use_external_7zip" [value?: bool]
+
+# Prefer lessmsi over msiexec.
+export extern "scoop config use_lessmsi" [value?: bool]
+
+# Cache manifests in an SQLite database.
+export extern "scoop config use_sqlite_cache" [value?: bool]
+
+# Don't use the 'current' version alias.
+export extern "scoop config no_junction" [value?: bool]
+
+# Git repository of scoop's source.
+export extern "scoop config scoop_repo" [value?: string@[https://github.com/ScoopInstaller/Scoop]]
+
+# Branch of scoop's repository to use.
+export extern "scoop config scoop_branch" [value?: string@[master develop]]
+
+# Proxy: [username:password@]host:port.
+export extern "scoop config proxy" [value?: string@none]
+
+# Stash uncommitted changes when updating conflicts.
+export extern "scoop config autostash_on_conflict" [value?: bool]
+
+# Architecture to install apps for (by default the system's).
+export extern "scoop config default_architecture" [value?: string@$scoop_arches]
+
+# Show additional, detailed output.
+export extern "scoop config debug" [value?: bool]
+
+# Force updating apps to the bucket's version.
+export extern "scoop config force_update" [value?: bool]
+
+# Show the changed commits on scoop update.
+export extern "scoop config show_update_log" [value?: bool]
+
+# Show each manifest before installing and ask to proceed.
+export extern "scoop config show_manifest" [value?: bool]
+
+# The shim build to use.
+export extern "scoop config shim" [value?: string@[kiennq scoopcs 71]]
+
+# Scoop's root directory.
+export extern "scoop config root_path" [value?: directory]
+
+# Scoop's root directory for global apps.
+export extern "scoop config global_path" [value?: directory]
+
+# Directory for downloads (default: cache in scoop's root).
+export extern "scoop config cache_path" [value?: directory]
+
+# GitHub API token for authenticated requests.
+export extern "scoop config gh_token" [value?: string@none]
+
+# VirusTotal API key for uploads and scans.
+export extern "scoop config virustotal_api_key" [value?: string@none]
+
+# bat style of scoop cat (needs bat).
+export extern "scoop config cat_style" [value?: string@[default auto full plain changes header header-filename header-filesize grid rule numbers snip]]
+
+# Don't warn about running processes on reset, uninstall or update.
+export extern "scoop config ignore_running_processes" [value?: bool]
+
+# Private hosts that need extra authentication.
+export extern "scoop config private_hosts" [value?: string@none]
+
+# Hold scoop's self-updates until this date.
+export extern "scoop config hold_update_until" [value?: string@none]
+
+# Update nightly versions after a day.
+export extern "scoop config update_nightly" [value?: bool]
+
+# Keep apps' PATH entries in SCOOP_PATH.
+export extern "scoop config use_isolated_path" [value?: bool]
+
+# Download with aria2c.
+export extern "scoop config aria2-enabled" [value?: bool]
+
+# Show aria2c's warning while downloading.
+export extern "scoop config aria2-warning-enabled" [value?: bool]
+
+# Seconds to wait between retries.
+export extern "scoop config aria2-retry-wait" [value?: int]
+
+# Connections per download.
+export extern "scoop config aria2-split" [value?: int]
+
+# Most connections to one server per download.
+export extern "scoop config aria2-max-connection-per-server" [value?: int]
+
+# Size each download is split by, such as 5M.
+export extern "scoop config aria2-min-split-size" [value?: string@none]
+
+# Additional aria2 options.
+export extern "scoop config aria2-options" [value?: string@none]
+
+# Make a manifest for an app.
+export extern "scoop create" [
+    --help(-h)        # Print help
+    url: string@none  # URL of the app's download
+]
+
+# List an app's dependencies, in the order they will be installed.
+export extern "scoop depends" [
+    --arch(-a): string@$scoop_arches  # Use this architecture, if the app supports it
+    --help(-h)                        # Print help
+    app: string@scoop-manifests       # The app
+]
+
+# Download apps into the cache and check their hashes.
+export extern "scoop download" [
+    --force(-f)                       # Download again, overwriting the cache
+    --skip-hash-check(-s)             # Skip the hash check (use with caution)
+    --no-update-scoop(-u)             # Don't update scoop first if it's outdated
+    --arch(-a): string@$scoop_arches  # Use this architecture, if the app supports it
+    --help(-h)                        # Print help
+    ...apps: string@scoop-manifests   # Apps to download
+]
+
+# Export the installed apps and buckets (and the configuration) as JSON.
+export extern "scoop export" [
+    --config(-c)  # Export the configuration too
+    --help(-h)    # Print help
+]
+
+# Print help for a command.
+export extern "scoop help" [
+    --help(-h)                       # Print help
+    command?: string@scoop-commands  # The command
+]
+
+# Hold apps back from updates.
+export extern "scoop hold" [
+    --global(-g)                     # Hold global apps
+    --help(-h)                       # Print help
+    ...apps: string@scoop-installed  # Apps to hold
+]
+
+# Open an app's homepage.
+export extern "scoop home" [
+    --help(-h)                   # Print help
+    app: string@scoop-manifests  # The app
+]
+
+# Import apps, buckets and the configuration from a Scoopfile.
+export extern "scoop import" [
+    --help(-h)  # Print help
+    file: path  # The Scoopfile (JSON)
+]
+
+# Show information about an app.
+export extern "scoop info" [
+    --verbose(-v)                # Show full paths and URLs
+    --help(-h)                   # Print help
+    app: string@scoop-manifests  # The app
+]
+
+# Install apps.
+export extern "scoop install" [
+    --arch(-a): string@$scoop_arches  # Use this architecture, if the app supports it
+    --global(-g)                      # Install the apps globally
+    --independent(-i)                 # Don't install dependencies automatically
+    --no-cache(-k)                    # Don't use the download cache
+    --skip-hash-check(-s)             # Skip the hash check (use with caution)
+    --no-update-scoop(-u)             # Don't update scoop first if it's outdated
+    --help(-h)                        # Print help
+    ...apps: string@scoop-available   # Apps to install (app, bucket/app, app@version, URL or path)
+]
+
+# List the installed apps, as a table.
+@example "List every installed app" { scoop list }
+@example "List the installed apps matching git" { scoop list git }
+export def "scoop list" [
+    query?: string@scoop-installed  # Only list apps matching this
+]: nothing -> table<name: string, version: string, source: string, updated: string, info: string> {
+    let result = ^scoop list ($query | default '') | complete
+    if $result.exit_code == 0 {
+        $result.stdout
+        | decode utf-8
+        | lines
+        | skip 4
+        | parse --regex '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<updated>\S+\s+\S+)\s+(?P<info>\S+)?'
+    } else {
+        []
+    }
+}
+
+# Print the path to an installed app.
+export extern "scoop prefix" [
+    --help(-h)                   # Print help
+    app: string@scoop-installed  # The app
+]
+
+# Reset apps to resolve conflicts.
+export extern "scoop reset" [
+    --all(-a)                               # Reset every app (like *)
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps to reset
+]
+
+# Search the available apps, as a table.
+@example "Search for Python" { scoop search python }
+@example "Search for an exact name" { scoop search '^git$' }
+export def "scoop search" [
+    query?: string@scoop-manifests  # Only list apps matching this regex
+]: nothing -> any {
+    let result = ^scoop search ($query | default '') | complete
+    let found = if $result.exit_code == 0 {
+        $result.stdout
+        | lines
+        | skip 4
+        | parse --regex '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<binaries>.+)?'
+    } else {
+        []
+    }
+    if ($found | is-empty) {
+        print $"(ansi yellow)WARN  No matches found.(ansi reset)"
+    } else {
+        $found
+    }
+}
+
+# Manage shims.
+export extern "scoop shim" [
+    --help(-h)  # Print help
+]
+
+# Add a shim.
+export extern "scoop shim add" [
+    --global(-g)            # Add a global shim
+    --help(-h)              # Print help
+    shim_name: string@none  # Name of the shim
+    command_path: path      # The executable it runs
+    ...cmd_args: string     # Arguments the executable always gets
+]
+
+# Remove shims (this can remove shims an app's manifest added).
+export extern "scoop shim rm" [
+    --global(-g)                       # Remove global shims
+    --help(-h)                         # Print help
+    ...shim_names: string@scoop-shims  # Shims to remove
+]
+
+# List the shims, or those matching a pattern.
+export extern "scoop shim list" [
+    --global(-g)           # List the global shims
+    --help(-h)             # Print help
+    pattern?: string@none  # Only list shims matching this regex
+]
+
+# Show a shim's information.
+export extern "scoop shim info" [
+    --global(-g)                   # Look among the global shims
+    --help(-h)                     # Print help
+    shim_name: string@scoop-shims  # The shim
+]
+
+# Switch a shim to another target.
+export extern "scoop shim alter" [
+    --global(-g)                   # Look among the global shims
+    --help(-h)                     # Print help
+    shim_name: string@scoop-shims  # The shim
+]
+
+# Show the status and check for new app versions.
+export extern "scoop status" [
+    --local(-l)  # Only check the local apps, fetching nothing
+    --help(-h)   # Print help
+]
+
+# Let held apps update again.
+export extern "scoop unhold" [
+    --global(-g)                     # Unhold global apps
+    --help(-h)                       # Print help
+    ...apps: string@scoop-installed  # Apps to unhold
+]
+
+# Uninstall apps.
+export extern "scoop uninstall" [
+    --global(-g)                     # Uninstall global apps
+    --purge(-p)                      # Also remove the persisted data
+    --help(-h)                       # Print help
+    ...apps: string@scoop-installed  # Apps to uninstall
+]
+
+# Update apps, or scoop itself.
+export extern "scoop update" [
+    --all(-a)                               # Update every app (like *)
+    --force(-f)                             # Update even when there is no newer version
+    --global(-g)                            # Update global apps
+    --independent(-i)                       # Don't install dependencies automatically
+    --no-cache(-k)                          # Don't use the download cache
+    --skip-hash-check(-s)                   # Skip the hash check (use with caution)
+    --quiet(-q)                             # Hide extraneous messages
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps to update (none: scoop itself)
+]
+
+# Look up apps' hashes or URLs on virustotal.com.
 export extern "scoop virustotal" [
-  apps: string@scoopInstalledAppsWithStar # apps to be scanned
-  --all (-a) # Check for all installed apps
-  --scan (-s) # Send download URL for analysis (and future retrieval).
-  --no-depends (-n) # By default, all dependencies are checked too. This flag avoids it.
-  --no-update-scoop (-u) # Don't update Scoop before checking if it's outdated
-  --passthru (-p) # Return reports as objects
-  --help (-h) # Show help for this command.
+    --all(-a)                               # Check every installed app
+    --scan(-s)                              # Send download URLs for analysis
+    --no-depends(-n)                        # Don't check dependencies too
+    --no-update-scoop(-u)                   # Don't update scoop first if it's outdated
+    --passthru(-p)                          # Return the reports as objects
+    --help(-h)                              # Print help
+    ...apps: string@scoop-installed-or-all  # Apps to check
+]
+
+# Print the path to a shim or executable scoop installed.
+export extern "scoop which" [
+    --help(-h)                   # Print help
+    command: string@scoop-shims  # The command
 ]

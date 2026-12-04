@@ -1,551 +1,845 @@
-# Written for composer v2.7.0
+# Completions for Composer, the PHP dependency manager (flags from `composer help <command>` and
+# the CLI reference, 2.9), in the completion language.
+# Load with `use composer-completions.nu *`.
 
-def "nu-complete composer installed-packages" [] {
-  cat composer.lock | from json | get packages | each {get name}
+# --- Sources --------------------------------------------------------------------------------------
+
+# composer.json or composer.lock of the project (in `--working-dir` if given; COMPOSER renames
+# them) as a record; {} when it is missing or unreadable.
+def composer-file [kind: string, dir?: string]: nothing -> record {
+    let json = $env.COMPOSER? | default composer.json
+    let name = if $kind == lock { ($json | str replace --regex '\.json$' '') + '.lock' } else { $json }
+    try { open --raw ($dir | default . | path join $name) | from json | default {} } catch { {} }
 }
 
-def "nu-complete composer installation-modes" [] {
-  [
-    { value: 'dist', description: 'Install from package dist' }
-    { value: 'source', description: 'Install from package source and include VSC information' }
-    { value: 'auto', description: 'Use source for dev versions and dist for the rest' }
-  ]
+# The locked packages, dev ones marked.
+def composer-locked [dir?: string]: nothing -> list<record> {
+    let lock = composer-file lock $dir
+    ($lock.packages? | default [] | each { insert dev false })
+    | append ($lock.packages-dev? | default [] | each { insert dev true })
 }
 
-def "nu-complete composer audit-formats" [] {
-  ['table' 'plain' 'json' 'summary']
-}
-
-def "nu-complete composer commands" [] {
-  composer list --format json |
-    from json |
-    get commands |
-    where {|cmd| not $cmd.hidden} |
-    each {|cmd| {value: $cmd.name, description: $cmd.description}}
-}
-
-# Composer is a tool for dependency management in PHP.
-export extern "composer" [
-  --help(-h) # Display help for the given command. When no command is given display help for the list command.
-  --quiet(-q) # Do not output any message.
-  --version(-V) # Display the application version.
-  --ansi # Force ANSI output.
-  --no-ansi # Disable ANSI output.
-  --no-interaction(-n) # Do not ask any interactive question.
-  --profile # Display timing and memory usage information.
-  --no-plugins # Whether to disable plugins.
-  --no-scripts # Skips the execution of all scripts defined in composer.json file.
-  --working-dir(-d): string # If specified, use the given directory as working directory.
-  --no-cache # Prevent use of the cache.
-  --verbose(-v) # Increase the verbosity of messages: 1 for normal output, 2 for more verbose output and 3 for debug.
+const COMPOSER_PREFER_INSTALL = [[value description];
+    [dist "From the package dist (default)"]
+    [source "From the package source, with its VCS information"]
+    [auto "From source for dev versions, from dist for the rest"]
 ]
 
-def "nu-complete composer command-description-output-formats" [] {
-  ['txt', 'xml', 'json', 'md']
+const COMPOSER_AUDIT_FORMATS = [[value description];
+    [table "A table (default of audit)"]
+    [plain "Plain text"]
+    [json "JSON"]
+    [summary "A summary (default after install and update)"]
+]
+
+const COMPOSER_PACKAGE_TYPES = [[value description];
+    [library "A library (default)"]
+    [project "A project, such as an application"]
+    [metapackage "An empty package that only requires others"]
+    [composer-plugin "A Composer plugin"]
+]
+
+const COMPOSER_STABILITIES = [[value description];
+    [stable "Stable releases (default)"]
+    [RC "Release candidates and above"]
+    [beta "Beta releases and above"]
+    [alpha "Alpha releases and above"]
+    [dev "Development versions and above"]
+]
+
+const COMPOSER_HELP_FORMATS = [[value description];
+    [txt "Text (default)"]
+    [xml "XML"]
+    [json "JSON"]
+    [md "Markdown"]
+]
+
+const COMPOSER_SEVERITIES = [[value description];
+    [low "Low-severity advisories"]
+    [medium "Medium-severity advisories"]
+    [high "High-severity advisories"]
+    [critical "Critical advisories"]
+]
+
+# Settings `composer config` reads and writes: config options, and composer.json properties.
+const COMPOSER_CONFIG_KEYS = [[value description];
+    [allow-plugins "Plugins allowed to run (vendor/plugin true|false)"]
+    [process-timeout "Seconds a process may run (default 300)"]
+    [preferred-install "dist, source or auto, or a map of package patterns"]
+    [sort-packages "Keep require sorted when adding packages"]
+    [optimize-autoloader "Always optimize the autoloader"]
+    [classmap-authoritative "Load classes from the classmap only"]
+    [apcu-autoloader "Cache found and missing classes in APCu"]
+    [platform "Platform packages to assume (php, ext-*)"]
+    [platform-check "Generate a platform check (php-only, true or false)"]
+    [vendor-dir "Where dependencies are installed (default vendor)"]
+    [bin-dir "Where binaries are linked (default vendor/bin)"]
+    [data-dir "Where Composer keeps its data"]
+    [cache-dir "Where Composer keeps its caches"]
+    [cache-files-ttl "Seconds the files cache is kept"]
+    [cache-files-maxsize "The largest size of the files cache (300MiB)"]
+    [cache-read-only "Use the caches read-only"]
+    [secure-http "Allow only HTTPS and secure git URLs (default true)"]
+    [disable-tls "Disable TLS (unsafe)"]
+    [cafile "A CA bundle file"]
+    [capath "A directory of CA certificates"]
+    [github-protocols "Protocols for github.com clones (https ssh git)"]
+    [github-oauth "GitHub OAuth tokens by domain"]
+    [gitlab-domains "GitLab domains"]
+    [gitlab-token "GitLab tokens by domain"]
+    [bitbucket-oauth "Bitbucket OAuth consumers by domain"]
+    [http-basic "HTTP basic credentials by domain"]
+    [bearer "Bearer tokens by domain"]
+    [store-auths "Store prompted credentials (true, false or prompt)"]
+    [discard-changes "Modified dependencies on update (true, false or stash)"]
+    [lock "Write composer.lock (default true)"]
+    [bump-after-update "Run bump after update (true, dev or no-dev)"]
+    [archive-format "The default format of archive (tar)"]
+    [archive-dir "The default directory of archive (.)"]
+    [audit.abandoned "Abandoned packages in audits (ignore, report or fail)"]
+    [audit.ignore "Advisories audits ignore"]
+    [name "composer.json: the package name"]
+    [description "composer.json: the package description"]
+    [type "composer.json: the package type"]
+    [license "composer.json: the license"]
+    [homepage "composer.json: the homepage"]
+    [keywords "composer.json: the keywords"]
+    [version "composer.json: the version"]
+    [minimum-stability "composer.json: the lowest stability allowed"]
+    [prefer-stable "composer.json: prefer stable versions"]
+]
+
+# The installed packages (composer.lock), with their version and description; without a lock
+# file, the requirements of composer.json.
+@refresh --watch [composer.json composer.lock]
+def composer-installed [--working-dir: string]: nothing -> table<value: string, description: string> {
+    let locked = composer-locked $working_dir
+    if ($locked | is-empty) { return (composer-requirements $working_dir) }
+    $locked | each {|p|
+        let dev = if $p.dev { ' (dev)' } else { '' }
+        {value: $p.name, description: $"($p.version)($dev) ($p.description? | default '')"}
+    }
 }
 
-# Shows a short information about Composer.
-export extern "composer about" []
-
-def "nu-complete composer archive-formats" [] {
-  ['tar' 'tar.gz' 'tar.bz2' 'zip']
+# The requirements of composer.json with their constraints: those of require (--prod),
+# require-dev (--dev), or both.
+def composer-requirements [dir?: string, --prod, --dev]: nothing -> table<value: string, description: string> {
+    let json = composer-file json $dir
+    let both = $prod == $dev
+    let require = if $prod or $both { $json.require? | default {} | transpose value description } else { [] }
+    let require_dev = if $dev or $both {
+        $json.require-dev? | default {} | transpose value description | update description { $in + ' (dev)' }
+    } else { [] }
+    $require | append $require_dev
 }
 
-# Creates an archive of this composer package.
-export extern "composer archive" [
-  --format(-f): string@"nu-complete composer archive-formats" # Format of the resulting archive: tar, tar.gz, tar.gz2, zip. [default: "tar"]
-  --dir: string # Write the archive to this directory.
-  --file: string # Write the archive with the given file name. Note that the format will be appended.
-  --ignore-filters # Ignore filters when saving package.
+# The requirements remove can drop: those of require-dev with --dev.
+@refresh --watch [composer.json]
+def composer-removable [--working-dir: string, --dev]: nothing -> table<value: string, description: string> {
+    composer-requirements $working_dir --dev=$dev
+}
 
-  package?: string # The package to archive instead of the current project.
-  version?: string # A versions constraint to find the package to archive.
+# The requirements bump can raise: only those of require-dev with --dev-only, of require with
+# --no-dev-only.
+@refresh --watch [composer.json]
+def composer-bumpable [--working-dir: string, --dev-only, --no-dev-only]: nothing -> table<value: string, description: string> {
+    composer-requirements $working_dir --prod=$no_dev_only --dev=$dev_only
+}
+
+# Packages the installed ones suggest and that are not installed yet, for require.
+@refresh --watch [composer.lock]
+def composer-suggestions [--working-dir: string]: nothing -> table<value: string, description: string> {
+    let locked = composer-locked $working_dir
+    $locked | each {|p| $p.suggest? | default {} | transpose value reason | insert by $p.name } | flatten
+    | where value not-in $locked.name
+    | uniq-by value
+    | each {|s| {value: $s.value, description: $"($s.reason) \(suggested by ($s.by))"} }
+}
+
+# The platform requirements (php, ext-*, lib-*) of the project and its locked packages, with
+# their constraints.
+@refresh --watch [composer.json composer.lock]
+def composer-platform-reqs [--working-dir: string]: nothing -> table<value: string, description: string> {
+    let json = composer-file json $working_dir
+    [($json.require? | default {}) ($json.require-dev? | default {})]
+    | append (composer-locked $working_dir | each { $in.require? | default {} })
+    | each { transpose value constraint } | flatten
+    | where value =~ '^(php(-[a-z0-9]+)?|hhvm|composer(-[a-z-]+)?)$|^(ext|lib)-'
+    | group-by value
+    | items {|requirement, rows| {value: $requirement, description: ($rows.constraint | uniq | str join ', ')} }
+}
+
+# The scripts of composer.json and their aliases, described by scripts-descriptions or their
+# first command.
+@refresh --watch [composer.json]
+def composer-scripts [--working-dir: string]: nothing -> table<value: string, description: string> {
+    let json = composer-file json $working_dir
+    let described = $json.scripts-descriptions? | default {}
+    let scripts = $json.scripts? | default {} | transpose value commands
+    | each {|s|
+            let first = [$s.commands] | flatten | get -o 0 | default '' | into string
+            {value: $s.value, description: ($described | get -o $s.value | default $first)}
+        }
+    let aliases = $json.scripts-aliases? | default {} | transpose script names
+    | each {|a| $a.names | each {|name| {value: $name, description: $"Alias for ($a.script)"} } } | flatten
+    $scripts | append $aliases
+}
+
+# The binaries of the installed packages, by the package that provides them.
+@refresh --watch [composer.lock]
+def composer-binaries [--working-dir: string]: nothing -> table<value: string, description: string> {
+    composer-locked $working_dir
+    | each {|p| $p.bin? | default [] | each {|bin| {value: ($bin | path basename), description: $p.name} } }
+    | flatten
+}
+
+# The repositories of composer.json, by name.
+@refresh --watch [composer.json]
+def composer-repositories [--working-dir: string]: nothing -> table<value: string, description: string> {
+    let repositories = composer-file json $working_dir | get -o repositories | default {}
+    let named = if ($repositories | describe) starts-with list {
+        $repositories | enumerate | each {|r| {name: ($r.item.name? | default ($r.index | into string)), repo: $r.item} }
+    } else {
+        $repositories | transpose name repo
+    }
+    $named | each {|r| {value: $r.name, description: $"($r.repo.type? | default '') ($r.repo.url? | default '')"} }
+}
+
+# Composer's commands, including those plugins add (`composer list --format=json`).
+@refresh once
+def composer-commands []: nothing -> table<value: string, description: string> {
+    let out = try { ^composer list --format=json --no-interaction --no-ansi | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    try {
+        $out.stdout | from json | get commands | where {|c| not ($c.hidden? | default false) }
+        | each {|c| {value: $c.name, description: $c.description} }
+    } catch { [] }
+}
+
+# A package to require, with an optional version constraint: vendor/package[:constraint].
+type composer-requirement = [package: string@none (":" constraint: string@none)?]
+
+# A temporary constraint on an installed package: vendor/package:constraint.
+type composer-constraint = [package: string@composer-installed ":" constraint: string@none]
+
+# --- composer -------------------------------------------------------------------------------------
+
+# Help or version instead of a command.
+export extern composer [
+    (
+        --help(-h)  # Display help for the given command (or for list)
+        | --version(-V)  # Display the application version
+    )
 ]
 
-# Checks for security vulnerability advisories for the installed packages.
-export extern "composer audit" [
-  --no-dev # Disables auditing of require-dev packages.
-  --format(-f): string@"nu-complete composer audit-formats" # Output format. Must be "table", "plain", "json", or "summary". [default: "table"]
-  --locked # Audit based on the lock file instead of the installed packages.
+# The PHP dependency manager; a script of composer.json also runs as a command.
+@at-most-one [--quiet --verbose]
+export extern composer [
+    script?: string@composer-scripts  # A script of composer.json, run as a command
+    ...script_arguments: string@none  # Arguments for the script
+    --verbose(-v)*  # Increase the verbosity (-vv: more verbose, -vvv: debug)
+    --quiet(-q)  # Do not output any message
+    --[no-]ansi  # Force (or disable) ANSI output
+    --no-interaction(-n)  # Do not ask any interactive question
+    --profile  # Display timing and memory usage information
+    --no-plugins  # Disable plugins
+    --no-scripts  # Skip the scripts of composer.json
+    --working-dir(-d): directory  # Use this directory as the working directory
+    --no-cache  # Do not use the cache directory
 ]
 
-# Opens the package's repository URL or homepage in your browser.
-export extern "composer browse" [
-  --homepage(-H) # Open the homepage instead of the repository URL.
-  --show(-s) # Only show the homepage or repository URL.
+# --- composer: dependencies -----------------------------------------------------------------------
 
-  ...packages: string # Package(s) to browse to.
+# Install the dependencies from composer.lock if present, else resolve composer.json.
+@alias [i]
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer install" [
+    (
+        --prefer-install: string@$COMPOSER_PREFER_INSTALL  # Where to install packages from
+        | --prefer-source  # Install from source (--prefer-install=source)
+        | --prefer-dist  # Install from dist (--prefer-install=dist)
+    )?
+    --dry-run  # Show the operations without running them (implies --verbose)
+    --download-only  # Download the packages without installing them
+    --[no-]dev  # Install the require-dev packages (default), or skip them
+    --no-autoloader  # Skip generating the autoloader
+    --no-progress  # Do not show download progress
+    --audit  # Audit the packages after installing them
+    --audit-format: string@$COMPOSER_AUDIT_FORMATS  # The format of the audit (default: summary)
+    --no-blocking  # Do not block packages by policy (advisories, abandoned, cooldown)
+    --optimize-autoloader(-o)  # Optimize the autoloader: PSR-0/4 classes into the classmap
+    --classmap-authoritative(-a)  # Load classes from the classmap only (implies -o)
+    --strict-psr-autoloader  # Fail on PSR-0/4 mapping errors (with -o or -a)
+    --apcu-autoloader  # Cache found and missing classes in APCu
+    --apcu-autoloader-prefix: string@none  # The prefix of the APCu cache (implies --apcu-autoloader)
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement (wildcards, php+ for the upper bound)
+    --ignore-platform-reqs  # Ignore all platform requirements (php, ext-*, lib-*)
+    --help(-h)  # Display help for the command
 ]
 
-# Increases the lower limit of your composer.json requirements to the currently installed versions.
+# Update the dependencies (all, or the given ones) and composer.lock.
+@alias [u upgrade]
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer update" [
+    ...packages: string@composer-installed  # The packages to update (wildcards: vendor/*; mirrors, lock or nothing: --lock)
+    --with*: composer-constraint  # A temporary constraint for this update (vendor/package:1.0.0)
+    (
+        --prefer-install: string@$COMPOSER_PREFER_INSTALL  # Where to install packages from
+        | --prefer-source  # Install from source (--prefer-install=source)
+        | --prefer-dist  # Install from dist (--prefer-install=dist)
+    )?
+    --dry-run  # Show the operations without running them (implies --verbose)
+    --[no-]dev  # Install the require-dev packages (default), or skip them
+    --lock  # Only update the lock file hash (and mirrors and URLs), not the versions
+    --no-install  # Update composer.lock without installing
+    --no-audit  # Do not audit after updating
+    --audit-format: string@$COMPOSER_AUDIT_FORMATS  # The format of the audit (default: summary)
+    --no-blocking  # Do not block packages by policy (advisories, abandoned, cooldown)
+    --no-cooldown  # Do not hold back releases that are still in their cooldown period
+    --no-autoloader  # Skip generating the autoloader
+    --no-progress  # Do not show download progress
+    (
+        --with-dependencies(-w)  # Also update the dependencies of the packages, except root requirements
+        | --with-all-dependencies(-W)  # Also update the dependencies of the packages, root requirements too
+    )?
+    --minimal-changes(-m)  # Only change transitive dependencies where needed (with -w or -W)
+    --patch-only  # Only allow patch-level updates of the installed packages
+    --prefer-stable  # Prefer stable versions
+    --prefer-lowest  # Prefer the lowest versions (to test minimal constraints)
+    --interactive(-i)  # Pick the packages to update interactively
+    --root-reqs  # Only update the direct requirements
+    --bump-after-update[=]: string@[dev no-dev]  # Run bump afterwards (=dev or =no-dev: only those requirements)
+    --optimize-autoloader(-o)  # Optimize the autoloader: PSR-0/4 classes into the classmap
+    --classmap-authoritative(-a)  # Load classes from the classmap only (implies -o)
+    --strict-psr-autoloader  # Fail on PSR-0/4 mapping errors (with -o or -a)
+    --apcu-autoloader  # Cache found and missing classes in APCu
+    --apcu-autoloader-prefix: string@none  # The prefix of the APCu cache (implies --apcu-autoloader)
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement (wildcards, php+ for the upper bound)
+    --ignore-platform-reqs  # Ignore all platform requirements (php, ext-*, lib-*)
+    --help(-h)  # Display help for the command
+]
+
+# Add packages to composer.json and install them.
+@alias [r]
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer require" [
+    ...packages: string@composer-suggestions  # The packages, with optional constraints (vendor/package:^2.0)
+    --dev  # Add the packages to require-dev
+    --dry-run  # Show the operations without running them (implies --verbose)
+    (
+        --prefer-install: string@$COMPOSER_PREFER_INSTALL  # Where to install packages from
+        | --prefer-source  # Install from source (--prefer-install=source)
+        | --prefer-dist  # Install from dist (--prefer-install=dist)
+    )?
+    --fixed  # Write the exact version picked, not a range (projects, or with --dev)
+    --no-progress  # Do not show download progress
+    --no-update  # Do not update the dependencies (implies --no-install)
+    --no-install  # Update composer.lock without installing
+    --no-audit  # Do not audit after updating
+    --audit-format: string@$COMPOSER_AUDIT_FORMATS  # The format of the audit (default: summary)
+    --no-blocking  # Do not block packages by policy (advisories, abandoned, cooldown)
+    --no-cooldown  # Do not hold back releases that are still in their cooldown period
+    --update-no-dev  # Update with --no-dev
+    (
+        --update-with-dependencies(-w)  # Also update the dependencies of the new packages, except root requirements
+        | --update-with-all-dependencies(-W)  # Also update the dependencies of the new packages, root requirements too
+        | --with-dependencies  # Alias of --update-with-dependencies
+        | --with-all-dependencies  # Alias of --update-with-all-dependencies
+    )?
+    --minimal-changes(-m)  # Only change transitive dependencies where needed (with -w or -W)
+    --prefer-stable  # Prefer stable versions
+    --prefer-lowest  # Prefer the lowest versions (to test minimal constraints)
+    --sort-packages  # Keep the packages of composer.json sorted
+    --optimize-autoloader(-o)  # Optimize the autoloader: PSR-0/4 classes into the classmap
+    --classmap-authoritative(-a)  # Load classes from the classmap only (implies -o)
+    --apcu-autoloader  # Cache found and missing classes in APCu
+    --apcu-autoloader-prefix: string@none  # The prefix of the APCu cache (implies --apcu-autoloader)
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement (wildcards, php+ for the upper bound)
+    --ignore-platform-reqs  # Ignore all platform requirements (php, ext-*, lib-*)
+    --help(-h)  # Display help for the command
+]
+
+# Remove packages from require (or require-dev) and uninstall them.
+@alias [rm uninstall]
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer remove" [
+    ...packages: string@composer-removable  # The packages to remove
+    --dev  # Remove the packages from require-dev
+    --unused  # Remove the locked packages nothing requires any more
+    --dry-run  # Show the operations without running them (implies --verbose)
+    --no-progress  # Do not show download progress
+    --no-update  # Do not update the dependencies (implies --no-install)
+    --no-install  # Update composer.lock without installing
+    --no-audit  # Do not audit after updating
+    --audit-format: string@$COMPOSER_AUDIT_FORMATS  # The format of the audit (default: summary)
+    --no-blocking  # Do not block packages by policy (advisories, abandoned, cooldown)
+    --no-cooldown  # Do not hold back releases that are still in their cooldown period
+    --update-no-dev  # Update with --no-dev
+    (
+        --update-with-dependencies(-w)  # Also update the dependencies of the packages (now the default)
+        | --update-with-all-dependencies(-W)  # Also update the dependencies, root requirements too
+        | --with-dependencies  # Alias of --update-with-dependencies
+        | --with-all-dependencies  # Alias of --update-with-all-dependencies
+    )?
+    --minimal-changes(-m)  # Only change transitive dependencies where needed (with -w or -W)
+    --optimize-autoloader(-o)  # Optimize the autoloader: PSR-0/4 classes into the classmap
+    --classmap-authoritative(-a)  # Load classes from the classmap only (implies -o)
+    --apcu-autoloader  # Cache found and missing classes in APCu
+    --apcu-autoloader-prefix: string@none  # The prefix of the APCu cache (implies --apcu-autoloader)
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement (wildcards, php+ for the upper bound)
+    --ignore-platform-reqs  # Ignore all platform requirements (php, ext-*, lib-*)
+    --help(-h)  # Display help for the command
+]
+
+# Uninstall and reinstall packages, by name or by type.
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer reinstall" [
+    ...packages: string@composer-installed  # The packages to reinstall (wildcards: acme/*)
+    --type*: string@$COMPOSER_PACKAGE_TYPES  # Reinstall the packages of this type instead
+    (
+        --prefer-install: string@$COMPOSER_PREFER_INSTALL  # Where to install packages from
+        | --prefer-source  # Install from source (--prefer-install=source)
+        | --prefer-dist  # Install from dist (--prefer-install=dist)
+    )?
+    --no-autoloader  # Skip generating the autoloader
+    --no-progress  # Do not show download progress
+    --optimize-autoloader(-o)  # Optimize the autoloader: PSR-0/4 classes into the classmap
+    --classmap-authoritative(-a)  # Load classes from the classmap only (implies -o)
+    --apcu-autoloader  # Cache found and missing classes in APCu
+    --apcu-autoloader-prefix: string@none  # The prefix of the APCu cache (implies --apcu-autoloader)
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement for the autoloader
+    --ignore-platform-reqs  # Ignore all platform requirements for the autoloader
+    --help(-h)  # Display help for the command
+]
+
+# Raise the lower bounds of the requirements to the installed versions.
 export extern "composer bump" [
-  --dev-only(-D) # Only bump requirements in "require-dev".
-  --no-dev-only(-R) # Only bump requirements in "require"
-  --dry-run # Outputs the packages to bump, but will not execute anything.
-
-  ...packages: string@"nu-complete composer installed-packages" # Optional package name(s) to restrict which packages are bumped.
+    ...packages: string@composer-bumpable  # Only bump these requirements
+    (
+        --dev-only(-D)  # Only bump require-dev
+        | --no-dev-only(-R)  # Only bump require
+    )?
+    --dry-run  # Show the requirements to bump without changing them
+    --help(-h)  # Display help for the command
 ]
 
-def "nu-complete composer platform-reqs-formats" [] {
-  ['text' 'json']
-}
-
-# Check that platform requirements are satisfied.
-export extern "composer check-platform-reqs" [
-  --no-dev # Disables checking of require-dev packages requirements.
-  --lock # Checks requirements only from the lock file, not from installed packages.
-  --format(-f): string@"nu-complete composer platform-reqs-formats" # Format of the output: text or json. [default: "text"]
+# Show information about packages: the installed ones, or one package in detail.
+@alias [info]
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+@at-most-one [--all --locked --platform --available --self]
+export extern "composer show" [
+    package?: string@composer-installed  # The package to show, or a mask with wildcards (monolog/*)
+    version?: string@none  # The version to show
+    --all  # List the packages of all repositories
+    --locked  # List the packages of composer.lock
+    --platform(-p)  # List the platform packages only (php and extensions)
+    --available(-a)  # List the available packages only
+    --self(-s)  # Show the root package
+    --name-only(-N)  # List the package names only
+    --path(-P)  # Show the package paths
+    --tree(-t)  # Show the dependency tree
+    --latest(-l)  # Show the latest version of each package
+    --outdated(-o)  # Show only the packages with a newer version (implies --latest)
+    --ignore*: string@composer-installed  # Ignore this package with --outdated (wildcards allowed)
+    (
+        --major-only(-M)  # Only the packages with a major update (with --latest or --outdated)
+        | --minor-only(-m)  # Only the packages with a minor update (with --latest or --outdated)
+        | --patch-only  # Only the packages with a patch update (with --latest or --outdated)
+    )?
+    --sort-by-age(-A)  # Show the age of the installed versions, oldest first (with --latest or --outdated)
+    --cooldown-period: string@none  # Override the cooldown period of version lookups (0 disables it)
+    --direct(-D)  # Only the direct dependencies
+    --strict  # Exit non-zero when a package is outdated
+    --format(-f): string@[text json]  # The output format (default: text)
+    --no-dev  # Leave out the require-dev packages
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement with --outdated
+    --ignore-platform-reqs  # Ignore all platform requirements with --outdated
+    --help(-h)  # Display help for the command
 ]
 
-# [clearcache|cc] Clears composer's internal package cache.
-export extern "composer clear-cache" [
-  --gc # Only run garbage collection, not a full cache clear.
+# List the installed packages with updates available, and their latest versions (show -lo).
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer outdated" [
+    package?: string@composer-installed  # The package to inspect, or a mask with wildcards
+    --outdated(-o)  # Show only the outdated packages (the default)
+    --all(-a)  # Show all the installed packages with their latest versions
+    --locked  # Show the packages of composer.lock, whatever vendor holds
+    --direct(-D)  # Only the direct dependencies
+    --strict  # Exit non-zero when a package is outdated
+    (
+        --major-only(-M)  # Only the packages with a major update
+        | --minor-only(-m)  # Only the packages with a minor update
+        | --patch-only(-p)  # Only the packages with a patch update
+    )?
+    --sort-by-age(-A)  # Show the age of the installed versions, oldest first
+    --cooldown-period: string@none  # Override the cooldown period (0 shows the newest releases)
+    --format(-f): string@[text json]  # The output format (default: text)
+    --ignore*: string@composer-installed  # Ignore this package (wildcards allowed)
+    --no-dev  # Leave out the require-dev packages
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement
+    --ignore-platform-reqs  # Ignore all platform requirements
+    --help(-h)  # Display help for the command
 ]
 
-def "nu-complete composer completion-shells" [] {
-  ['bash']
-}
-
-# Dump the shell completion script.
-export extern "composer completion" [
-  --debug # Tail the completion debug log.
-  shell: string@"nu-complete composer completion-shells" = 'bash' # The shell type (e.g. "bash"), the value of the "$SHELL" env var will be used if this is not given.
-]
-
-# Sets config options.
-export extern "composer config" [
-  --global(-g) # Apply command to the global config file.
-  --editor(-e) # Open editor.
-  --auth(-a) # Affect auth config file (only used for --editor).
-  --unset # Unset the given setting-key.
-  --list(-l) # List configuration settings.
-  --file(-f): string # If you want to choose a different composer.json or config.json.
-  --absolute # Returns absolute paths when fetching *-dir config values instead of relative.
-  --json(-j) # JSON decode the setting value, to be used with extra.* keys.
-  --merge(-m) # Merge the setting value with the current value, to be used with extra.* keys instead of prepending it (highest priority).
-  --append # When adding a repository, append it (lowest priority) to the existing ones instead of prepending it (highest priority).
-  --source # Display where the config value is loaded from.
-
-  settings_key: string
-  settings_value?: string
-]
-
-# Creates a new project from a package into a given directory.
-export extern "composer create-project" [
-  --stability(-s) # Minimum-stability allowed (unless as version is specified).
-
-  --prefer-source # Forces installation from package sources when possible, including VCS information.
-  --prefer-dist # Forces installation from package dist (default behavior).
-  --prefer-install: string@"nu-complete composer installation-modes" # Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).
-
-  --repository: string # Add custom repositories to look the package up, either by URL or using JSON arrays (multiple values allowed).
-  --add-repository # Add the custom repository in the composer.json. If a lockfile is present it will be deleted and an update will be run instead of install.
-
-  --no-dev # Disables installation of require-dev packages.
-  --no-scripts # Skips the execution of all scripts defined in composer.json file.
-  --no-progress # Do not output download progress.
-  --no-secure-http # Disable the secure-http config option temporarily while installing the root package. Use at your own risk. Using this flag is a bad idea.
-  --keep-vcs # Whether to prevent deleting the vcs folder.
-  --remove-vcs # Whether to force deletion of the vcs folder without prompting.
-  --no-install # Whether to skip installation of the package dependencies.
-  --no-audit # Whether to skip auditing of the installed package dependencies (can also be set via the COMPOSER_NO_AUDIT=1 env var).
-  --audit-format: string@"nu-complete composer audit-formats" # Audit output format. Must be "table", "plain", "json" or "summary". [default: "summary"]
-  --ignore-platform-req: string # Ignore a specific platform requirement (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-  --ask # Whether to ask for project directory.
-
-  package?: string # Package name to be installed.
-  directory?: string # Directory where the files should be created.
-  version?: string # Version, will default to latest.
-]
-
-# [why] Shows which packages cause the given package to be installed.
+# Show which packages cause a package to be installed.
+@alias [why]
 export extern "composer depends" [
-  --recursive(-r) # Recursively resolves up to the root package.
-  --tree(-t) # Prints the results as a nested tree.
-  --locked # Read dependency information from composer.lock.
-
-  package: string # Package to inspect.
+    package: string@composer-installed  # The package to inspect
+    constraint?: string@none  # A version constraint to check
+    --recursive(-r)  # Resolve recursively up to the root package
+    --tree(-t)  # Print a nested tree (implies --recursive)
+    --locked  # Read the dependencies from composer.lock
+    --help(-h)  # Display help for the command
 ]
 
-# Diagnoses the system to identify common errors.
-export extern "composer diagnose" []
-
-# [dumpautoload] Dumps the autoloader.
-export extern "composer dump-autoload" [
-  --optimize(-o) # Optimizes PSR0 and PSR4 packages to be loaded with classmaps too, good for production.
-  --classmap-authoritative(-a) # Autoload classes from the classmap only. Implicitly enables `--optimize`.
-  --apcu # Use APCu to cache found/not-found classes.
-  --apcu-prefix: string # Use a custom prefix for the APCu autoloader cache. Implicitly  enables --apcu
-
-  --dry-run # Outputs the operations but will not execute anything.
-  --dev # Enables autoload-dev rules. Composer will by default infer  this automatically according to the last install or update --no-dev state.
-  --no-dev # Disables autoload-dev rules. Composer will by default inf er  this automatically according to the last install or update --no-dev state.
-
-  --ignore-platform-req: string # Ignore a specific platform requirement (php & ext- package es).  (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-  --strict-psr # Return a failed status code (1) if PSR-4 or PSR-0 mapping errors are present. Requires --optimize to work.
+# Show which packages prevent a package (or version) from being installed.
+@alias [why-not]
+export extern "composer prohibits" [
+    package: string@composer-installed  # The package to inspect (or php, ext-*)
+    version?: string@none  # The version you expected to be installed
+    --recursive(-r)  # Resolve recursively up to the root package
+    --tree(-t)  # Print a nested tree (implies --recursive)
+    --locked  # Read the dependencies from composer.lock
+    --help(-h)  # Display help for the command
 ]
 
-def "nu-complete composer exec-scripts" [] {
-  composer exec --list |
-    split row (char newline) |
-    skip 1 |
-    str trim --char '-' |
-    str trim
-}
-
-# Executes a vendored binary/script.
-export extern "composer exec" [
-  --list(-l) # List all executable scripts.
-
-  script?: string@"nu-complete composer exec-scripts" # The binary to run, e.g. phpunit.
-  ...args: string # Arguments to pass to the binary. Use `--` to separate from composer arguments.
+# Show the packages the installed ones suggest.
+export extern "composer suggests" [
+    ...packages: string@composer-installed  # Only the suggestions of these packages
+    (
+        --by-package  # Group by the suggesting package (default)
+        | --by-suggestion  # Group by the suggested package
+        | --list  # Only list the suggested package names
+    )?
+    --all(-a)  # Include the suggestions of transitive dependencies
+    --no-dev  # Leave out the suggestions of require-dev packages
+    --help(-h)  # Display help for the command
 ]
 
-def "nu-complete composer fund-formats" [] {
-  ['text' 'json']
-}
+# Check that the platform (PHP and its extensions) satisfies the requirements.
+export extern "composer check-platform-reqs" [
+    --lock  # Check the requirements of composer.lock only, not of the installed packages
+    --no-dev  # Leave out the require-dev requirements
+    --format(-f): string@[text json]  # The output format (default: text)
+    --help(-h)  # Display help for the command
+]
 
-# Discover how to help fund the maintenance of your dependencies.
+# Audit the installed packages for security advisories and other policies.
+export extern "composer audit" [
+    --no-dev  # Leave out the require-dev packages
+    --direct(-D)  # Only audit the direct requirements
+    --format(-f): string@$COMPOSER_AUDIT_FORMATS  # The output format (default: table)
+    --locked  # Audit the packages of composer.lock, not the installed ones
+    --abandoned: string@[ignore report fail]  # What to do with abandoned packages
+    --ignore-severity*: string@$COMPOSER_SEVERITIES  # Ignore the advisories of this severity
+    --ignore-unreachable  # Ignore unreachable repositories and policy sources
+    --help(-h)  # Display help for the command
+]
+
+# Show the licenses of the installed packages.
+export extern "composer licenses" [
+    --format(-f): string@[text json summary]  # The output format (default: text)
+    --locked  # Read composer.lock, whatever vendor holds
+    --no-dev  # Leave out the require-dev packages
+    --help(-h)  # Display help for the command
+]
+
+# List how to fund the maintenance of the dependencies.
 export extern "composer fund" [
-  --format(-f): string@"nu-complete composer fund-formats" # Format of the output: text or json. [default: "text"]
+    --format(-f): string@[text json]  # The output format (default: text)
+    --help(-h)  # Display help for the command
 ]
 
-# Allows running commands in the global composer dir ($COMPOSER_HOME).
+# Open a package's repository or homepage in the browser.
+@alias [home]
+export extern "composer browse" [
+    ...packages: string@composer-installed  # The packages to browse (default: the root package)
+    --homepage(-H)  # Open the homepage instead of the repository
+    --show(-s)  # Only print the URL
+    --help(-h)  # Display help for the command
+]
+
+# Search the repositories for packages.
+export extern "composer search" [
+    ...tokens: string@none  # The words to search for
+    --only-name(-N)  # Search the package names only
+    --only-vendor(-O)  # Search for vendors (organizations) only
+    --type(-t): string@$COMPOSER_PACKAGE_TYPES  # Only packages of this type
+    --format(-f): string@[text json]  # The output format (default: text)
+    --help(-h)  # Display help for the command
+]
+
+# List the locally modified packages installed from source.
+export extern "composer status" [
+    --help(-h)  # Display help for the command
+]
+
+# --- composer: the project ------------------------------------------------------------------------
+
+# Create a composer.json interactively.
+export extern "composer init" [
+    --name: string@none  # The package name (vendor/name)
+    --description: string@none  # The package description
+    --author: string@none  # The author (Name <email>)
+    --type: string@$COMPOSER_PACKAGE_TYPES  # The package type
+    --homepage: string@none  # The homepage
+    --require*: composer-requirement  # A package to require (vendor/package:1.0.0)
+    --require-dev*: composer-requirement  # A package to require for development
+    --stability(-s): string@$COMPOSER_STABILITIES  # The minimum stability
+    --license(-l): string@none  # The license
+    --repository*: string@none  # A custom repository: a composer repository URL or a JSON definition
+    --autoload(-a): directory  # Map the package namespace to this directory (PSR-4)
+    --help(-h)  # Display help for the command
+]
+
+# Create a project from a package in a new directory (a clone, then install).
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer create-project" [
+    package?: string@none  # The package (none: the composer.json here)
+    directory?: path  # The directory to create
+    version?: string@none  # The version (default: the latest)
+    --stability(-s): string@$COMPOSER_STABILITIES  # The minimum stability (default: stable)
+    (
+        --prefer-install: string@$COMPOSER_PREFER_INSTALL  # Where to install packages from
+        | --prefer-source  # Install from source (--prefer-install=source)
+        | --prefer-dist  # Install from dist (--prefer-install=dist)
+    )?
+    --repository*: string@none  # A repository to find the package in: URL, packages.json or JSON
+    --add-repository  # Add the repository to composer.json
+    --[no-]dev  # Install the require-dev packages, or skip them
+    --no-scripts  # Do not run the scripts of the root package
+    --no-progress  # Do not show download progress
+    --no-secure-http  # Disable secure-http while installing the root package (unsafe)
+    --keep-vcs  # Keep the VCS metadata
+    --remove-vcs  # Remove the VCS metadata without asking
+    --no-install  # Do not install the dependencies
+    --no-audit  # Do not audit the installed dependencies
+    --audit-format: string@$COMPOSER_AUDIT_FORMATS  # The format of the audit (default: summary)
+    --no-blocking  # Do not block packages by policy (advisories, abandoned, cooldown)
+    --no-cooldown  # Do not hold back releases that are still in their cooldown period
+    --require*: composer-requirement  # Also require this package (vendor/package:1.0.0)
+    --ignore-platform-req*: string@none  # Ignore a platform requirement (wildcards, php+ for the upper bound)
+    --ignore-platform-reqs  # Ignore all platform requirements (php, ext-*, lib-*)
+    --ask  # Ask for the target directory
+    --help(-h)  # Display help for the command
+]
+
+# Check composer.json, and that composer.lock is up to date.
+export extern "composer validate" [
+    file?: path  # The composer.json to validate
+    --no-check-all  # Do not warn about unbound or overly strict constraints
+    --[no-]check-lock  # Check that the lock file is up to date (even with lock: false), or do not
+    --no-check-publish  # Do not fail when the package is unfit for publishing
+    --no-check-version  # Do not fail when the version field is present
+    --with-dependencies(-A)  # Also validate the composer.json of the installed dependencies
+    --strict  # Fail on warnings as well as errors
+    --help(-h)  # Display help for the command
+]
+
+# Read and change config settings and composer.json properties.
+@at-most-one [--global --file]
+export extern "composer config" [
+    key?: string@$COMPOSER_CONFIG_KEYS  # The setting (repositories.NAME, extra.KEY, ... too)
+    ...values: string@none  # Its value (several for arrays)
+    --global(-g)  # Use the global config ($COMPOSER_HOME/config.json)
+    --editor(-e)  # Open the config file in the editor
+    --auth(-a)  # Use the auth config file (with --editor)
+    --unset  # Remove the setting
+    --list(-l)  # List the settings
+    --file(-f): path  # Use this file instead of composer.json
+    --absolute  # Print *-dir settings as absolute paths
+    --json(-j)  # Decode the value as JSON (extra.*, policy.*, audit.ignore*)
+    --merge(-m)  # Merge the value with the current one instead of replacing it
+    --append  # Add a repository with the lowest priority instead of the highest
+    --source  # Show where the setting comes from
+    --help(-h)  # Display help for the command
+]
+
+# Run a script of composer.json.
+@alias [run]
+export extern "composer run-script" [
+    script?: string@composer-scripts  # The script to run
+    ...script_arguments: string@none  # Arguments for the script
+    --timeout: int@none  # The script timeout in seconds (0: none)
+    --[no-]dev  # Run in dev mode, or not
+    --list(-l)  # List the scripts
+    --help(-h)  # Display help for the command
+]
+
+# Run a binary of the installed packages (with bin-dir first on PATH).
+export extern "composer exec" [
+    binary?: string@composer-binaries  # The binary to run
+    ...binary_arguments: string@none  # Arguments for the binary (put -- before options)
+    --list(-l)  # List the binaries
+    --help(-h)  # Display help for the command
+]
+
+# Regenerate the autoloader.
+@alias [dumpautoload]
+@at-most-one [--ignore-platform-req --ignore-platform-reqs]
+export extern "composer dump-autoload" [
+    --optimize(-o)  # Optimize: PSR-0/4 classes into the classmap
+    --classmap-authoritative(-a)  # Load classes from the classmap only (implies --optimize)
+    --apcu  # Cache found and missing classes in APCu
+    --apcu-prefix: string@none  # The prefix of the APCu cache (implies --apcu)
+    --dry-run  # Show the operations without running them
+    --[no-]dev  # Use the autoload-dev rules, or not (default: as the last install or update)
+    --ignore-platform-req*: string@composer-platform-reqs  # Ignore a platform requirement (wildcards allowed)
+    --ignore-platform-reqs  # Ignore all platform requirements and skip the platform check
+    --strict-psr  # Fail on PSR-0/4 mapping errors (with --optimize)
+    --strict-ambiguous  # Fail when a class is in several files (with --optimize)
+    --help(-h)  # Display help for the command
+]
+
+# Create an archive of the project, or of a package at a version.
+export extern "composer archive" [
+    package?: string@composer-installed  # The package to archive (default: the project)
+    version?: string@none  # A version constraint for the package
+    --format(-f): string@[tar tar.gz tar.bz2 zip]  # The archive format (default: tar)
+    --dir: directory  # Write the archive to this directory
+    --file: string@none  # The archive's file name (the extension is added)
+    --ignore-filters  # Ignore export-ignore and archive.exclude
+    --help(-h)  # Display help for the command
+]
+
+# --- composer repository --------------------------------------------------------------------------
+
+# Manage the repositories of composer.json.
+@alias [repo]
+export extern "composer repository" [
+    --global(-g)  # Change the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Change this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# List the repositories.
+export extern "composer repository list" [
+    --global(-g)  # Read the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Read this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# Add a repository: a name, then a type and URL, or a JSON definition.
+@at-most-one [--append --before --after]
+export extern "composer repository add" [
+    name: string@none  # The name of the repository
+    type: string@[composer vcs git path package artifact]  # Its type (or a JSON definition)
+    url?: string@none  # Its URL
+    --append  # Add it with the lowest priority (default: the highest)
+    --before: string@composer-repositories  # Insert it before this repository
+    --after: string@composer-repositories  # Insert it after this repository
+    --global(-g)  # Change the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Change this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# Remove a repository.
+export extern "composer repository remove" [
+    name: string@composer-repositories  # The repository to remove
+    --global(-g)  # Change the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Change this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# Change the URL of a repository.
+export extern "composer repository set-url" [
+    name: string@composer-repositories  # The repository
+    url: string@none  # Its new URL
+    --global(-g)  # Change the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Change this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# Print the URL of a repository.
+export extern "composer repository get-url" [
+    name: string@composer-repositories  # The repository
+    --global(-g)  # Read the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Read this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# Enable packagist.org.
+export extern "composer repository enable" [
+    name: string@[packagist.org]  # The repository to enable
+    --global(-g)  # Change the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Change this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# Disable packagist.org.
+export extern "composer repository disable" [
+    name: string@[packagist.org]  # The repository to disable
+    --global(-g)  # Change the global config ($COMPOSER_HOME/config.json)
+    --file(-f): path  # Change this file instead of composer.json
+    --help(-h)  # Display help for the command
+]
+
+# --- composer: Composer itself --------------------------------------------------------------------
+
+# Run a command in the global Composer directory ($COMPOSER_HOME).
 export extern "composer global" [
-  command_name: string@"nu-complete composer commands"
-  ...args: string
+    command: string@composer-commands  # The command (require, update, remove, ...)
+    ...command_arguments: string@none  # Its arguments
+    --help(-h)  # Display help for the command
 ]
 
 # Display help for a command.
 export extern "composer help" [
-  --raw # To output raw command help.
-  --format: string@"nu-complete composer command-description-output-formats" # The output format (txt, xml, json, or md) [default: "txt"].
-
-  command?: string@"nu-complete composer commands" # The command name. [default: "help"]
+    command?: string@composer-commands  # The command (default: help)
+    --format: string@$COMPOSER_HELP_FORMATS  # The output format (default: txt)
+    --raw  # Print the raw help
+    --help(-h)  # Display help for the command
 ]
 
-def "nu-complete composer project-types" [] {
-  ['library' 'project' 'metapackage' 'composer-plugin']
-}
-
-# Creates a basic composer.json file in current directory.
-export extern "composer init" [
-  --name: string # Name of the package.
-  --description: string # Description of package.
-  --author: string # Author name of package.
-  --type: string@"nu-complete composer project-types" # Type of package (e.g. library, project, metapackage, composer-plugin).
-  --homepage: string # Homepage of package.
-  --require: string # Package to require with a version constraint, e.g. foo/bar:1.0.0 or foo/bar=1.0.0 or "foo/bar 1.0.0" (multiple values allowed).
-  --require-dev: string #-DEV  Package to require for development with a version constraint, e.g. foo/bar:1.0.0 or foo/bar=1.0.0 or "foo/bar 1.0.0" (multiple values allowed).
-  -s, --stability: string # Minimum stability (empty or one of: stable, RC, beta, alpha, dev).
-  -l, --license: string # License of package.
-  --repository: string # Add custom repositories, either by URL or using JSON arrays (multiple values allowed).
-  --autoload(-a): string # Add PSR-4 autoload mapping. Maps your package's namespace to the provided directory. (Expects a relative path, e.g. src/).
-]
-
-# [i] Installs the project dependencies from the composer.lock file if present, or falls back on the composer.json
-export extern "composer install" [
-  --prefer-source # Forces installation from package sources when possible, including VCS information.
-  --prefer-dist # Forces installation from package dist (default behavior).
-  --prefer-install: string@"nu-complete composer installation-modes" # Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).
-
-  --dry-run # Outputs the operations but will not execute anything (implicitly enables --verbose).
-  --download-only # Download only, do not install packages.
-  --no-dev # Disables installation of require-dev packages.
-  --no-autoloader # Skips autoloader generation.
-  --no-progress # Do not output download progress.
-
-  --audit # Run an audit after installation is complete.
-  --audit-format: string@"nu-complete composer audit-formats" # Audit output format. Must be "table", "plain", "json", or "summary". [default: "summary"]
-
-  --optimize-autoloader(-o) # Optimize autoloader during autoloader dump.
-  --classmap-authoritative(-a) # Autoload classes from the classmap only. Implicitly enables --apcu-autoloader
-  --apcu-autoloader # Use APCu to cache found/not-found classes.
-  --apcu-autoloader-prefix: string # Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader.
-
-  --ignore-platform-req: string # Ignore a specific platform requirements (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-]
-
-def "nu-complete composer licenses-formats" [] {
-  ['text' 'json' 'summary']
-}
-
-# Shows information about licenses of dependencies.
-export extern "composer licenses" [
-  --format(-f): string@"nu-complete composer licenses-formats" # Format of the output: text, json or summary. [default: "text"]
-  --no-dev # Disables search in require-dev packages.
-]
-
-# List commands
+# List the commands.
 export extern "composer list" [
-  --raw # To output raw command list.
-  --format: string@"nu-complete composer command-description-output-formats" # The output format (txt, xml, json, or md) [default: "txt"].
-  --short # To skip describing commands' arguments.
+    namespace?: string@none  # Only the commands of this namespace
+    --format: string@$COMPOSER_HELP_FORMATS  # The output format (default: txt)
+    --raw  # Print the raw command list
+    --short  # Leave out the arguments of the commands
+    --help(-h)  # Display help for the command
 ]
 
-def "nu-complete composer show-formats" [] {
-  ['text' 'json']
-}
-
-# Shows a list of installed packages that have updates available, including their latest version.
-export extern "composer outdated" [
-  --outdated(-o) # Show only packages that are outdated (this is the default, but present here for compat with `show`)
-  --all(-a) # Show all installed packages with their latest versions
-  --locked # Shows updates for packages from the lock file, regardless of what is currently in vendor dir
-  --direct(-D) # Shows only packages that are directly required by the root package
-  --strict # Return a non-zero exit code when there are outdated packages
-  --major-only(-M) # Show only packages that have major SemVer-compatible updates.
-  --minor-only(-m) # Show only packages that have minor SemVer-compatible updates.
-  --patch-only(-p) # Show only packages that have patch SemVer-compatible updates.
-  --sort-by-age(-A) # Displays the installed version's age, and sorts packages oldest first.
-  --format(-f): string@"nu-complete composer show-formats" # Format of the output: text or json [default: "text"]
-  --ignore: string # Ignore specified package(s). Can contain wildcards (*). Use it if you don't want to be informed about new versions of some packages. (multiple values allowed)
-  --no-dev # Disables search in require-dev packages.
-
-  --ignore-platform-req: string # Ignore a specific platform requirement (php & ext- packages). Use with the --outdated option (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages). Use with the --outdated option
-
-  package?: string # Package to inspect. Or a name including a wildcard (*) to filter lists of packages instead.
-]
-
-# [why-not] Shows which packages prevent the given package from being installed
-export extern "composer prohibits" [
-  --recursive(-r) # Recursively resolves up to the root package.
-  --tree(-t) # Prints the results as a nested tree.
-  --locked # Read dependency information from composer.lock.
-
-  package: string # Package to inspect.
-  version?: string # Version constraint, which version you expected to be installed.
-]
-
-# Uninstalls and reinstalls the given package names.
-export extern "composer reinstall" [
-  --prefer-source # Forces installation from package sources when possible, including VCS information.
-  --prefer-dist # Forces installation from package dist (default behavior).
-  --prefer-install: string@"nu-complete composer installation-modes" # Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).
-
-  --no-autoloader # Skips autoloader generation.
-  --no-progress # Do not output download progress.
-
-  --optimize-autoloader(-o) # Optimize autoloader during autoloader dump.
-  --classmap-authoritative(-a) # Autoload classes from the classmap only. Implicitly enables --apcu-autoloader
-  --apcu-autoloader # Use APCu to cache found/not-found classes.
-  --apcu-autoloader-prefix: string # Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader.
-
-  --ignore-platform-req: string # Ignore a specific platform requirements (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-
-  ...packages: string@"nu-complete composer installed-packages" # List of package names to reinstall, can include a wildcard (*) to match any substring.
-]
-
-# [rm] Removes a package from the require or require-dev
-export extern "composer remove" [
-  --dev # Removes a package from the require-dev section.
-  --dry-run # Outputs the operations but will not execute anything (implicitly enables --verbose).
-
-  --no-progress # Do not output download progress.
-  --no-update # Disables the automatic update of the dependencies (implies --no-install).
-  --no-install # Skip the install step after update the composer.lock file.
-  --no-audit # Skip the audit step after updating the composer.lock file (can also be set via the COMPOSER_NO_AUDIT=1 env var).
-  --audit-format: string@"nu-complete composer audit-formats" # Audit output format. Must be "table", "plain", "json", or "summary". [default: "summary"]
-  --update-no-dev # Run the dependency update with the --no-dev option.
-  --update-with-dependencies(-w) # Allows inherited dependencies to be updated, except those that are root requirements.
-  --update-with-all-dependencies(-W) # Allows all inherited dependencies to be updated, including those that are root requirements.
-  --with-dependencies # Alias for --update-with-dependencies
-  --with-all-dependencies # Alias for --update-with-all-dependencies
-
-  --minimal-changes(-M) # During an update with -w/-W, only perform absolutely necessary changes to transitive dependencies (can also be set via the COMPOSER_MINIMAL_CHANGES=1 env var).
-
-  --unused # Remove all packages which are locked but not required by any other package.
-
-  --ignore-platform-req: string # Ignore a specific platform requirements (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-
-  --optimize-autoloader(-o) # Optimize autoloader during autoloader dump.
-  --classmap-authoritative(-a) # Autoload classes from the classmap only. Implicitly enables --apcu-autoloader
-  --apcu-autoloader # Use APCu to cache found/not-found classes.
-  --apcu-autoloader-prefix: string # Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader.
-
-  ...packages: string@"nu-complete composer installed-packages" # Packages that should be removed.
-]
-
-# [r|req] Adds required packages to your composer.json and installs them
-export extern "composer require" [
-  --dev # Add requirement to require-dev.
-  --dry-run # Outputs the operations but will not execute anything (implicitly enables --verbose).
-
-  --prefer-source # Forces installation from package sources when possible, including VCS information.
-  --prefer-dist # Forces installation from package dist (default behavior).
-  --prefer-install: string@"nu-complete composer installation-modes" # Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).
-
-  --fixed # Write fixed version to the composer.json.
-
-  --no-progress # Do not output download progress.
-  --no-update # Disables the automatic update of the dependencies (implies --no-install).
-  --no-install # Skip the install step after update the composer.lock file.
-  --no-audit # Skip the audit step after updating the composer.lock file (can also be set via the COMPOSER_NO_AUDIT=1 env var).
-  --audit-format: string@"nu-complete composer audit-formats" # Audit output format. Must be "table", "plain", "json", or "summary". [default: "summary"]
-  --update-no-dev # Run the dependency update with the --no-dev option.
-  --update-with-dependencies(-w) # Allows inherited dependencies to be updated, except those that are root requirements.
-  --update-with-all-dependencies(-W) # Allows all inherited dependencies to be updated, including those that are root requirements.
-  --with-dependencies # Alias for --update-with-dependencies
-  --with-all-dependencies # Alias for --update-with-all-dependencies
-
-  --ignore-platform-req: string # Ignore a specific platform requirements (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-
-  --prefer-stable # Prefer stable versions of dependencies (can also be set via the COMPOSER_PREFER_STABLE=1 env var)
-  --prefer-lowest # Prefer lowest versions of dependencies (can also be set via the COMPOSER_PREFER_LOWEST=1 env var)
-
-  --minimal-changes(-M) # During an update with -w/-W, only perform absolutely necessary changes to transitive dependencies (can also be set via the COMPOSER_MINIMAL_CHANGES=1 env var).
-  --sort-packages # Sorts packages when adding/updateing a new dependency.
-
-  --optimize-autoloader(-o) # Optimize autoloader during autoloader dump.
-  --classmap-authoritative(-a) # Autoload classes from the classmap only. Implicitly enables --apcu-autoloader
-  --apcu-autoloader # Use APCu to cache found/not-found classes.
-  --apcu-autoloader-prefix: string # Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader.
-
-  ...packages: string
-]
-
-def "nu-complete composer scripts" [] {
-  do { composer run --list } |
-  complete |
-  get stdout |
-  split row (char newline) |
-  parse '  {value} {description}' |
-  str trim
-}
-
-# [run] Runs the scripts defined in composer.json.
-export extern "composer run-script" [
-  --timeout: int # Sets script timeout in seconds, or 0 for never.
-  --dev # Sets the dev mode.
-  --list(-l) # List scripts.
-  script?: string@"nu-complete composer scripts" # Script name to run.
-  ...args: string
-]
-
-def "nu-complete composer search-formats" [] {
-  ['text' 'json']
-}
-
-# Searches for packages
-export extern "composer search" [
-  --only-name(-N) # Search only in package name
-  --only-vendor(-O) # Search only for vendor / organization names, returns only "vendor" as result.
-  --type(-t): string@"nu-complete composer project-types" # Search for a specific package type.
-  --format(-f): string@"nu-complete composer search-formats" # Format of the output: text or json. [default: "text"]
-
-  ...tokens: string # Tokens to search for.
-]
-
-## TODO: find a way to specify --1 --2 --2.2 flags for self-update command
-# --1 # Force an update to the stable channel, but only use 1.x versions
-# --2 # Force an update to the stable channel, but only use 2.x versions
-# --2.2 # Force an update to the stable channel, but only use 2.2.x LTS versions
-
-# [selfupdate] Updates composer.phar to the latest version.
+# Update Composer itself (composer.phar) to the latest or a given version.
+@alias [selfupdate]
 export extern "composer self-update" [
-  --rollback(-r) # Revert to an older installation of composer
-  --clean-backups # Delete old backups during an update. This makes the current version of compsoer the only backup available after the update.
-  --no-progress # Do not output download progress.
-  --update-keys # Prompt user for a key update.
-  --stable # Force an update to the stable channel.
-  --preview # Force an update to the preview channel.
-  --snapshot # Force an update to the snapshot channel.
-  --set-channel-only # Only store the channel as the default one and then exit.
-
-  version?: string # The version to update to
+    version?: string@none  # The version to update to (2.8.0, 2.9.0-RC1)
+    --rollback(-r)  # Go back to the previously installed version
+    --clean-backups  # Delete the old backups, keeping only the current version
+    --no-progress  # Do not show download progress
+    --update-keys  # Ask for new public keys
+    (
+        --stable  # Use the stable channel
+        | --preview  # Use the preview channel
+        | --snapshot  # Use the snapshot channel
+        | --1  # Use the stable channel, 1.x versions only
+        | --2  # Use the stable channel, 2.x versions only
+        | --2.2  # Use the stable channel, 2.2.x LTS versions only
+    )?
+    --set-channel-only  # Only store the channel as the default, then exit
+    --help(-h)  # Display help for the command
 ]
 
-# [info] Shows information about packages.
-export extern "composer show" [
-  --outdated(-o) # Show only packages that are outdated (this is the default, but present here for compat with `show`)
-  --all(-a) # Show all installed packages with their latest versions
-  --locked # Shows updates for packages from the lock file, regardless of what is currently in vendor dir
-  --direct(-D) # Shows only packages that are directly required by the root package
-  --strict # Return a non-zero exit code when there are outdated packages
-  --major-only(-M) # Show only packages that have major SemVer-compatible updates.
-  --minor-only(-m) # Show only packages that have minor SemVer-compatible updates.
-  --patch-only(-p) # Show only packages that have patch SemVer-compatible updates.
-  --sort-by-age(-A) # Displays the installed version's age, and sorts packages oldest first.
-  --format(-f): string@"nu-complete composer show-formats" # Format of the output: text or json [default: "text"]
-  --ignore: string # Ignore specified package(s). Can contain wildcards (*). Use it if you don't want to be informed about new versions of some packages. (multiple values allowed)
-  --no-dev # Disables search in require-dev packages.
-
-  --ignore-platform-req: string # Ignore a specific platform requirements (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-
-  package?: string # Package to inspect. Or a name including a wildcard (*) to filter lists of packages instead.
-  version?: string # Version constraint, which version you expected to be installed.
+# Delete the content of Composer's caches.
+@alias [clearcache cc]
+export extern "composer clear-cache" [
+    --gc  # Only collect garbage, do not clear the caches
+    --help(-h)  # Display help for the command
 ]
 
-# Shows a list of locally modified packages.
-export extern "composer status" []
-
-# Shows package suggestions.
-export extern "composer suggest" [
-  --by-package # Groups output by suggesting package (default)
-  --by-suggestion # Groups output by suggested package
-  --all(-a) # Show suggestions from all dependencies, including transitive ones
-  --list # Show only list of suggested package names
-  --no-dev # Exclude suggestions from require-dev packages
-
-  ...packages: string # Packages that you want to list suggestions from.
+# Check the system for common problems.
+export extern "composer diagnose" [
+    --help(-h)  # Display help for the command
 ]
 
-# [u|upgrade] Updates your dependencies to the latest version according to composer.json, and updates the composer.lock file.
-export extern "composer update" [
-  --with: string # Temporary version constraint to add, e.g. foo/bar:1.0.0 or foo/bar=1.0.0 (multiple values allowed)
-
-  --prefer-source # Forces installation from package sources when possible, including VCS information.
-  --prefer-dist # Forces installation from package dist (default behavior).
-  --prefer-install: string@"nu-complete composer installation-modes" # Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).
-
-  --dry-run # Outputs the packages to bump, but will not execute anything.
-  --no-dev # Disables installation of require-dev packages
-
-  --lock # Overwrites the lock file hash to suppress warning about the lock file being out of date without updating package versions. Package metadata like mirrors and URLs are updated if they changed.
-
-  --no-audit # Skip the audit step after updating the composer.lock file (can also be set via the COMPOSER_NO_AUDIT=1 env var).
-  --audit-format: string@"nu-complete composer audit-formats" # Audit output format. Must be "table", "plain", "json", or "summary". [default: "summary"]
-  --update-no-dev # Run the dependency update with the --no-dev option.
-  --with-dependencies(-w) # Update also dependencies of packages in the argument list, except those which are root requirements.
-  --with-all-dependencies(-W) # Update also dependencies of packages in the argument list, including those which are root requirements.
-
-
-  --optimize-autoloader(-o) # Optimize autoloader during autoloader dump.
-  --classmap-authoritative(-a) # Autoload classes from the classmap only. Implicitly enables --apcu-autoloader
-  --apcu-autoloader # Use APCu to cache found/not-found classes.
-  --apcu-autoloader-prefix: string # Use a custom prefix for the APCu autoloader cache. Implicitly enables --apcu-autoloader.
-
-  --ignore-platform-req: string # Ignore a specific platform requirements (php & ext- packages). (multiple values allowed).
-  --ignore-platform-reqs # Ignore all platform requirements (php & ext- packages).
-
-  --prefer-source # Forces installation from package sources when possible, including VCS information.
-  --prefer-dist # Forces installation from package dist (default behavior).
-  --prefer-install: string@"nu-complete composer installation-modes" # Forces installation from package dist|source|auto (auto chooses source for dev versions, dist for the rest).
-
-  --minimal-changes(-M) # During an update with -w/-W, only perform absolutely necessary changes to transitive dependencies (can also be set via the COMPOSER_MINIMAL_CHANGES=1 env var).
-
-  --interactive(-i) # Interactive interface with autocompletion to select the packages to update.
-  --root-reqs # Restricts the update to your first degree dependencies.
-
-  ...packages: string@"nu-complete composer installed-packages"
+# Show short information about Composer.
+export extern "composer about" [
+    --help(-h)  # Display help for the command
 ]
 
-# Validates a composer.json and composer.lock.
-export extern "composer validate" [
-  --no-check-all # Do not validate requires for overly strict/loose constraints.
-  --check-lock # Check if lock file is up to date (even when config.lock is false).
-  --no-check-lock # Do not check if lock file is up to date.
-  --no-check-publish # Do not check for publish errors.
-  --no-check-version # Do not report a warning if the version field is present.
-  --with-dependencies(-A) # Also validate the composer.json of all installed dependencies.
-  --strict # Return a non-zero exit code for warnings as well as errors.
-  file?: string = "composer.json"
+# Print the shell completion script.
+export extern "composer completion" [
+    shell?: string@[bash]  # The shell (default: from $SHELL)
+    --debug  # Tail the completion debug log
+    --help(-h)  # Display help for the command
 ]

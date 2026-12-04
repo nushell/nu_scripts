@@ -1,646 +1,613 @@
-# ------------------ helpers ------------------
+# Completions for rustup, the Rust toolchain installer, written in the completion language.
+#
+# Checked against rustup 1.29. Providers run rustup with RUSTUP_AUTO_INSTALL=0, so completing never
+# installs a toolchain, and they give nothing when rustup fails. Toolchains are offered as people
+# type them (`stable`, `nightly-2026-04-16`, `1.90.0`): rustup adds the host tuple back.
+# `rustup-toolchains`, `rustup-targets` and `rustup-components` stay user-facing commands.
 
-const CHANNELS = [stable beta nightly]
+# ------------------ reading rustup ------------------
 
-# Crates whose docs `rustup doc` finds by topic path
-const DOC_CRATES = [std core alloc test]
-
-# A `name` or `name (status, ...)` line from rustup's list commands
-const STATUS_LINE = '^(?<value>\S+)(?: \((?<description>[^)]+)\))?$'
-
-# Lines rustup prints for `args`, or none when it fails, so completion never shows its errors
+# Lines rustup prints for `args`, or none when it fails, so completion never shows its errors.
 def --wrapped rustup-lines [...args: string]: nothing -> list<string> {
-  # A toolchain name typed on the line must never start a download from `<tab>`
-  $env.RUSTUP_AUTO_INSTALL = '0'
-  let result = ^rustup ...$args | complete
-  if $result.exit_code == 0 { $result.stdout | lines } else { [] }
+    try {
+        let result = with-env {RUSTUP_AUTO_INSTALL: '0'} { ^rustup ...$args | complete }
+        if $result.exit_code == 0 { $result.stdout | lines } else { [] }
+    } catch { [] }
 }
 
-# Rows parsed from a rustup list command that prints `name (status)` lines
-def --wrapped status-rows [...args: string]: nothing -> table {
-  rustup-lines ...$args | parse --regex $STATUS_LINE
+# `--toolchain <name>` for rustup, when a toolchain was given on the line.
+def toolchain-args [toolchain?: string]: nothing -> list<string> {
+    if ($toolchain | is-empty) { [] } else { [--toolchain $toolchain] }
 }
 
-def installed-toolchains []: nothing -> table {
-  status-rows toolchain list | default 'installed' description
+# rustup's home: RUSTUP_HOME, else ~/.rustup.
+def rustup-home []: nothing -> path {
+    $env.RUSTUP_HOME? | default ($nu.home-dir | path join .rustup)
 }
 
-def installable-toolchains []: nothing -> table {
-  installed-toolchains
-  | append ($CHANNELS | each {|channel| {value: $channel, description: 'release channel'} })
+# Read rustup's toolchain directory and settings, so that completion notices a toolchain
+# installed or removed, or a new default, as soon as either changes on disk.
+def stamp-rustup-home []: nothing -> nothing {
+    let home = rustup-home
+    try { ls ($home | path join toolchains) | ignore } catch { }
+    try { open --raw ($home | path join settings.toml) | ignore } catch { }
 }
 
-# Completions read from rustup's current state, kept out of nushell's cross-prompt
-# completion cache so installs and removals show up on the next `<tab>`
-def fresh []: any -> record {
-  {completions: $in, options: {cache: false}}
+# The host tuple rustup installs for, such as `aarch64-apple-darwin`; empty when unknown.
+def rustup-host []: nothing -> string {
+    rustup-lines show | parse 'Default host: {host}' | get 0?.host? | default ''
 }
 
-# `--toolchain <name>` as typed on the command line being completed
-def toolchain-args [tokens: list<string>]: nothing -> list<string> {
-  $tokens
-  | window 2
-  | where {|pair| $pair.0 == '--toolchain' }
-  | last 1
-  | each {|pair| ['--toolchain' $pair.1] }
-  | flatten
-}
-
-# Directory `subdir` inside the selected toolchain, or nothing when it doesn't exist
-def toolchain-dir [toolchain_args: list<string>, ...subdir: string]: nothing -> any {
-  let rustc = rustup-lines which rustc ...$toolchain_args
-  if ($rustc | is-empty) { return null }
-  let dir = $rustc.0 | path dirname --num-levels 2 | path join ...$subdir
-  if ($dir | path exists) { $dir }
-}
-
-# Names of the entries under `subdir` of the selected toolchain, without extensions
-def toolchain-entries [toolchain_args: list<string>, ...subdir: string]: nothing -> list<string> {
-  let dir = toolchain-dir $toolchain_args ...$subdir
-  if $dir == null { return [] }
-  ls --short-names $dir | get name | path parse | get stem
-}
-
-# Doc topics inside one module directory of the rendered docs, each named after `prefix`
-def doc-items [dir: string, prefix: string] {
-  if not ($dir | path exists) { return [] }
-  ls --short-names $dir
-  | each {|entry|
-    if $entry.type == dir {
-      # Modules end in `::` and take no space, so another `<tab>` descends into them
-      {value: $'($prefix)($entry.name)::', description: module, append_whitespace: false}
+# A toolchain's or component's name without the host tuple, the way people type it.
+def without-host [host: string]: string -> string {
+    let name = $in
+    let suffix = $'-($host)'
+    if $host != '' and ($name | str ends-with $suffix) {
+        $name | str substring 0..<(($name | str length) - ($suffix | str length))
     } else {
-      # Item pages are `kind.Name.html`; macros also have a `kind.Name!.html` copy, skipped here
-      $entry.name
-      | parse --regex '^(?<kind>[a-z]+)\.(?<name>\w+)\.html$'
-      | where kind not-in [attr attribute derive]
-      | each {|item|
-        let suffix = if $item.kind == macro { '!' } else { '' }
-        {value: $'($prefix)($item.name)($suffix)', description: $item.kind}
-      }
+        $name
     }
-  }
-  | flatten
 }
 
-# How `words` complete as a command line of their own, with `toolchain` active
-def complete-as [toolchain: string, ...words: string] {
-  let line = $words | str join ' '
-  let token_start = ($line | str length) - ($words | last | str length)
-  # Completers for the inner command may call cargo or rustc, which must not auto-install either
-  with-env {RUSTUP_TOOLCHAIN: $toolchain, RUSTUP_AUTO_INSTALL: '0'} {
-    $line | commandline complete --detailed
-  }
-  | each {|suggestion|
-    # A command name replaces from the command's start; keep only the part under the cursor
-    let skip = [($token_start - ($suggestion.span?.start? | default $token_start)) 0] | math max
-    $suggestion | reject --optional span match_indices | update value { str substring $skip.. }
-  }
+# Rows of a rustup list command that prints `name` or `name (status, ...)` lines.
+def --wrapped status-rows [...args: string]: nothing -> table<name: string, flags: string> {
+    rustup-lines ...$args
+    | parse --regex '^(?<name>\S+)(?: \((?<flags>[^)]*)\))?'
+    | each {|row| {name: $row.name, flags: ($row.flags? | default '')} }
 }
 
-# The entry after those already typed in a comma-separated flag value
-def comma-list [text: string, candidates: list<string>]: nothing -> list<string> {
-  let typed = $text | split row ',' | drop
-  let prefix = $typed | each { $'($in),' } | str join
-  $candidates | where $it not-in $typed | each { $'($prefix)($in)' }
+# Directory `subdir` inside the selected toolchain, or nothing when it doesn't exist.
+def toolchain-dir [toolchain_args: list<string>, ...subdir: string]: nothing -> any {
+    let rustc = rustup-lines which rustc ...$toolchain_args
+    if ($rustc | is-empty) { return null }
+    let dir = $rustc.0 | path dirname --num-levels 2 | path join ...$subdir
+    if ($dir | path exists) { $dir }
 }
 
-# ------------------ nu-complete commands ------------------
-
-def "nu-complete rustup toolchains" [] {
-  installed-toolchains | fresh
+# Names of the entries under `subdir` of the selected toolchain, without extensions.
+def toolchain-entries [toolchain_args: list<string>, ...subdir: string]: nothing -> list<string> {
+    let dir = toolchain-dir $toolchain_args ...$subdir
+    if $dir == null { return [] }
+    ls --short-names $dir | get name | path parse | get stem | uniq
 }
 
-# Installed toolchains plus the release channels, for the commands that install them
-def "nu-complete rustup installable" [] {
-  installable-toolchains | fresh
+# ------------------ user-facing data commands ------------------
+
+# The installed toolchains, one row each: `name`, whether it is the `default` and whether it is
+# the `active` one in this directory.
+@example "The default toolchain" { rustup-toolchains | where default | get name }
+@example "Nightly toolchains" { rustup-toolchains | where name starts-with nightly }
+export def rustup-toolchains []: nothing -> table<name: string, default: bool, active: bool> {
+    status-rows toolchain list
+    | each {|row| {name: $row.name, default: ($row.flags | str contains 'default'), active: ($row.flags | str contains 'active')} }
 }
 
-def "nu-complete rustup default" [] {
-  installable-toolchains
-  | append {value: none, description: 'unset the default toolchain'}
-  | fresh
+# The targets a toolchain (the active one by default) can build for, one row each: `name` and
+# whether it is `installed`.
+@example "Installed targets of the active toolchain" { rustup-targets | where installed | get name }
+@example "Targets of nightly" { rustup-targets nightly }
+export def rustup-targets [toolchain?: string]: nothing -> table<name: string, installed: bool> {
+    status-rows target list ...(toolchain-args $toolchain)
+    | each {|row| {name: $row.name, installed: ($row.flags | str contains 'installed')} }
 }
 
-# The `+toolchain` override, offered only once a `+` is typed so `rustup <tab>` lists commands
-def "nu-complete rustup plus-toolchain" [token: record] {
-  if not ($token.text starts-with '+') { return [] }
-  installed-toolchains | update value { $'+($in)' } | fresh
+# The components of a toolchain (the active one by default), one row each: `name` and whether it
+# is `installed`.
+@example "Components not installed yet" { rustup-components | where not installed | get name }
+export def rustup-components [toolchain?: string]: nothing -> table<name: string, installed: bool> {
+    status-rows component list ...(toolchain-args $toolchain)
+    | each {|row| {name: $row.name, installed: ($row.flags | str contains 'installed')} }
 }
 
-def "nu-complete rustup profiles" [] {
-  [minimal default complete]
-}
+# ------------------ providers ------------------
 
-def "nu-complete rustup targets" [place: record] {
-  status-rows target list ...(toolchain-args $place.command) | fresh
-}
-
-def "nu-complete rustup targets add" [place: record] {
-  status-rows target list ...(toolchain-args $place.command)
-  | append {value: all, description: 'every available target'}
-  | fresh
-}
-
-def "nu-complete rustup targets installed" [place: record] {
-  rustup-lines target list --installed --quiet ...(toolchain-args $place.command) | fresh
-}
-
-def "nu-complete rustup components" [place: record] {
-  status-rows component list ...(toolchain-args $place.command) | fresh
-}
-
-def "nu-complete rustup components installed" [place: record] {
-  rustup-lines component list --installed --quiet ...(toolchain-args $place.command) | fresh
-}
-
-# Components for `--component`, named without the host suffix as rustup's docs spell them
-def "nu-complete rustup component-list" [token: record] {
-  let host = rustup-lines show | parse 'Default host: {host}' | get 0?.host?
-  let components = rustup-lines component list --quiet
-  | each {|name| if $host == null { $name } else { $name | str replace --regex $'-($host)$' '' } }
-  comma-list $token.text $components | fresh
-}
-
-def "nu-complete rustup target-list" [token: record] {
-  comma-list $token.text (rustup-lines target list --quiet) | fresh
-}
-
-# Directories with an override, quoted so a path with spaces stays one argument
-def "nu-complete rustup overrides" [] {
-  rustup-lines override list
-  | parse "{path}\t{toolchain}"
-  | each {|override|
-    {value: ($override.path | to nuon), display_override: $override.path, description: $override.toolchain}
-  }
-  | fresh
-}
-
-def "nu-complete rustup binaries" [place: record] {
-  toolchain-entries (toolchain-args $place.command) bin | fresh
-}
-
-def "nu-complete rustup man-pages" [place: record] {
-  toolchain-entries (toolchain-args $place.command) share man man1 | fresh
-}
-
-# The command for `rustup run`, then its arguments as that command completes them
-def "nu-complete rustup run-command" [place: record] {
-  let args = $place.command | skip 1
-  let toolchain_at = $args | enumerate | where not ($it.item starts-with '-') | get 0?.index?
-  if $toolchain_at == null { return null }
-  let toolchain = $args | get $toolchain_at
-  let command = $args | skip ($toolchain_at + 1)
-  if ($command | length) == 1 {
-    toolchain-entries [--toolchain $toolchain] bin
-  } else {
-    complete-as $toolchain ...$command
-  }
-  | fresh
-}
-
-# Everything after `rustup +toolchain`, completed as the same command without the override
-def "nu-complete rustup after-toolchain" [place: record] {
-  let override = $place.command.1
-  if not ($override starts-with '+') { return null }
-  complete-as ($override | str substring 1..) rustup ...($place.command | skip 2) | fresh
-}
-
-# Topics for `rustup doc`, read from the selected toolchain's rendered docs one `::` level at a time
-def "nu-complete rustup doc-topics" [token: record, place: record] {
-  let html = toolchain-dir (toolchain-args $place.command) share doc rust html
-  if $html == null { return [] }
-  let module = $token.text | split row '::' | drop
-  if ($module | is-empty) {
-    # rustup looks up keywords, primitives and macros by bare name in std
-    $DOC_CRATES
-    | each {|crate| {value: $'($crate)::', description: crate, append_whitespace: false} }
-    | append (doc-items ($html | path join std) '' | where description in [keyword primitive macro])
-  } else {
-    # rustup finds macros only at a crate's root
-    doc-items ($html | path join ...$module) ($module | each { $'($in)::' } | str join)
-    | where ($module | length) == 1 or $it.description != macro
-  }
-  | fresh
-}
-
-# Subcommands of the rustup command named so far, for `rustup help` and its nested forms
-def "nu-complete rustup subcommands" [place: record] {
-  let parent = $place.command.0 | str replace --regex ' help$' ''
-  let prefix = $place.command | skip 1 | drop | prepend $parent | append '' | str join ' '
-  scope commands
-  | where name starts-with $prefix
-  | each {|command| {value: ($command.name | str replace $prefix ''), description: $command.description} }
-  | where value !~ ' '
-}
-
-# The flags of a command that takes no positional arguments, so `<tab>` lists them instead of files
-def "nu-complete rustup flags" [place: record] {
-  # Once a `-` is typed, nushell's own flag completion answers
-  if $place.kind != positional { return null }
-  let command = scope commands | where name == $place.command.0
-  if ($command | is-empty) { return null }
-  $command.0.signatures
-  | values
-  | first
-  | where parameter_type in [switch named]
-  | append {parameter_name: help, short_flag: h, description: 'Print help'}
-  | each {|flag|
-    [$'--($flag.parameter_name)' ($flag.short_flag | if $in != null { $'-($in)' })]
-    | compact
-    | each {|name| {value: $name, description: $flag.description} }
-  }
-  | flatten
-}
-
-# ------------------ export extern commands ------------------
-
-# The Rust toolchain installer
-export extern "rustup" [
-  toolchain?: string@"nu-complete rustup plus-toolchain" # Release channel (e.g. +stable) or custom toolchain to set override
-  ...args: string@"nu-complete rustup after-toolchain"
-  --verbose(-v)     # Set log level to 'DEBUG' if 'RUSTUP_LOG' is unset
-  --quiet(-q)       # Disable progress output, set log level to 'WARN' if 'RUSTUP_LOG' is unset
-  --help(-h)        # Print help
-  --version(-V)     # Print version
+# The release channels rustup can install by name.
+const rustup_channels = [
+    [value description];
+    [stable "Release channel: the latest stable release"]
+    [beta "Release channel: the next stable release"]
+    [nightly "Release channel: built every night"]
 ]
 
-# Print the help of rustup or the given subcommand(s)
+# The installed toolchains, by the names people type, marked default and active. Reads the
+# toolchain directory too, so an install or a new default shows at once.
+@refresh 1min
+def rustup-installed []: nothing -> table<value: string, description: string> {
+    stamp-rustup-home
+    let host = rustup-host
+    rustup-toolchains | each {|t|
+        let marks = [(if $t.default { 'default' }) (if $t.active { 'active' })] | compact
+        {value: ($t.name | without-host $host), description: (['installed'] ++ $marks | str join ', ')}
+    }
+}
+
+# Toolchains to install or update: the installed ones, and the release channels not installed.
+@refresh 1min
+def rustup-installable []: nothing -> table<value: string, description: string> {
+    let installed = rustup-installed
+    $installed ++ ($rustup_channels | where value not-in $installed.value)
+}
+
+# Toolchains `rustup default` takes: the installable ones, and `none`.
+@refresh 1min
+def rustup-defaults []: nothing -> table<value: string, description: string> {
+    rustup-installable | append {value: none, description: 'Unset the default toolchain'}
+}
+
+# The targets of a toolchain (the active one when none is given), with whether each is
+# installed. A toolchain not installed yet (`rustup install beta -t …`) lists the active one's.
+@refresh 30sec
+def rustup-target-list [--toolchain: string]: nothing -> table<value: string, state: string, description: string> {
+    let rows = rustup-targets $toolchain
+    let rows = if ($rows | is-empty) and ($toolchain | is-not-empty) { rustup-targets } else { $rows }
+    $rows | each {|t|
+        let state = if $t.installed { 'installed' } else { 'available' }
+        {value: $t.name, state: $state, description: $state}
+    }
+}
+
+# Targets to add: the ones not installed, and `all`.
+@refresh 30sec
+def rustup-targets-to-add [--toolchain: string]: nothing -> table<value: string, description: string> {
+    rustup-target-list --toolchain $toolchain
+    | where state == available
+    | select value description
+    | prepend {value: all, description: 'Every available target'}
+}
+
+# The components of a toolchain (the active one when none is given), named without the host
+# tuple, with whether each is installed.
+@refresh 30sec
+def rustup-component-list [--toolchain: string]: nothing -> table<value: string, state: string, description: string> {
+    let host = rustup-host
+    let rows = rustup-components $toolchain
+    let rows = if ($rows | is-empty) and ($toolchain | is-not-empty) { rustup-components } else { $rows }
+    $rows | each {|c|
+        let state = if $c.installed { 'installed' } else { 'available' }
+        {value: ($c.name | without-host $host), state: $state, description: $state}
+    }
+}
+
+# The directories with a toolchain override, read from rustup's settings.
+@refresh once
+def rustup-overrides []: nothing -> table<value: string, description: string> {
+    try {
+        open (rustup-home | path join settings.toml) | get -o overrides | default {}
+        | transpose value description
+    } catch { [] }
+}
+
+# Binaries in the selected toolchain's `bin` directory (for `rustup which`).
+@refresh once
+def rustup-binaries [--toolchain: string]: nothing -> list<string> {
+    toolchain-entries (toolchain-args $toolchain) bin
+    | if ($in | is-empty) { [cargo rustc rustdoc rust-gdb rust-lldb rust-analyzer rustfmt cargo-fmt cargo-clippy clippy-driver cargo-miri] } else { $in }
+}
+
+# Man pages shipped with the selected toolchain (for `rustup man`).
+@refresh once
+def rustup-man-pages [--toolchain: string]: nothing -> list<string> {
+    toolchain-entries (toolchain-args $toolchain) share man man1
+}
+
+# Topics for `rustup doc`, read from the selected toolchain's rendered docs: the doc crates and
+# their top-level modules, and std's keywords, primitives and macros by bare name.
+@refresh once
+def rustup-doc-topics [--toolchain: string]: nothing -> table<value: string, description: string> {
+    let html = toolchain-dir (toolchain-args $toolchain) share doc rust html
+    if $html == null { return [] }
+    let crates = [std core alloc proc_macro test] | where {|c| ($html | path join $c) | path exists }
+    let modules = $crates | each {|crate|
+        ls --short-names ($html | path join $crate) | where type == dir
+        | each {|dir| {value: $'($crate)::($dir.name)', description: $'module of ($crate)'} }
+    } | flatten
+    let bare = ls --short-names ($html | path join std) | where type == file | get name
+        | parse --regex '^(?<kind>keyword|primitive|macro)\.(?<name>\w+)\.html$'
+        | each {|item| {value: $'($item.name)(if $item.kind == macro { "!" } else { "" })', description: $item.kind} }
+    $crates | each {|c| {value: $c, description: crate} } | append $modules | append $bare
+}
+
+const rustup_profiles = [
+    [value description];
+    [minimal "rustc, rust-std and cargo only"]
+    [default "minimal plus rust-docs, rustfmt and clippy"]
+    [complete "Every component the channel has"]
+]
+
+const rustup_shells = [bash elvish fish powershell zsh]
+
+const rustup_commands = [
+    [value description];
+    [install "Install or update toolchains"]
+    [uninstall "Uninstall toolchains"]
+    [toolchain "Install, uninstall, or list toolchains"]
+    [default "Set the default toolchain"]
+    [show "Show the active and installed toolchains or profiles"]
+    [update "Update Rust toolchains and rustup"]
+    [check "Check for updates to Rust toolchains and rustup"]
+    [target "Modify a toolchain's supported targets"]
+    [component "Modify a toolchain's installed components"]
+    [override "Modify toolchain overrides for directories"]
+    [run "Run a command with an environment configured for a toolchain"]
+    [which "Display which binary will be run for a command"]
+    [doc "Open the documentation for the current toolchain"]
+    [man "View the man page for a command"]
+    [self "Modify the rustup installation"]
+    [set "Alter rustup settings"]
+    [completions "Generate tab-completion scripts for your shell"]
+    [help "Print help for a subcommand"]
+]
+
+# ------------------ rustup ------------------
+
+# The Rust toolchain installer.
+export extern rustup [
+    +<toolchain>: string@rustup-installed  # Run the command with this toolchain, as in +nightly
+    (
+        --verbose(-v)                      # Log at DEBUG level, unless RUSTUP_LOG is set
+        | --quiet(-q)                      # No progress output; log only warnings, unless RUSTUP_LOG is set
+    )?
+]
+
+# Print help or the version.
+export extern rustup [
+    (
+        --help(-h)       # Print help
+        | --version(-V)  # Print the version
+    )
+]
+
+# Print help for a subcommand.
 export extern "rustup help" [
-  ...command: string@"nu-complete rustup subcommands"
+    command?: string@$rustup_commands  # The subcommand to describe
 ]
 
-# Install or update the given toolchains, or by default the active toolchain
+# Install or update the given toolchains, or by default the active toolchain.
+@alias [add]
 export extern "rustup install" [
-  ...toolchain: string@"nu-complete rustup installable" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --profile: string@"nu-complete rustup profiles"
-  --component(-c): string@"nu-complete rustup component-list" # Comma-separated list of components to be added on installation
-  --target(-t): string@"nu-complete rustup target-list" # Comma-separated list of targets to be added on installation
-  --no-self-update  # Don't perform self update when running the `rustup toolchain install` command
-  --no-update       # Don't try to update the installed toolchain
-  --force           # Force an update, even if some components are missing
-  --allow-downgrade # Allow rustup to downgrade the toolchain to satisfy your component choice
-  --force-non-host  # Install toolchains that require an emulator
-  --override        # Set the installed toolchain as the override for the current directory
-  --default         # Set the installed toolchain as the default toolchain
-  --help(-h)        # Print help
+    --profile: string@$rustup_profiles                   # Which set of components to install
+    --component(-c): list<string@rustup-component-list>  # Components to add, comma-separated
+    --target(-t): list<string@rustup-target-list>        # Targets to add, comma-separated
+    --no-self-update                                     # Don't update rustup itself first
+    --no-update                                          # Don't update a toolchain already installed
+    --force                                              # Update even if some components are missing
+    --allow-downgrade                                    # Downgrade the toolchain to satisfy the components asked for
+    --force-non-host                                     # Install toolchains that require an emulator
+    --override                                           # Make the toolchain the override for this directory
+    --default                                            # Make the toolchain the default
+    --help(-h)                                           # Print help
+    ...toolchain: string@rustup-installable              # Toolchains: a channel, a version such as 1.80.0, or a dated nightly
 ]
 
-# Uninstall the given toolchains
+# Uninstall the given toolchains.
+@alias [remove rm delete del]
 export extern "rustup uninstall" [
-  ...toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', '1.8.0', or a custom toolchain name
-  --help(-h)        # Print help
+    --help(-h)                             # Print help
+    ...toolchain: string@rustup-installed  # Installed toolchains to remove
 ]
 
-# Install, uninstall, or list toolchains
-export extern "rustup toolchain" [
-  --help(-h)        # Print help
-]
-
-# Print the help of the given toolchain subcommand(s)
-export extern "rustup toolchain help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# List installed toolchains
-export extern "rustup toolchain list" [
-  ...flags: string@"nu-complete rustup flags"
-  --verbose(-v)     # Enable verbose output with toolchain information
-  --quiet(-q)       # Force the output to be a single column
-  --help(-h)        # Print help
-]
-
-# Install or update the given toolchains, or by default the active toolchain
-export extern "rustup toolchain install" [
-  ...toolchain: string@"nu-complete rustup installable" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --profile: string@"nu-complete rustup profiles"
-  --component(-c): string@"nu-complete rustup component-list" # Comma-separated list of components to be added on installation
-  --target(-t): string@"nu-complete rustup target-list" # Comma-separated list of targets to be added on installation
-  --no-self-update  # Don't perform self update when running the `rustup toolchain install` command
-  --no-update       # Don't try to update the installed toolchain
-  --force           # Force an update, even if some components are missing
-  --allow-downgrade # Allow rustup to downgrade the toolchain to satisfy your component choice
-  --force-non-host  # Install toolchains that require an emulator
-  --override        # Set the installed toolchain as the override for the current directory
-  --default         # Set the installed toolchain as the default toolchain
-  --help(-h)        # Print help
-]
-
-# Uninstall the given toolchains
-export extern "rustup toolchain uninstall" [
-  ...toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', '1.8.0', or a custom toolchain name
-  --help(-h)        # Print help
-]
-
-# Create a custom toolchain by symlinking to a directory
-export extern "rustup toolchain link" [
-  toolchain: string # Custom toolchain name
-  path: path        # Path to the directory
-  --help(-h)        # Print help
-]
-
-# Set the default toolchain
-export extern "rustup default" [
-  toolchain?: string@"nu-complete rustup default" # 'none', a toolchain name, such as 'stable', 'nightly', '1.8.0', or a custom toolchain name
-  --force-non-host  # Install toolchains that require an emulator
-  --help(-h)        # Print help
-]
-
-# Show the active and installed toolchains or profiles
-export extern "rustup show" [
-  --verbose(-v)     # Enable verbose output with rustc information for all installed toolchains
-  --help(-h)        # Print help
-]
-
-# Print the help of the given show subcommand(s)
-export extern "rustup show help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# Show the active toolchain
-export extern "rustup show active-toolchain" [
-  ...flags: string@"nu-complete rustup flags"
-  --verbose(-v)     # Enable verbose output with rustc information
-  --help(-h)        # Print help
-]
-
-# Display the computed value of RUSTUP_HOME
-export extern "rustup show home" [
-  ...flags: string@"nu-complete rustup flags"
-  --help(-h)        # Print help
-]
-
-# Show the default profile used for the `rustup install` command
-export extern "rustup show profile" [
-  ...flags: string@"nu-complete rustup flags"
-  --help(-h)        # Print help
-]
-
-# Update Rust toolchains and rustup
+# Update Rust toolchains and rustup.
+@alias [up upgrade]
 export extern "rustup update" [
-  ...toolchain: string@"nu-complete rustup installable" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --no-self-update  # Don't perform self update when running the `rustup update` command
-  --force           # Force an update, even if some components are missing
-  --force-non-host  # Install toolchains that require an emulator
-  --help(-h)        # Print help
+    --no-self-update                         # Don't update rustup itself
+    --force                                  # Update even if some components are missing
+    --force-non-host                         # Install toolchains that require an emulator
+    --help(-h)                               # Print help
+    ...toolchain: string@rustup-installable  # Toolchains to update (default: all installed)
 ]
 
-# Check for updates to Rust toolchains and rustup
+# Check for updates to Rust toolchains and rustup.
 export extern "rustup check" [
-  ...flags: string@"nu-complete rustup flags"
-  --no-self-update  # Don't check for self update when running the `rustup check` command
-  --help(-h)        # Print help
+    --no-self-update  # Don't check for a rustup update
+    --help(-h)        # Print help
 ]
 
-# Modify a toolchain's supported targets
+# Set the default toolchain.
+export extern "rustup default" [
+    --force-non-host                    # Install toolchains that require an emulator
+    --help(-h)                          # Print help
+    toolchain?: string@rustup-defaults  # The toolchain, or `none` to unset the default
+]
+
+# Show the active and installed toolchains or profiles.
+export extern "rustup show" [
+    --verbose(-v)  # Add rustc's version information for every toolchain
+    --help(-h)     # Print help
+]
+
+# Show the active toolchain.
+export extern "rustup show active-toolchain" [
+    --verbose(-v)  # Add rustc's version information
+    --help(-h)     # Print help
+]
+
+# Show the directory rustup keeps its toolchains in.
+export extern "rustup show home" [
+    --help(-h)  # Print help
+]
+
+# Show the profile used when installing toolchains.
+export extern "rustup show profile" [
+    --help(-h)  # Print help
+]
+
+# Print help for a show subcommand.
+export extern "rustup show help" [
+    command?: string@[active-toolchain home profile help]  # The subcommand to describe
+]
+
+# Install, uninstall, or list toolchains.
+export extern "rustup toolchain" [
+    --help(-h)  # Print help
+]
+
+# List the installed toolchains.
+export extern "rustup toolchain list" [
+    (
+        --verbose(-v)  # Add each toolchain's path
+        | --quiet(-q)  # One name per line, without status
+    )?
+    --help(-h)         # Print help
+]
+
+# Install or update toolchains.
+@alias [add update up]
+export extern "rustup toolchain install" [
+    --profile: string@$rustup_profiles                   # Which set of components to install
+    --component(-c): list<string@rustup-component-list>  # Components to add, comma-separated
+    --target(-t): list<string@rustup-target-list>        # Targets to add, comma-separated
+    --no-self-update                                     # Don't update rustup itself first
+    --no-update                                          # Don't update a toolchain already installed
+    --force                                              # Update even if some components are missing
+    --allow-downgrade                                    # Downgrade the toolchain to satisfy the components asked for
+    --force-non-host                                     # Install toolchains that require an emulator
+    --override                                           # Make the toolchain the override for this directory
+    --default                                            # Make the toolchain the default
+    --help(-h)                                           # Print help
+    ...toolchain: string@rustup-installable              # Toolchains: a channel, a version such as 1.80.0, or a dated nightly
+]
+
+# Uninstall toolchains.
+@alias [remove rm delete del]
+export extern "rustup toolchain uninstall" [
+    --help(-h)                             # Print help
+    ...toolchain: string@rustup-installed  # Installed toolchains to remove
+]
+
+# Create a custom toolchain by symlinking to a directory.
+export extern "rustup toolchain link" [
+    --help(-h)              # Print help
+    toolchain: string@none  # Name for the custom toolchain
+    path: directory         # The toolchain's directory (holding bin/rustc)
+]
+
+# Print help for a toolchain subcommand.
+export extern "rustup toolchain help" [
+    command?: string@[list install uninstall link help]  # The subcommand to describe
+]
+
+# Modify a toolchain's supported targets.
 export extern "rustup target" [
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Print the help of the given target subcommand(s)
-export extern "rustup target help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# List installed and available targets
+# List the targets of a toolchain.
 export extern "rustup target list" [
-  ...flags: string@"nu-complete rustup flags"
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --installed       # List only installed targets
-  --quiet(-q)       # Force the output to be a single column
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # The toolchain (default: the active one)
+    --installed                           # Only the installed targets
+    --quiet(-q)                           # One name per line, without status
+    --help(-h)                            # Print help
 ]
 
-# Add a target to a Rust toolchain
+# Add targets to a toolchain.
+@alias [install]
 export extern "rustup target add" [
-  ...target: string@"nu-complete rustup targets add" # Targets to install; "all" installs all available targets
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed     # The toolchain (default: the active one)
+    --help(-h)                               # Print help
+    ...target: string@rustup-targets-to-add  # Targets to install; `all` installs every available one
 ]
 
-# Remove a target from a Rust toolchain
+# Remove targets from a toolchain.
+@alias [uninstall rm delete del]
 export extern "rustup target remove" [
-  ...target: string@"nu-complete rustup targets installed" # Targets to uninstall
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # The toolchain (default: the active one)
+    --help(-h)                            # Print help
+    ...target: string@rustup-target-list.value(state: installed)  # Installed targets to remove
 ]
 
-# Modify a toolchain's installed components
+# Print help for a target subcommand.
+export extern "rustup target help" [
+    command?: string@[list add remove help]  # The subcommand to describe
+]
+
+# Modify a toolchain's installed components.
 export extern "rustup component" [
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Print the help of the given component subcommand(s)
-export extern "rustup component help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# List installed and available components
+# List the components of a toolchain.
 export extern "rustup component list" [
-  ...flags: string@"nu-complete rustup flags"
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --installed       # List only installed components
-  --quiet(-q)       # Force the output to be a single column
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # The toolchain (default: the active one)
+    --installed                           # Only the installed components
+    --quiet(-q)                           # One name per line, without status
+    --help(-h)                            # Print help
 ]
 
-# Add a component to a Rust toolchain
+# Add components to a toolchain.
 export extern "rustup component add" [
-  ...component: string@"nu-complete rustup components"
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --target: string@"nu-complete rustup targets" # Target to add the component for
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # The toolchain (default: the active one)
+    --target: string@rustup-target-list   # The target of a target-specific component, such as rust-std
+    --help(-h)                            # Print help
+    ...component: string@rustup-component-list.value(state: available)  # Components to install
 ]
 
-# Remove a component from a Rust toolchain
+# Remove components from a toolchain.
+@alias [uninstall rm delete del]
 export extern "rustup component remove" [
-  ...component: string@"nu-complete rustup components installed"
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --target: string@"nu-complete rustup targets installed" # Target to remove the component for
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # The toolchain (default: the active one)
+    --target: string@rustup-target-list.value(state: installed)  # The target of a target-specific component
+    --help(-h)                            # Print help
+    ...component: string@rustup-component-list.value(state: installed)  # Installed components to remove
 ]
 
-# Modify toolchain overrides for directories
+# Print help for a component subcommand.
+export extern "rustup component help" [
+    command?: string@[list add remove help]  # The subcommand to describe
+]
+
+# Modify toolchain overrides for directories.
 export extern "rustup override" [
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Print the help of the given override subcommand(s)
-export extern "rustup override help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# List directory toolchain overrides
+# List the directory overrides.
 export extern "rustup override list" [
-  ...flags: string@"nu-complete rustup flags"
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Set the override toolchain for a directory
+# Set the override toolchain for a directory.
+@alias [add]
 export extern "rustup override set" [
-  toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', '1.8.0', or a custom toolchain name
-  --path: path      # Path to the directory
-  --help(-h)        # Print help
+    --path: directory                     # The directory (default: this one)
+    --help(-h)                            # Print help
+    toolchain: string@rustup-installable  # The toolchain the directory uses
 ]
 
-# Remove the override toolchain for a directory
+# Remove the override toolchain of a directory.
+@alias [remove rm delete del]
 export extern "rustup override unset" [
-  ...flags: string@"nu-complete rustup flags"
-  --path: string@"nu-complete rustup overrides" # Path to the directory
-  --nonexistent     # Remove override toolchain for all nonexistent directories
-  --help(-h)        # Print help
+    (
+        --path: string@rustup-overrides  # The directory (default: this one)
+        | --nonexistent                  # Remove the overrides of every directory that no longer exists
+    )?
+    --help(-h)                           # Print help
 ]
 
-# Run a command with an environment configured for a given toolchain
+# Print help for an override subcommand.
+export extern "rustup override help" [
+    command?: string@[list set unset help]  # The subcommand to describe
+]
+
+# Run a command with an environment configured for a toolchain.
 export extern "rustup run" [
-  toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', '1.8.0', or a custom toolchain name, or an absolute path
-  ...command: string@"nu-complete rustup run-command" # Command to run and its arguments
-  --install         # Install the requested toolchain if needed
+    --install                           # Install the toolchain if needed
+    --help(-h)                          # Print help
+    toolchain: string@rustup-installed  # The toolchain, or the absolute path of one
+    ...command: string@command          # The command to run with that toolchain
 ]
 
-# Display which binary will be run for a given command
+# Display which binary will be run for a command.
 export extern "rustup which" [
-  command: string@"nu-complete rustup binaries"
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', '1.8.0', or a custom toolchain name
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # Look in this toolchain (default: the active one)
+    --help(-h)                            # Print help
+    command: string@rustup-binaries       # The binary to locate
 ]
 
-# Open the documentation for the current toolchain
+# Open the documentation for the current toolchain.
 export extern "rustup doc" [
-  topic?: string@"nu-complete rustup doc-topics" # Topic such as 'core', 'fn', 'usize', 'eprintln!', 'core::arch', 'std::fs', 'std::io::Bytes'
-  --path            # Only print the path to the documentation
-  --serve           # Serve the documentation over a local HTTP server instead of opening it directly as a `file://` URL
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --alloc           # The Rust core allocation and collections library
-  --book            # The Rust Programming Language book
-  --cargo           # The Cargo Book
-  --clippy          # The Clippy Documentation
-  --core            # The Rust Core Library
-  --edition-guide   # The Rust Edition Guide
-  --embedded-book   # The Embedded Rust Book
-  --error-codes     # The Rust Error Codes Index
-  --nomicon         # The Dark Arts of Advanced and Unsafe Rust Programming
-  --proc_macro      # A support library for macro authors when defining new macros
-  --reference       # The Rust Reference
-  --releases        # Rust Release Notes
-  --rust-by-example # A collection of runnable examples that illustrate various Rust concepts and standard libraries
-  --rustc           # The compiler for the Rust programming language
-  --rustc-docs      # The API documentation for the Rust compiler and other toolchain components
-  --rustdoc         # Documentation generator for Rust projects
-  --std             # Standard library API documentation
-  --style-guide     # The Rust Style Guide
-  --test            # Support code for rustc's built in unit-test and micro-benchmarking framework
-  --unstable-book   # The Unstable Book
-  --help(-h)        # Print help
+    (
+        --path                            # Only print the path to the documentation
+        | --serve                         # Serve the documentation over a local HTTP server
+    )?
+    --toolchain: string@rustup-installed  # The toolchain's documentation (default: the active one)
+    (
+        --alloc                           # The Rust core allocation and collections library
+        | --book                          # The Rust Programming Language book
+        | --cargo                         # The Cargo Book
+        | --clippy                        # The Clippy documentation
+        | --core                          # The Rust Core Library
+        | --edition-guide                 # The Rust Edition Guide
+        | --embedded-book                 # The Embedded Rust Book
+        | --error-codes                   # The Rust Error Codes Index
+        | --nomicon                       # The Dark Arts of Advanced and Unsafe Rust Programming
+        | --proc_macro                    # A support library for macro authors
+        | --reference                     # The Rust Reference
+        | --releases                      # Rust Release Notes
+        | --rust-by-example               # A collection of runnable examples
+        | --rustc                         # The compiler for the Rust programming language
+        | --rustc-docs                    # The API documentation for the Rust compiler
+        | --rustdoc                       # Documentation generator for Rust projects
+        | --std                           # Standard library API documentation
+        | --style-guide                   # The Rust Style Guide
+        | --test                          # Support code for rustc's unit-test and benchmark framework
+        | --unstable-book                 # The Unstable Book
+    )?
+    --help(-h)                            # Print help
+    topic?: string@rustup-doc-topics      # Topic such as core, fn, std::fs, eprintln!
 ]
 
-# View the man page for a given command
+# View the man page for a command.
 export extern "rustup man" [
-  command: string@"nu-complete rustup man-pages"
-  --toolchain: string@"nu-complete rustup toolchains" # Toolchain name, such as 'stable', 'nightly', or '1.8.0'
-  --help(-h)        # Print help
+    --toolchain: string@rustup-installed  # The toolchain's man pages (default: the active one)
+    --help(-h)                            # Print help
+    command: string@rustup-man-pages      # The command whose man page to view
 ]
 
-# Modify the rustup installation
+# Modify the rustup installation.
 export extern "rustup self" [
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Print the help of the given self subcommand(s)
-export extern "rustup self help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# Download and install updates to rustup
+# Download and install updates to rustup.
+@alias [up]
 export extern "rustup self update" [
-  ...flags: string@"nu-complete rustup flags"
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Uninstall rustup
+# Uninstall rustup.
 export extern "rustup self uninstall" [
-  ...flags: string@"nu-complete rustup flags"
-  --yes(-y)         # Disable confirmation prompt
-  --no-modify-path  # Do not clean up the `PATH` environment variable
-  --help(-h)        # Print help
+    --yes(-y)         # Don't ask for confirmation
+    --no-modify-path  # Leave the PATH environment variable alone
+    --help(-h)        # Print help
 ]
 
-# Upgrade the internal data format
+# Upgrade the internal data format.
 export extern "rustup self upgrade-data" [
-  ...flags: string@"nu-complete rustup flags"
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Alter rustup settings
+# Print help for a self subcommand.
+export extern "rustup self help" [
+    command?: string@[update uninstall upgrade-data help]  # The subcommand to describe
+]
+
+# Alter rustup settings.
 export extern "rustup set" [
-  --help(-h)        # Print help
+    --help(-h)  # Print help
 ]
 
-# Print the help of the given set subcommand(s)
-export extern "rustup set help" [
-  ...command: string@"nu-complete rustup subcommands"
-]
-
-# The tuple used to identify toolchains when not specified
+# Set the host tuple used to identify toolchains.
 export extern "rustup set default-host" [
-  host_tuple: string@"nu-complete rustup targets"
-  --help(-h)        # Print help
+    --help(-h)                             # Print help
+    host_tuple: string@rustup-target-list  # The host tuple, such as x86_64-unknown-linux-gnu
 ]
 
-# The default components installed with a toolchain
+# Set the default profile for installing toolchains.
 export extern "rustup set profile" [
-  profile_name?: string@"nu-complete rustup profiles"
-  --help(-h)        # Print help
+    --help(-h)                              # Print help
+    profile_name?: string@$rustup_profiles  # The profile (default: default)
 ]
 
-# The rustup auto self update mode
+# Set whether rustup updates itself.
 export extern "rustup set auto-self-update" [
-  auto_self_update_mode?: string@[enable disable check-only]
-  --help(-h)        # Print help
+    --help(-h)  # Print help
+    auto_self_update_mode?: string@[enable disable check-only]  # Update, never update, or only check (default: enable)
 ]
 
-# The auto toolchain install mode
+# Set whether rustup installs a missing toolchain when it is used.
 export extern "rustup set auto-install" [
-  auto_install_mode?: string@[enable disable]
-  --help(-h)        # Print help
+    --help(-h)  # Print help
+    auto_install_mode?: string@[enable disable] # Install on demand or not (default: enable)
 ]
 
-# Generate tab-completion scripts for your shell
+# Print help for a set subcommand.
+export extern "rustup set help" [
+    command?: string@[default-host profile auto-self-update auto-install help]  # The subcommand to describe
+]
+
+# Generate tab-completion scripts for your shell.
 export extern "rustup completions" [
-  shell: string@[bash elvish fish powershell zsh]
-  command?: string@[rustup cargo]
-  --help(-h)        # Print help
+    --help(-h)                       # Print help
+    shell: string@$rustup_shells     # The shell to generate for
+    command?: string@[rustup cargo]  # The command to complete (default: rustup)
 ]
-
-# ------------------ subcommand aliases rustup accepts ------------------
-
-export alias "rustup add" = rustup install
-export alias "rustup up" = rustup update
-export alias "rustup upgrade" = rustup update
-export alias "rustup remove" = rustup uninstall
-export alias "rustup rm" = rustup uninstall
-export alias "rustup delete" = rustup uninstall
-export alias "rustup del" = rustup uninstall
-export alias "rustup docs" = rustup doc
-export alias "rustup toolchain add" = rustup toolchain install
-export alias "rustup toolchain update" = rustup toolchain install
-export alias "rustup toolchain up" = rustup toolchain install
-export alias "rustup toolchain remove" = rustup toolchain uninstall
-export alias "rustup toolchain rm" = rustup toolchain uninstall
-export alias "rustup toolchain delete" = rustup toolchain uninstall
-export alias "rustup toolchain del" = rustup toolchain uninstall
-export alias "rustup target install" = rustup target add
-export alias "rustup target uninstall" = rustup target remove
-export alias "rustup target rm" = rustup target remove
-export alias "rustup target delete" = rustup target remove
-export alias "rustup target del" = rustup target remove
-export alias "rustup component uninstall" = rustup component remove
-export alias "rustup component rm" = rustup component remove
-export alias "rustup component delete" = rustup component remove
-export alias "rustup component del" = rustup component remove
-export alias "rustup override add" = rustup override set
-export alias "rustup override remove" = rustup override unset
-export alias "rustup override rm" = rustup override unset
-export alias "rustup override delete" = rustup override unset
-export alias "rustup override del" = rustup override unset
-export alias "rustup self up" = rustup self update

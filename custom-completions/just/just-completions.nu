@@ -1,205 +1,172 @@
+# Completions for just, written in the completion language.
+#
+# just (1.58) saves and runs project-specific commands. Everything comes from `just --dump` of the
+# justfile (or the one `--justfile` names), which runs no recipe: recipes, with their doc comment
+# and parameters, including those of modules (`mod::recipe`) and of the parent justfiles it falls
+# back to; the default values of the parameters of the recipe being run; `--set VARIABLE VALUE`
+# with each variable's current value; and recipe groups. `just-recipes` stays a user-facing
+# command.
 
-# official completion from `just --completion nushell`
-def get-recipes [] {
-    let just_dumps = generate { |just_json|
-        if not $just_json.settings.fallback {
-            return {out: $just_json}
-        }
-        let justfile_dir = $just_json.source | path dirname
-        if $justfile_dir == ($justfile_dir | path dirname) {
-            # at file system root
-            return {out: $just_json}
-        }
-        let next_dump_result = do {
-            cd ($justfile_dir | path dirname)
-            (^just --unstable --dump --dump-format json | complete)
-        }
-        if $next_dump_result.exit_code == 0 {
-            {out: $just_json, next: ($next_dump_result.stdout | from json)}
-        } else {
-            {out: $just_json}
-        }
-    } (^just --unstable --dump --dump-format json | from json)
-    $just_dumps | each { get-recipes-for-just-dump $in } | flatten | uniq-by recipe
+# The justfile dumped as JSON, then the dumps of the parent justfiles it falls back to; none
+# when there is no justfile.
+def just-dumps [justfile?: string]: nothing -> list<record> {
+    let flags = if ($justfile | is-empty) { [] } else { [--justfile $justfile] }
+    let first = try {
+        let out = ^just --unstable ...$flags --dump --dump-format json | complete
+        if $out.exit_code == 0 { $out.stdout | from json } else { null }
+    } catch { null }
+    if $first == null { return [] }
+    generate {|dump|
+        let dir = $dump.source | path dirname
+        let parent = $dir | path dirname
+        if not ($dump.settings.fallback? | default false) or $dir == $parent { return {out: $dump} }
+        let up = try { do { cd $parent; ^just --unstable --dump --dump-format json | complete } } catch { null }
+        if $up != null and $up.exit_code == 0 { {out: $dump, next: ($up.stdout | from json)} } else { {out: $dump} }
+    } $first
 }
 
-def get-recipes-for-just-dump [just_json: record] {
-    [
-        ...(
-            $just_json.recipes
-            | transpose recipe data
-            | flatten
-        )
-        ...(
-            $just_json.modules
-            | transpose "module" data
-            | flatten
-            | select "module" recipes
-            | each {|row|
-                $row.recipes | items {|k, v|
-                    {
-                        recipe: ($"($row.module)::($k)" | str replace --regex '::default$' '')
-                        ...$v
-                    }
-            }}
-            | flatten
-        )
-    ]
-    | where {|recipe| not $recipe.private }
-    | sort-by recipe
+# The public recipes of a dump and of its modules, by their `mod::recipe` path.
+def dump-recipes [prefix: string]: record -> list<record> {
+    let dump = $in
+    let own = $dump.recipes | values | where not private | each {|r| $r | insert path $"($prefix)($r.name)" }
+    let nested = $dump.modules | items {|name, module| $module | dump-recipes $"($prefix)($name)::" } | flatten
+    $own ++ $nested
 }
 
-def "nu-complete just" [] {
-    let completions = (
-        get-recipes
-            | select recipe doc parameters
-            | each {|recipe|
-                let name = $recipe.recipe
-                mut desc = $recipe.doc | default " "
-                for $p in $recipe.parameters {
-                if ($p.default | is-empty) {
-                    $desc += $" [(ansi blue)($p.name)(ansi reset)]"
-                } else {
-                    $desc += $" [(ansi blue)($p.name)='($p.default)'(ansi reset)]"
-                }
-                }
-                { value: $name description: ($desc | str trim) }
-            }
-    )
-    {
-        options: { sort: false }
-        completions: $completions
+# Every public recipe, its own justfile's first.
+def all-recipes [justfile?: string]: nothing -> list<record> {
+    just-dumps $justfile | each { dump-recipes '' } | flatten | uniq-by path
+}
+
+# `[name='default']` for each parameter of a recipe.
+def parameter-usage []: list<record> -> string {
+    each {|p| if $p.default == null { $"[($p.name)]" } else { $"[($p.name)='($p.default)']" } } | str join ' '
+}
+
+# The recipes of the justfile, one row each: `name`, its `doc` comment and the names of its
+# `parameters`. Reads only.
+@refresh 5sec --watch [justfile Justfile .justfile]
+@example "The recipes that take parameters" { just-recipes | where ($it.parameters | is-not-empty) }
+export def just-recipes []: nothing -> table<name: string, doc: string, parameters: list<string>> {
+    all-recipes | each {|r| {name: $r.path, doc: ($r.doc? | default ''), parameters: ($r.parameters | get name)} }
+}
+
+# Recipes to run, described by their doc comment and parameters.
+@refresh 5sec --watch [justfile Justfile .justfile]
+def just-recipe-list [--justfile(-f): string]: nothing -> table<recipe: string, description: string> {
+    all-recipes $justfile | each {|r|
+        {recipe: $r.path, description: ($"($r.doc? | default '') ($r.parameters | parameter-usage)" | str trim)}
     }
 }
 
-def "nu-complete args" [context:string,offset:int] {
-    let r = ($context | split row ' ')
-    let name = $r.1
-    # First two are 'just' and name, minus one because `get-just-args` is zero-indexed
-    let position = ($r | length) - 3
-
-    get-just-arg $name $position
+# The default values of each recipe's parameters, keyed by `recipe`.
+@refresh 5sec --watch [justfile Justfile .justfile]
+def just-arguments [--justfile(-f): string]: nothing -> table<recipe: string, value: string, description: string> {
+    all-recipes $justfile | each {|r|
+        $r.parameters | where default != null | each {|p|
+            {recipe: $r.path, value: ($p.default | into string), description: $"default of ($p.name)"}
+        }
+    } | flatten
 }
 
-# Provides argument of recipe $name at position $positions.
-def get-just-arg [name:string,position:int] {
-    let recipes = (
-        get-recipes
-            | where {|r| $r.name == $name }
-            | get parameters
-            | flatten)
-    let len = $recipes | length
-    if $position > ($recipes | length) {
-        [[value description]; ["" "No more args"]]
-    } else {
-        $recipes
-            | get $position
-            | each {|recipe|
-                let name = $recipe.name
-                if not ($recipe.default | is-empty) {
-                    [[value description];
-                        [$recipe.default $"'($name)' (ansi green)\(default\)(ansi reset)"]
-                        ["" $name]]
-                } else {
-                    # Need two empty different values
-                    # Otherwise they get filtered and empty value gets inserted automatically
-                    [[value description];
-                        [null $"'($name)'"]
-                        [' '  $"'($name)'"]]
-                }
-          }
-    }
+# The variables of the justfile and their current values.
+@refresh 5sec --watch [justfile Justfile .justfile]
+def just-variables [--justfile(-f): string]: nothing -> table<variable: string, value: string, description: string> {
+    just-dumps $justfile | first 1 | each {|dump|
+        $dump.assignments | values | where not private | each {|a|
+            let value = $a.value | to nuon
+            {variable: $a.name, value: ($a.value | into string), description: $"Current value: ($value)"}
+        }
+    } | flatten
 }
 
-# Variables and Assignments are apparently the same thing...
-def "nu-complete just assignments" [] {
-    ^just --dump --dump-format json
-        | from json
-        | get assignments
-        | transpose name value
-        | each {|x| {
-            value: $x.name,
-            description: $"Current value: '($x.value.value)'"
-        }}
+# The recipe groups of the justfile.
+@refresh 5sec --watch [justfile Justfile .justfile]
+def just-groups [--justfile(-f): string]: nothing -> list<string> {
+    all-recipes $justfile | each {|r| $r.attributes | where ($it | describe) =~ record | get --optional group } | flatten | compact | uniq
 }
 
-# Just: A Command Runner. A handy way to save and run project-specific commands.
-export extern "just" [
-    recipe?:string@"nu-complete just"               # Recipe to execute
-    --changelog                                     # Print changelog
-    --check                                         # Run `--fmt` in 'check' mode. Exits with 0 if justfile is formatted correctly. Exits with 1 and prints a diff if formatting is required.
-    --choose                                        # Select one or more recipes to run using a binary chooser. If `--chooser` is not passed the chooser defaults to the value of $JUST_CHOOSER, falling back to `fzf`
-    --clear-shell-args                              # Clear shell arguments
-    --dry-run(-n)                                   # Print what just would do without doing it
-    --dump                                          # Print justfile
-    --edit(-e)                                      # Edit justfile with editor given by $VISUAL or $EDITOR, falling back to `vim`
-    --evaluate                                      # Evaluate and print all variables. If a variable name is given as an argument, only print that variable's value.
-    --explain                                       # Print recipe doc comment before running it
-    --fmt                                           # Format and overwrite justfile
-    --global-justfile(-g)                           # Use global justfile
-    --groups                                        # List recipe groups
-    --highlight                                     # Highlight echoed recipe lines in bold
-    --init                                          # Initialize new justfile in project root
-    --list(-l)                                      # List available recipes and their arguments
-    --man                                           # Print man page
-    --no-aliases                                    # Don't show aliases in list
-    --no-deps                                       # Don't run recipe dependencies
-    --no-dotenv                                     # Don't load `.env` file
-    --no-highlight                                  # Don't highlight echoed recipe lines in bold
-    --one                                           # Forbid multiple recipes from being invoked on the command line
-    --quiet(-q)                                     # Suppress all output
-    --shell-command                                 # Invoke <COMMAND> with the shell used to run recipe lines and backticks
-    --summary                                       # List names of available recipes
-    --tempdir:glob                                  # Save temporary files to <TEMPDIR>.
-    --timestamp                                     # Print recipe command timestamps
-    --timestamp-format:string                       # Timestamp format string
-    --unsorted(-u)                                  # Return list and summary entries in source order
-    --unstable                                      # Enable unstable features
-    --variables                                     # List names of variables
-    --verbose(-v)                                   # Use verbose output
-    --yes                                           # Automatically confirm all recipes.
-    --help(-h)                                      # Print help information
-    --version(-V)                                   # Print version information
+const just_colors = [black blue cyan green purple red yellow]
+const just_shells = [bash elvish fish nushell powershell zsh]
 
-    --alias-style:string@"nu-complete just al-st"   # Set list command alias display style
-    --chooser:string                                # Override binary invoked by `--choose`
-    --color:string@"nu-complete just color-when"    # Print colorful output [default: auto]  [possible values: auto, always, never]
-    --command(-c):string                            # Run an arbitrary command with the working directory, `.env`, overrides, and exports set
-    --command-color:string@"nu-complete just color" # Echo recipe lines in <COMMAND-COLOR> [possible values: black, blue, cyan, green, purple, red, yellow]
-    --completions:string@"nu-complete just shells"  # Print shell completion script for <SHELL> [possible values: zsh, bash, fish, powershell, elvish, nushell]
-    --dotenv-filename:glob                          # Search for environment file named <DOTENV-FILENAME> instead of `.env`
-    --dotenv-path(-E):glob                          # Load <DOTENV-PATH> as environment file instead of searching for one
-    --dump-format:string@"nu-complete just format"  # Dump justfile as <FORMAT> [default: just]  [possible values: just, json]
-    --justfile(-f):glob                             # Use <JUSTFILE> as justfile
-    --list-heading:string                           # Print <TEXT> before list
-    --list-prefix:string                            # Print <TEXT> before each list item
-    --list-submodules                               # List recipes in submodules
-    --set:string@"nu-complete just assignments"     # Override <VARIABLE> with <VALUE>
-    --shell:string@"nu-complete just shells"        # Invoke <SHELL> to run recipes
-    --shell-arg:string                              # Invoke shell with <SHELL-ARG> as an argument
-    --show(-s):string@"nu-complete just"            # Show information about <RECIPE>
-    --working-directory(-d):glob                    # Use <WORKING-DIRECTORY> as working directory. --justfile must also be set
+# Run a recipe of the justfile.
+export extern just [
+    --justfile(-f): path                         # Use this justfile
+    --working-directory(-d): directory           # Working directory (needs --justfile)
+    --justfile-name: string@none                 # Look for justfiles of this name
+    --ceiling: directory                         # Don't look for justfiles above this directory
+    --global-justfile(-g)                        # Use the global justfile
+    (
+        --quiet(-q)                              # Print nothing
+        | --verbose(-v)*                         # Verbose output (repeatable)
+    )?
+    --color: string@[auto always never]          # When to use colours
+    --command-color: string@$just_colors         # Colour of echoed recipe lines
+    --[no-]highlight                             # Echo recipe lines in bold
+    --alias-style: string@[left right separate]  # How --list shows aliases
+    --allow-missing                              # Ignore missing recipes and modules
+    --chooser: string@command                    # Program --choose runs
+    --clear-shell-args                           # Clear the shell arguments
+    --cygpath: path                              # cygpath binary to convert paths on Windows
+    --default-list                               # List the recipes when none is given
+    --dotenv-command: string@none                # Run this command to load the environment
+    --dotenv-filename(-F): string@none           # Look for an environment file of this name
+    --dotenv-path(-E): path                      # Load this environment file
+    --no-dotenv                                  # Don't load the .env file
+    --dry-run(-n)                                # Print what would run without running it
+    --dump-format: string@[just json]            # Format of --dump
+    --evaluate-format: string@[just shell]       # Format of --evaluate
+    --explain                                    # Print each recipe's doc comment before running it
+    --group*: string@just-groups                 # List only the recipes of this group
+    --indentation: string@none                   # Indentation of --fmt
+    --jobs: int                                  # Run up to this many recipes in parallel
+    --list-heading: string@none                  # Text printed before the list
+    --list-prefix: string@none                   # Text printed before each list item
+    --list-submodules                            # List the recipes of modules too
+    --no-aliases                                 # Don't list aliases
+    --no-cache                                   # Don't use the recipe cache
+    --no-deps                                    # Don't run recipe dependencies
+    --one                                        # Allow only one recipe on the command line
+    --set*: [variable: string@just-variables.variable, value: string@just-variables.value]  # Override a variable: --set VARIABLE VALUE
+    --shell: string@command                      # Shell to run recipes with
+    --shell-arg*: string@none                    # Argument for the shell
+    --shell-command                              # Run --command with the recipe shell
+    --tempdir: directory                         # Directory for temporary files
+    --time                                       # Print how long each recipe took
+    --timestamp                                  # Print a timestamp with each recipe line
+    --timestamp-format: string@none              # strftime format of --timestamp
+    --unsorted(-u)                               # List recipes in source order
+    --unstable                                   # Enable unstable features
+    --yes                                        # Confirm every recipe
+    (
+        --choose                                 # Pick recipes to run with a chooser
+        | --clean                                # Clear the recipe cache
+        | --command(-c): string@command          # Run a command with the justfile's environment
+        | --dump                                 # Print the justfile
+        | --edit(-e)                             # Edit the justfile with $VISUAL or $EDITOR
+        | --evaluate                             # Evaluate and print the variables
+        | --fmt                                  # Format the justfile in place
+        | --groups                               # List the recipe groups
+        | --json                                 # Print the justfile as JSON
+        | --list(-l)                             # List the recipes
+        | --show(-s): string@just-recipe-list    # Print a recipe
+        | --usage: string@just-recipe-list       # Print a recipe's usage
+    )?
+    --check                                      # With --fmt, only check the formatting
+    recipe?: string@just-recipe-list             # Recipe to run (mod::recipe in modules)
+    ...recipe_arguments: string@just-arguments   # Arguments of the recipe
 ]
 
-def "nu-complete just al-st" [] {
-    [ "left", "right", "separate" ]
-}
-
-def "nu-complete just format" [] {
-    [ "just", "json" ]
-}
-
-# Shells as listed in `--completions`
-def "nu-complete just shells" [] {
-    [ "zsh", "bash", "fish", "powershell", "elvish", "nushell" ]
-}
-
-# Color outputs as listed in `--color`
-def "nu-complete just color-when" [] {
-    [ "auto", "always", "never" ]
-}
-
-# Colors as listed in `--command-color`
-def "nu-complete just color" [] {
-    [ "black", "blue", "cyan", "green", "purple", "red", "yellow" ]
-}
+# Print information and exit.
+export extern just [
+    (
+        --help(-h)                            # Print help
+        | --version(-V)                       # Print the version
+        | --changelog                         # Print the changelog
+        | --man                               # Print the man page
+        | --completions: string@$just_shells  # Print the completion script of a shell
+        | --init                              # Create a justfile in the project root
+        | --summary                           # List the recipe names
+        | --variables                         # List the variable names
+    )
+]

@@ -1,93 +1,120 @@
-use nu-complete *
+# Completions for pass, written in the completion language.
+#
+# pass is the standard unix password manager. Passwords and folders come from the password store,
+# GPG key ids from `gpg --list-keys`. `-c`/`-q` take an optional line number glued with `=`
+# (`--clip=2`).
 
-# Initialize new password storage or reencrypt existing passwords.
+export use nu-complete *
+
+# Show a password, or list the store.
+export extern pass [
+    (
+        --clip(-c)[=]: int      # Copy the first (or the given) line to the clipboard
+        | --qrcode(-q)[=]: int  # Show the first (or the given) line as a QR code
+    )?
+    path?: string@pass-entries  # The password to show, or the folder to list
+]
+
+# Initialize the store, or re-encrypt it for other keys.
 export extern "pass init" [
-  ...gpg_ids: string@"nu-complete pass-gpg"  # The ID(s) of the GPG public keys the passwords shall be encrypted with.
-  --path(-p): string@"nu-complete pass-directories"  # Subfolder to selectively reencrypt.
+    --path(-p): string@pass-directories  # Only re-encrypt this folder
+    ...gpg_ids: string@pass-gpg          # GPG keys to encrypt for ("" to deinitialize a folder)
 ]
 
-# List passwords.
+# List the passwords.
+@alias [list]
 export extern "pass ls" [
-	subfolder?: string@"nu-complete pass-directories" # The subfolder to list.
+    subfolder?: string@pass-directories  # The folder to list
 ]
 
-# List passwords that match pass-names.
+# List the passwords whose names match.
+@alias [search]
 export extern "pass find" [
-  ...pass_names: string # List of terms to search for.
+    ...pass_names: string@none  # Terms to search for
 ]
 
-# Show the value of a password.
+# Show a password.
 export extern "pass show" [
-	name: string@"nu-complete pass-files" # The name of the password to show.
-  --clip(-c) # Do not print the password but instead copy the first (or otherwise specified, example: -c2) line to the clipboard.
-  --qrcode(-q) # Do not print the password but instead display a QR code.
+    (
+        --clip(-c)[=]: int      # Copy the first (or the given) line to the clipboard
+        | --qrcode(-q)[=]: int  # Show the first (or the given) line as a QR code
+    )?
+    name?: string@pass-files    # The password to show
 ]
 
-# Search for password files containing a given search string when decrypted.
+# Search the decrypted passwords for a string.
 export extern "pass grep" [
-  ...grepoptions        # Options that will be passed to ^grep.
-  search_string: string # The search string.
+    --ignore-case(-i)           # Ignore case
+    --word-regexp(-w)           # Match whole words
+    --extended-regexp(-E)       # Use extended regular expressions
+    --fixed-strings(-F)         # Match fixed strings
+    --invert-match(-v)          # Select what doesn't match
+    search_string: string@none  # The string to look for
 ]
 
-# Insert a new password
+# Insert a new password.
+@alias [add]
 export extern "pass insert" [
-	name: string@"nu-complete pass-directories"
-	--echo(-e) # Enable keyboard echo.
-	--multiline(-m) # Lines will be read until EOF or Ctrl+D is reached.
-	--force(-f) # Omit prompt when trying to overwrite existing password.
+    (
+        --echo(-e)             # Echo what is typed
+        | --multiline(-m)      # Read lines until EOF or Ctrl+D
+    )?
+    --force(-f)                # Overwrite an existing password without asking
+    name: string@pass-entries  # Name of the new password
 ]
 
-export alias "pass add" = pass insert
-
-# Edit an existing password.
+# Edit a password with $EDITOR.
 export extern "pass edit" [
-	name: string@"nu-complete pass-files" # The name of the password.
+    name: string@pass-files  # The password to edit
 ]
 
-# Generate a new password
+# Generate a new password.
 export extern "pass generate" [
-	name: string@"nu-complete pass-directories" # The name of the password.
-	length?: int = 25 # the length of the new password.
-	--no-symbols(-n) # Do not use any non-alphanumeric characters in the generated password.
-	--clip(-c) # Do not print the password but instead copy it to the clipboard using xclip or wl-clipboard.
-	--in-place(-i) # Do not interactively prompt, and only replace the first line of the password file with the new generated password, keeping the remainder of the file intact.
-	--force(-f) # Omit prompt when trying to overwrite existing password.
+    (
+        --in-place(-i)         # Replace only the first line of an existing password
+        | --force(-f)          # Overwrite an existing password without asking
+    )?
+    (
+        --clip(-c)             # Copy the password to the clipboard
+        | --qrcode(-q)         # Show the password as a QR code
+    )?
+    --no-symbols(-n)           # Use only letters and digits
+    name: string@pass-entries  # Name of the password
+    length?: int               # Length of the password (default 25)
 ]
 
-# Remove a password or directory.
+# Remove a password or folder.
+@alias [remove delete]
 export extern "pass rm" [
-	name: string@"nu-complete pass-files" # The name of the password or directory to remove.
-	--recursive(-r) # delete pass-name recursively if it is a directory.
-	--force(-f) # Do not interactively prompt before removal.
+    --recursive(-r)            # Remove a folder and its contents
+    --force(-f)                # Don't ask first
+    name: string@pass-entries  # The password or folder to remove
 ]
 
-# Rename or move a password or directory.
+# Rename or move a password or folder.
+@alias [rename]
 export extern "pass mv" [
-	oldname: string@"nu-complete pass-files" # The password or directory to copy.
-	newname: string@"nu-complete pass-directories" # The path to copy the password or directory to.
-	--force(-f) # Omit prompt when trying to overwrite existing password.
+    --force(-f)                       # Overwrite without asking
+    oldname: string@pass-entries      # The password or folder to move
+    newname: string@pass-directories  # Where to move it
 ]
 
-# Copy a password or directory.
+# Copy a password or folder.
+@alias [copy]
 export extern "pass cp" [
-	oldname: string@"nu-complete pass-files" # The password or directory to copy.
-	newname: string@"nu-complete pass-directories" # The path to copy the password or directory to.
-	--force(-f) # Omit prompt when trying to overwrite existing password.
+    --force(-f)                       # Overwrite without asking
+    oldname: string@pass-entries      # The password or folder to copy
+    newname: string@pass-directories  # Where to copy it
 ]
 
-# If the password store is a git repository, execute a git command.
+# Run a git command in the store, if it is a git repository.
 export extern "pass git" [
-  ...git_command_args # The git command to run.
+    subcommand?: string@[init status log diff add commit push pull fetch remote branch checkout reset show]  # The git subcommand
+    ...git_arguments: string@none  # Its arguments
 ]
 
-# Show help information.
+# Print help.
 export extern "pass help" []
 
-# Show version information.
+# Print the version.
 export extern "pass version" []
-
-export extern "pass" [
-	path: string@"nu-complete pass-files" # The password to show or subfolder to list.
-  --clip(-c) # Do not print the password but instead copy the first (or otherwise specified, example: -c2) line to the clipboard.
-  --qrcode(-q) # Do not print the password but instead display a QR code.
-]

@@ -26,27 +26,30 @@ Then press Tab after any of these examples:
 
 ```text
 pacman -
-pacman -Q
 pacman -Q -
-pacman -S --
-pacman --query --
+pacman -Qi 
+pacman -Syu 
+pacman -Rns 
+pacman -S --ignore 
 ```
 
-The module suggests operation names and operation-specific flags with
-descriptions. For example, `pacman -Q<Tab>` offers combined short flags
-such as `-Qi`, `-Ql`, and `-Qs`.
+The module offers every operation's options with descriptions, and once an
+operation is given (`-Q`, `-S`, `--remove`, …, alone or in a cluster such as
+`-Syu`) only that operation's options. Package names complete from the local
+database (`-Q`, `-R`, `-D`, `-T`, honouring `--dbpath`) or the sync databases
+(`-S`, with their repository and version).
 
 ## How it works
 
-A single `extern` passes arguments through without declaring flags.
-The native completer identifies the operation and reads its options from
-`pacman -<operation> --help`, using the installed version's help output.
-Neither Fish nor Carapace is required.
+The module is written in Nushell's completion language: each operation is a
+reading of `extern pacman` with its own options, so short options cluster with
+the operation as pacman expects. Installed packages are read from
+`<dbpath>/local`; sync packages and groups come from `pacman -Sl` and
+`pacman -Sg`, refreshed when `/var/lib/pacman/sync` changes.
 
 ## Limitations
 
-- Package names and operation-specific argument values are not completed.
-- Parsing expects pacman's current option-line format; wrapped description
-  continuations are not included.
-- Combined short-flag suggestions do not check for duplicates or
-  incompatible flags.
+- Before an operation is typed, `pacman -` offers the options of every
+  operation.
+- Typing a cluster such as `pacman -Q` does not offer its continuations
+  (`-Qi`, `-Ql`); type a space or `-` to see the operation's options.

@@ -1,47 +1,90 @@
-# authour: DWTW
+# Completions for bottom (btm), a graphical process/system monitor, in the completion language.
+# Load with `use btm-completions.nu *`.
 
-def colorScheme [] {
-  [ "default", "default-light", "gruvbox", "gruvbox-light", "nord", "nord-light" ]
-}
+# A duration: a number of milliseconds, or a number with a unit (`500ms`, `1s`, `10m`, `1h`).
+type btm-time = [amount: int@none (unit: string@[ms s m h d])?]
 
-def widgetType [] {
-  [ "cpu", "mem", "net", "proc", "temp", "disk", "bat" ]
-}
+# The built-in colour schemes.
+const BTM_THEMES = [[value description];
+    [default "The default dark theme"]
+    [default-light "The default, adjusted for lighter backgrounds"]
+    [gruvbox "A bright theme with retro groove colours"]
+    [gruvbox-light "gruvbox, adjusted for lighter backgrounds"]
+    [nord "An arctic, north-bluish colour palette"]
+    [nord-light "nord, adjusted for lighter backgrounds"]
+]
 
-# Yet another cross-platform graphical process/system monitor.
-export extern "btm" [
-  --autohide-time                           # Hide time-scale in graphs automatically
-  --basic(-b)                               # Use a more basic look
-  --battery                                 # Show battery widget
-  --case_sensitive(-S)                      # Enables case sensitivity
-  --celsius(-c)                             # Sets temp type to celsius
-  --color: string@colorScheme               # Use a pre-defined colorscheme
-  --config(-C): string                      # Sets the location of the config file
-  --current_usage(-u)                        # Set CPU% to current system CPU%
-  --default_time_value(-t): int             # Time value for graphs
-  --default_widget_count: int               # Sets nth selected widget type to use default widget 
-  --default_widget_type: string@widgetType  # Set default select widget
-  --disable_advanced_kill                   # Hide advanced options
-  --disable_click                           # Disables mouse
-  --dot_marker(-m)                          # Uses dot marker for graphs
-  --fahrenheit(-f)                          # Sets temp type to fahrenheit
-  --group(-g)                               # Groups processes
-  --help(-h)                                # Prints help information
-  --hide_avg_cpu(-a)                        # Hide average CPU usage
-  --hide_table_gap                          # Hides spacing between table headers and entries
-  --hide_time                               # Completely hides the time scale 
-  --kelvin(-k)                              # Sets temp type to kelvin
-  --left-legend(-l)                         # Puts the CPU chart to left 
-  --men_as_value                            # Default sort by memory usage
-  --network_use_binary_prefix               # Network widget with binary prefixes
-  --network_use_bytes                       # Network widget as bytes 
-  --network_use_logs                        # Network eidget with logs 
-  --process_command                         # Show processes as commands
-  --rate(-r): int                           # Sets refresh
-  --regex(-R)                               # Enable regex by default 
-  --show_table_scroll_position              # Show scroll position 
-  --time-delta(-d): int                     # Amount changed when zooming in/out
-  --tree(-T)                                # Show processes as tree
-  --version(-V)                             # Prints version information 
-  --whole-word(-w)                          # Search results match entries query
+# Legend positions of the memory and network graphs.
+const BTM_LEGEND = [none top-left top top-right left right bottom-left bottom bottom-right]
+
+# Help or version instead of the monitor.
+export extern btm [
+  (
+      --help(-h)  # Print help
+    | --version(-V)  # Print version
+  )
+]
+
+# Show a graphical process and system monitor in the terminal.
+export extern btm [
+    # General options
+    --autohide_time  # Hide the time scale automatically after zooming
+    --basic(-b)  # Hide graphs and use a basic, htop-like look
+    --config_location(-C): path  # Location of the TOML config file
+    --default_time_value(-t): btm-time  # Default graph time value (ms or duration, e.g. 60s)
+    --default_widget_count: int@none  # Use the Nth widget of the default type
+    --default_widget_type: string@[cpu mem net network proc process processes temp temperature disk batt battery]  # Widget selected by default
+    --disable_click  # Disable mouse clicks
+    --disable_keys  # Disable keyboard shortcuts, including quitting
+    --dot_marker(-m)  # Use a dot marker for graphs
+    --expanded(-e)  # Expand the default widget on start
+    --hide_time  # Hide the time scale
+    --rate(-r): btm-time  # Refresh rate (ms or duration, e.g. 1s)
+    --retention: btm-time  # How long to keep data (ms or duration, e.g. 10m)
+    --show_table_scroll_position  # Show the scroll position in table widget titles
+    --time_delta(-d): btm-time  # Zoom step (ms or duration, e.g. 15s)
+    # Process options
+    --case_sensitive(-S)  # Search processes case-sensitively by default
+    --current_usage(-u)  # Process CPU% as a share of current usage
+    --disable_advanced_kill  # Hide additional stopping options
+    --read_only  # Prevent actions that affect the system
+    --get_threads  # Also gather process thread information
+    --process_default_sort: string@[cpu% mem mem% pid name command user state]  # Default process sort column
+    --group_processes(-g)  # Group processes with the same name
+    --process_memory_as_value  # Show process memory by value
+    --process_command  # Show the full command instead of the name
+    --regex(-R)  # Search with regex by default
+    --tree(-T)  # Show processes as a tree
+    --tree_collapse  # Collapse the process tree by default
+    --unnormalized_cpu(-n)  # Do not average process CPU% over cores
+    --whole_word(-W)  # Match whole words when searching
+    # Temperature options
+    (
+        --celsius(-c)  # Show temperatures in Celsius (default)
+        | --fahrenheit(-f)  # Show temperatures in Fahrenheit
+        | --kelvin(-k)  # Show temperatures in Kelvin
+    )?
+    # CPU options
+    --cpu_left_legend(-l)  # Put the CPU legend on the left
+    --default_cpu_entry: string@[all avg]  # CPU entry selected by default
+    --hide_avg_cpu(-a)  # Hide the average CPU entry
+    # Memory options
+    --memory_legend: string@$BTM_LEGEND  # Memory legend position
+    --enable_cache_memory  # Collect and show cache and buffer memory
+    --free_arc  # Subtract reclaimable ARC from memory
+    --short_gpu_names  # Use short GPU names in the memory widget
+    # Network options
+    --network_legend: string@$BTM_LEGEND  # Network legend position
+    --network_use_bytes  # Show network usage in bytes
+    --network_use_binary_prefix  # Show network usage with binary prefixes
+    --network_use_log  # Use a log scale for the network graph
+    --use_old_network_legend  # (Deprecated) Use a separate network legend
+    --show_packets  # Show packet rate and average packet size
+    --network_start_zeroed  # Count network usage from app start
+    # Battery and GPU options
+    --battery  # Show the battery widget
+    --disable_gpu  # Disable GPU data collection
+    # Style options
+    --theme: string@$BTM_THEMES  # Built-in color scheme
+
 ]

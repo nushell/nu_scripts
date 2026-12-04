@@ -1,50 +1,48 @@
-def "nu-complete mask recipes" [] {
-    ^mask --introspect
-        | from json
-        | get commands
-        | each {|x|
-            {
-                value: $x.name,
-                description: (
-                    $x.description
-                )
-            }
-        }
+# Completions for mask, the task runner of a markdown maskfile, written in the completion language.
+#
+# Recipes come from `mask --introspect` on the maskfile (./maskfile.md, or the one --maskfile
+# names); after a recipe, its subcommands and flags complete from the same JSON.
+
+# The recipes of the maskfile, as `mask --introspect` describes them; empty on any failure.
+def mask-commands [maskfile?: path]: nothing -> list<any> {
+    let file = if $maskfile != null { [--maskfile $maskfile] } else { [] }
+    let out = try { ^mask ...$file --introspect | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    try { $out.stdout | from json | get commands } catch { [] }
 }
 
-def "nu-complete mask args" [context: string, offset: int] {
-    let r = ($context | split row ' ')
-    let c = ^mask --introspect
-        | from json
-        | get commands
-        | where name == $r.1
-        | get 0
-    mut rt = []
-    if not ($c | get required_args | is-empty) {
-        $rt ++= ($c | get required_args | each {|x|
-            {value: null, description: $"($x.name) \(positional)"}
-        })
-    }
-    if not ($c | get subcommands | is-empty) {
-        $rt ++= ($c | get subcommands | each {|x|
-            {value: $x.name, description: $"($x.description) \(subcommand)"}
-        })
-    }
-    if not ($c | get named_flags | is-empty) {
-        $rt ++= ($c | get named_flags | each {|x|
-            let v = if not ($x.long | is-empty) { $"`--($x.long)`" } else if not ($x.short | is-empty) { $"`-($x.short)`" } else { $"---($x.name)" }
-            let a = ["required", "multiple", "takes_value", "validate_as_number"]
-                | where {|y| ($x | get $y) == true }
-                | str join ','
-            let d = if ($a | is-empty) { $x.description } else { $"($x.description) \(($a))" }
-            {value: $v , description: $d }
-        })
-    }
-
-    $rt
+# The recipes of the maskfile, with their descriptions.
+@refresh --watch [maskfile.md]
+def mask-recipes [--maskfile: path]: nothing -> table<value: string, description: string> {
+    mask-commands $maskfile | each {|c| {value: $c.name, description: $c.description} }
 }
 
-export extern "mask" [
-    recipes?: string@"nu-complete mask recipes"
-    ...args: any@"nu-complete mask args"
+# The subcommands and flags of the recipe being run.
+@refresh --watch [maskfile.md]
+def mask-recipe-args [--maskfile: path, --recipe: string]: nothing -> table<value: string, description: string> {
+    let command = mask-commands $maskfile | where name == $recipe | get 0?
+    if $command == null { return [] }
+    let subcommands = $command.subcommands | each {|s| {value: $s.name, description: $"($s.description) \(subcommand)"} }
+    let flags = $command.named_flags | each {|f|
+        let spelling = if ($f.long | is-not-empty) { $'--($f.long)' } else { $'-($f.short)' }
+        let traits = [required multiple takes_value validate_as_number] | where {|t| ($f | get $t) == true } | str join ', '
+        {value: $spelling, description: (if ($traits | is-empty) { $f.description } else { $"($f.description) \(($traits))" })}
+    }
+    $subcommands ++ $flags
+}
+
+# Run a recipe of the maskfile.
+export extern mask [
+    --maskfile: path                  # Use this maskfile instead of ./maskfile.md
+    recipe?: string@mask-recipes      # Recipe to run
+    ...recipe_arguments: string@mask-recipe-args  # Subcommands, flags and arguments of the recipe
+]
+
+# Print the recipes as JSON, help or the version.
+export extern mask [
+    (
+        --introspect     # Print the recipes as JSON
+        | --help(-h)     # Print help
+        | --version(-V)  # Print the version
+    )
 ]

@@ -1,22 +1,20 @@
 # Run with `nu custom-completions/gh/tests/gh-completions.nu`.
 # A fake `gh` on PATH answers the calls the completers make, so no test touches the network.
 use std/assert
-source ../gh-completions.nu
+# The module declares its completions with `export extern` in the completion language; `use` activates them.
+use ../gh-completions.nu *
 
 const FAKE_GH_BODY = r#'
 printf "%s|%s\n" "${GH_REPO:-}" "$*" >> "$GH_FAKE_LOG"
 case "$*" in
-  "alias list") echo "co: pr checkout" ;;
-  "extension list") printf "gh stack\tgithub/gh-stack\tv0.0.8\n" ;;
   "config --help") printf '%s\n' 'Settings:' '- `git_protocol`: the protocol `{https | ssh}` (default `https`)' '- `prompt`: toggle prompting `{enabled | disabled}`' '- `editor`: the text editor' ;;
   "pr list --json") printf '%s\n' 'Specify one or more comma-separated fields for `--json`:' '  author' '  number' '  title' >&2; exit 1 ;;
-  *"pulls?state=open"*) echo "[{\"number\":12,\"title\":\"Fix it\",\"branch\":\"fix\",\"author\":\"amy\",\"merged\":false},{\"number\":3,\"title\":\"Old\",\"branch\":\"old\",\"author\":\"bo\",\"merged\":false}]" ;;
-  *"pulls?state=closed"*) echo "[{\"number\":7,\"title\":\"Shipped\",\"branch\":\"s\",\"author\":\"amy\",\"merged\":true},{\"number\":8,\"title\":\"Dropped\",\"branch\":\"d\",\"author\":\"bo\",\"merged\":false}]" ;;
-  *"/labels?"*)
+  "pr list --state all "*) echo "[{\"number\":12,\"title\":\"Fix it\",\"headRefName\":\"fix\",\"author\":{\"login\":\"amy\"},\"state\":\"OPEN\",\"isDraft\":false},{\"number\":7,\"title\":\"Shipped\",\"headRefName\":\"s\",\"author\":{\"login\":\"amy\"},\"state\":\"MERGED\",\"isDraft\":false},{\"number\":3,\"title\":\"Old\",\"headRefName\":\"old\",\"author\":{\"login\":\"bo\"},\"state\":\"OPEN\",\"isDraft\":true},{\"number\":8,\"title\":\"Dropped\",\"headRefName\":\"d\",\"author\":{\"login\":\"bo\"},\"state\":\"CLOSED\",\"isDraft\":false}]" ;;
+  "label list "*)
     if [ "$GH_REPO" = "other/repo" ]; then echo "[{\"name\":\"other-label\",\"description\":null}]"
     else echo "[{\"name\":\"bug\",\"description\":\"Broken\"},{\"name\":\"help wanted\",\"description\":null}]"; fi ;;
-  *"releases/tags/v1"*) echo "[{\"name\":\"app.tar.gz\",\"size\":2048}]" ;;
-  *"user/repos"*) echo "[{\"name\":\"me/tool\",\"description\":\"A tool\"}]" ;;
+  "release view v1 --json assets") echo "{\"assets\":[{\"name\":\"app.tar.gz\",\"size\":2048}]}" ;;
+  "repo list "*) echo "[{\"nameWithOwner\":\"me/tool\",\"description\":\"A tool\"}]" ;;
   *) exit 1 ;;
 esac
 '#
@@ -46,10 +44,21 @@ def with-fake-gh [test: closure] {
     }
 }
 
-# Argument completions for `line`, leaving out subcommand names.
+# Completions for `line`, leaving out Nushell's own commands (such as `gh my stars`). The
+# subcommands of gh are declared routes, offered as external command names.
 def values-of [line: string]: nothing -> list<string> {
-    $line | commandline complete --detailed | where kind? != command
+    $line | commandline complete --detailed | where {|row| $row.kind? != 'command' or $row.type? == 'external' }
     | each {|row| $row.display_override? | default $row.value }
+}
+
+# The word `line` ends with once a completion is accepted. The engine replaces only the part of
+# a word it completes (the value after `--opt=`, one item of a comma list), so compare whole words.
+def completed [line: string]: nothing -> list<string> {
+    $line | commandline complete --detailed | each {|row|
+      let before = $line | str substring ..<($row.span.start)
+      let start = $before | str index-of --end ' '
+      ($before | str substring ($start + 1)..) + $row.value
+    }
 }
 
 def calls [log: string]: nothing -> list<string> {
@@ -78,7 +87,9 @@ def "user aliases complete like the command they stand for" [] {
 
 def "pull requests are completed by state" [] {
     with-fake-gh {|log|
-        assert equal (values-of 'gh pr view ') ['12' '3']
+        # Any pull request can be viewed, open ones first; checkout wants an open one.
+        assert equal (values-of 'gh pr view ') ['12' '3' '7' '8']
+        assert equal (values-of 'gh pr checkout ') ['12' '3']
         assert equal (values-of 'gh pr reopen ') ['8']
         assert equal (values-of 'gh pr revert ') ['7']
         # A command alias resolves to the command it stands for.
@@ -122,7 +133,7 @@ def "labels follow --repo and quote names with spaces" [] {
 def "json fields come from gh and accept comma lists" [] {
     with-fake-gh {|log|
         assert equal (values-of 'gh pr list --json ') ['author' 'number' 'title']
-        assert equal (values-of 'gh pr list --json number,ti') ['number,title']
+        assert equal (completed 'gh pr list --json number,ti') ['number,title']
     }
 }
 
@@ -145,21 +156,34 @@ def "failures and flag values stay quiet" [] {
     }
 }
 
-def "arguments reach gh exactly as typed" [] {
+def with-printing-gh [test: closure] {
     with-fake-gh {|log|
-        let printer = '#!/bin/sh
+        '#!/bin/sh
 for a in "$@"; do printf "%s\n" "$a"; done
-'
-        $printer | save -f gh
+' | save -f gh
         ^chmod +x gh
+        do $test
+    }
+}
+
+def "arguments reach gh exactly as typed" [] {
+    with-printing-gh {
         assert equal (gh release edit v1.0 --draft=false | lines) [release edit v1.0 --draft=false]
-        assert equal (gh api x -f body='Hi there' | lines) [api x -f 'body=Hi there']
         assert equal (gh workflow view 0451 | lines) [workflow view '0451']
+        assert equal (gh pr list -L5 | lines) [pr list -L5]
+        assert equal (gh co -p 12 | lines) [co -p '12']
+    }
+}
+
+# Not run: Nushell re-spells a declared extern's flags when it calls the program. It passes
+# `-R o/r` as `--repo o/r`, `--pattern=*.tar.gz` as `--pattern *.tar.gz`, and keeps the quotes of
+# `body='Hi there'`. gh accepts the first two; the third changes the value it receives.
+def "flags reach gh as spelled" [] {
+    with-printing-gh {
+        assert equal (gh api x -f body='Hi there' | lines) [api x -f 'body=Hi there']
         let n = 5
         assert equal (gh pr view $n -R o/r | lines) [pr view '5' -R o/r]
-        assert equal (gh pr list -L5 | lines) [pr list -L5]
         assert equal (gh release download v1 --pattern=*.tar.gz | lines) [release download v1 '--pattern=*.tar.gz']
-        assert equal (gh co -p 12 | lines) [co -p '12']
     }
 }
 

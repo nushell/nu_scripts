@@ -1,84 +1,84 @@
-# completions for botmaker-cli
+# Completions for botmaker-cli (bmc), in the completion language.
+# Load with `use bmc-completions.nu *`.
 
-def "nu-complete list client actions" [] {
-    glob **/*.js --depth 2 | path basename
+# Client action scripts (*.js) up to two levels below the current directory: the script's name,
+# and the file it lives in. `glob` is traced, so a new or removed script refreshes the list.
+@refresh once
+def bmc-client-actions []: nothing -> table<value: string, description: string> {
+    try {
+        glob **/*.js --depth 2
+        | each {|f| {value: ($f | path basename), description: ($f | path relative-to $env.PWD)} }
+        | uniq-by value
+    } catch {
+        []
+    }
 }
 
-export extern "bmc" [
-    command?: string    # command
-    --help              # Show help
-    --version           # Show version number
+# Botmaker's command-line client: run, sync and publish client actions.
+export extern bmc [
+    --version  # Show the version number
+    --help  # Show help
 ]
 
-# Run a Botmaker Client Action Script
+# Run a client action script locally.
 export extern "bmc run" [
-    source: string@"nu-complete list client actions"  # client action to run
-    --help              # Show help
-    --version           # Show version number
+    source: string@bmc-client-actions  # Client action to run
+    --help  # Show help
 ]
 
-# Import a new business from a token
+# Import a business (download its bot's code) with its API token.
 export extern "bmc import" [
-    apiToken: string      # command
-    --help              # Show help
-    --version           # Show version number
+    api-token: string@none  # API token of the business
+    --help  # Show help
 ]
 
-# Load context for a customer
+# Load a customer's context (impersonate their variables locally).
 export extern "bmc set-customer" [
-    customerId: string  # command
-    --help              # Show help
-    --version           # Show version number
+    customer-id: string@none  # Customer identifier
+    --help  # Show help
 ]
 
-# Show change status
+# Show the status of the changes, of all client actions or one.
 export extern "bmc status" [
-    caName?: string@"nu-complete list client actions"  # client action to check
-    --help              # Show help
-    --version           # Show version number
+    ca-name?: string@bmc-client-actions  # Client action to check
+    --help  # Show help
 ]
 
-# Diff client actions states
+# Compare a client action's states.
 export extern "bmc diff" [
-    caName: string@"nu-complete list client actions"  # client action to check
-    code: string        # command
-    --help              # Show help
-    --version           # Show version number
-    --vs-code(-v)       # Open in vs-code
+    ca-name: string@bmc-client-actions  # Client action to compare
+    code: path  # File to compare against
+    --vs-code(-v)  # Open the diff in VS Code
+    --help  # Show help
 ]
 
-# Pull incoming changes
+# Pull incoming changes, of all client actions or one.
 export extern "bmc pull" [
-    caName?: string@"nu-complete list client actions"  # client action to pull
-    --help              # Show help
-    --version           # Show version number
+    ca-name?: string@bmc-client-actions  # Client action to pull
+    --help  # Show help
 ]
 
-# Create a new client action
+# Create a new client action.
 export extern "bmc new" [
-    caName: string      # command
-    --help              # Show help
-    --version           # Show version number
+    ca-name: string@none  # Name of the new client action
+    --help  # Show help
 ]
 
-# Push changes in client action
+# Push the local changes, of all client actions or one.
 export extern "bmc push" [
-    caName?: string@"nu-complete list client actions"  # client action to push
-    --help              # Show help
-    --version           # Show version number
+    ca-name?: string@bmc-client-actions  # Client action to push
+    --help  # Show help
 ]
 
-# Publish changes in client action
+# Publish a client action's changes.
 export extern "bmc publish" [
-    caName: string@"nu-complete list client actions"  # client action to publish
-    --help              # Show help
-    --version           # Show version number
+    ca-name: string@bmc-client-actions  # Client action to publish
+    --help  # Show help
 ]
 
-# Renames the given client action
+# Rename a client action.
 export extern "bmc rename" [
-    caOldName: string@"nu-complete list client actions"  # client action to rename
-    caNewName: string      # new name
-    --help              # Show help
-    --version           # Show version number
+    ca-old-name: string@bmc-client-actions  # Client action to rename
+    ca-new-name: string@none  # Its new name
+    --help  # Show help
 ]

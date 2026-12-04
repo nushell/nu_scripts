@@ -1,35 +1,9 @@
-# Specify the drive
-extern "cleanmgr /d" [
-
-	...args
-]
-
-# Run the specified tasks that are assigned to the n value
-extern "cleanmgr /sagerun" [
-
-	...args
-]
-
-# Run /sageset and /sagerun for the same n
-extern "cleanmgr /tuneup" [
-
-	...args
-]
-
-# Run with the default settings
-extern "cleanmgr /lowdisk" [
-
-	...args
-]
-
-# Run with the default settings, no user prompts
-extern "cleanmgr /verylowdisk" [
-
-	...args
-]
-
-# Show help
-extern "cleanmgr /?" [
-
+extern "cleanmgr" [
+	/d					# Specify the drive
+	/sagerun					# Run the specified tasks that are assigned to the n value
+	/tuneup					# Run /sageset and /sagerun for the same n
+	/lowdisk					# Run with the default settings
+	/verylowdisk					# Run with the default settings, no user prompts
+	"/?"					# Show help
 	...args
 ]

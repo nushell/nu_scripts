@@ -1,185 +1,312 @@
-# Starts all registered apps
-extern "mix app.start" [
+# Completions for mix, the Elixir build tool, written in the completion language.
+#
+# Tasks complete from mix's built-in ones plus the project's own under lib/mix/tasks;
+# dependencies from mix.lock; test tags from the @tag/@moduletag lines of test/**/*_test.exs;
+# archives from `mix archive`. Everything is read from the project in the working directory.
 
-	...args
+# The tasks that ship with mix.
+const mix_builtin_tasks = [
+    [value description];
+    [app.config "Configure the application"]
+    [app.start "Start all registered apps"]
+    [app.tree "Print the application tree"]
+    [archive "List installed archives"]
+    [archive.build "Archive this project into a .ez file"]
+    [archive.install "Install an archive locally"]
+    [archive.uninstall "Uninstall archives"]
+    [clean "Delete generated application files"]
+    [cmd "Execute the given command"]
+    [compile "Compile source files"]
+    [deps "List dependencies and their status"]
+    [deps.clean "Delete the given dependencies' files"]
+    [deps.compile "Compile dependencies"]
+    [deps.get "Get all out of date dependencies"]
+    [deps.tree "Print the dependency tree"]
+    [deps.unlock "Unlock the given dependencies"]
+    [deps.update "Update the given dependencies"]
+    [do "Execute the tasks separated by +"]
+    [escript "List installed escripts"]
+    [escript.build "Build an escript for the project"]
+    [escript.install "Install an escript locally"]
+    [escript.uninstall "Uninstall escripts"]
+    [format "Format the given files and patterns"]
+    [help "Print help information for tasks"]
+    [hex "Print Hex help information"]
+    [loadconfig "Load and persist the given configuration"]
+    [local "List local tasks"]
+    [local.hex "Install Hex locally"]
+    [local.public_keys "Manage public keys"]
+    [local.rebar "Install Rebar3 locally"]
+    [new "Create a new Elixir project"]
+    [profile.cprof "Profile the given file or expression with cprof"]
+    [profile.eprof "Profile the given file or expression with eprof"]
+    [profile.fprof "Profile the given file or expression with fprof"]
+    [profile.tprof "Profile the given file or expression with tprof"]
+    [release "Assemble a self-contained release"]
+    [release.init "Generate sample files for releases"]
+    [run "Start and run the current application"]
+    [test "Run a project's tests"]
+    [test.coverage "Build a report from exported cover results"]
+    [xref "Print information about cross references"]
 ]
 
-# Lists all archives
-extern "mix archive" [
-	--no-compile					# skip compilation
-	...args
+# The project's own tasks: the `Mix.Tasks.*` modules under lib/mix/tasks, by task name.
+@refresh --watch [lib/mix/tasks]
+def mix-project-tasks []: nothing -> table<value: string, description: string> {
+    try {
+        glob 'lib/mix/tasks/**/*.ex'
+        | each {|file| open --raw $file | parse --regex 'defmodule Mix\.Tasks\.(?<module>[\w.]+)' | get module }
+        | flatten
+        | each {|module|
+            let name = $module | split row '.' | each { str replace --all --regex '([a-z0-9])([A-Z])' '${1}_${2}' | str lowercase } | str join '.'
+            {value: $name, description: 'Project task'}
+        }
+        | uniq-by value
+    } catch { [] }
+}
+
+# Every task: the built-in ones and the project's own.
+@refresh --watch [lib/mix/tasks]
+def mix-tasks []: nothing -> table<value: string, description: string> {
+    let project = mix-project-tasks
+    ($mix_builtin_tasks | where value not-in $project.value) ++ $project
+}
+
+# The dependencies locked in mix.lock, with where they come from.
+@refresh --watch [mix.lock]
+def mix-deps []: nothing -> table<value: string, description: string> {
+    try {
+        open --raw mix.lock
+        | parse --regex '(?m)^\s*"(?<value>[\w-]+)":\s*\{:(?<scm>\w+)'
+        | uniq-by value
+        | each {|dep| {value: $dep.value, description: $'From ($dep.scm)'} }
+    } catch { [] }
+}
+
+# The tags of the test suite, from its @tag and @moduletag attributes.
+@refresh --watch [test]
+def mix-test-tags []: nothing -> table<value: string, description: string> {
+    try {
+        glob 'test/**/*_test.exs'
+        | each {|file| open --raw $file | parse --regex '@(?<kind>module)?tag\s+:?(?<tag>\w+)' }
+        | flatten
+        | uniq-by tag
+        | each {|t| {value: $t.tag, description: (if ($t.kind | is-empty) { 'Test tag' } else { 'Module tag' })} }
+    } catch { [] }
+}
+
+# The installed archives, as `mix archive` lists them.
+@refresh 1min
+def mix-archives []: nothing -> table<value: string, description: string> {
+    let out = try { ^mix archive | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    $out.stdout | lines | where $it starts-with '* ' | each {|l| {value: ($l | str substring 2..), description: 'Installed archive'} }
+}
+
+const mix_envs = [
+    [value description];
+    [dev "Development"]
+    [test "Tests"]
+    [prod "Production"]
 ]
 
-# Archives this project into a .ez file
-extern "mix archive.build" [
-	--no-compile					# skip compilation
-	...args
+# Run Elixir tasks.
+export extern mix [
+    task?: string@mix-project-tasks  # A task of the project
+    ...task_arguments: string@none   # Arguments of the task
 ]
 
-# Installs an archive locally
-extern "mix archive.install" [
-
-	...args
+# Print help or the Elixir version.
+export extern mix [
+    (
+        --help(-h)       # Print help
+        | --version(-v)  # Print the Elixir version
+    )
 ]
 
-# Uninstalls archives
-extern "mix archive.uninstall" [
+# Start all registered apps.
+export extern "mix app.start" []
 
-	...args
+# List installed archives.
+export extern "mix archive" []
+
+# Archive this project into a .ez file.
+export extern "mix archive.build" [
+    --no-compile          # Skip compilation
 ]
 
-# Deletes generated application files
-extern "mix clean" [
-	--all					# Clean everything, including dependencies
-	...args
+# Install an archive locally.
+export extern "mix archive.install" [
+    ...source: path  # Path or URL of the archive, or hex PACKAGE, git URL, github USER/REPO
 ]
 
-# Executes the given command
-extern "mix cmd" [
-
-	...args
+# Uninstall archives.
+export extern "mix archive.uninstall" [
+    ...archives: string@mix-archives  # Archives to uninstall
 ]
 
-# Compiles source files
-extern "mix compile" [
-
-	...args
+# Delete generated application files.
+export extern "mix clean" [
+    --all                 # Clean everything, including dependencies
 ]
 
-# Lists dependencies and their status
-extern "mix deps" [
-
-	...args
+# Execute the given command in each app of an umbrella project.
+export extern "mix cmd" [
+    ...command: string@command  # The command to run
 ]
 
-# Deletes the given dependencies' files
-extern "mix deps.clean" [
-
-	...args
+# Compile source files.
+export extern "mix compile" [
+    --force               # Force compilation
+    --warnings-as-errors  # Treat warnings as errors
+    --no-deps-check       # Don't check dependencies
+    --all-warnings        # Print warnings from all files
 ]
 
-# Compiles dependencies
-extern "mix deps.compile" [
+# List dependencies and their status.
+export extern "mix deps" []
 
-	...args
+# Delete the given dependencies' files.
+export extern "mix deps.clean" [
+    (
+        --all                 # Clean all dependencies
+        | --unused            # Clean only unused dependencies
+    )?
+    --unlock                  # Also unlock the dependencies
+    --build                   # Only remove the compiled files
+    ...deps: string@mix-deps  # Dependencies to clean
 ]
 
-# Gets all out of date dependencies
-extern "mix deps.get" [
-
-	...args
+# Compile dependencies.
+export extern "mix deps.compile" [
+    ...deps: string@mix-deps  # Dependencies to compile
 ]
 
-# Unlocks the given dependencies
-extern "mix deps.unlock" [
-
-	...args
+# Get all out of date dependencies.
+export extern "mix deps.get" [
+    --only: string@$mix_envs  # Only fetch dependencies for this environment
+    --check-locked            # Fail if the lock file would change
+    --no-archives-check       # Don't check archives
 ]
 
-# Updates the given dependencies
-extern "mix deps.update" [
-
-	...args
+# Unlock the given dependencies.
+export extern "mix deps.unlock" [
+    (
+        --all                 # Unlock all dependencies
+        | --unused            # Unlock unused dependencies
+        | --check-unused      # Fail if there are unused dependencies
+    )?
+    ...deps: string@mix-deps  # Dependencies to unlock
 ]
 
-# Executes the tasks separated by comma
-extern "mix do" [
-
-	...args
+# Update the given dependencies.
+export extern "mix deps.update" [
+    --all                     # Update all dependencies
+    --only: string@$mix_envs  # Only update dependencies for this environment
+    ...deps: string@mix-deps  # Dependencies to update
 ]
 
-# Builds an escript for the project
-extern "mix escript.build" [
-	--force					# forces compilation regardless of modification times
-	--no-compile					# skips compilation to .beam files
-	...args
+# Execute the tasks separated by +.
+export extern "mix do" [
+    ...tasks: string@mix-tasks  # Tasks and their arguments, separated by +
 ]
 
-# Prints help information for tasks
-extern "mix help" [
-
-	...args
+# Build an escript for the project.
+export extern "mix escript.build" [
+    --force               # Force compilation regardless of modification times
+    --no-compile          # Skip compilation to .beam files
 ]
 
-# Loads and persists the given configuration
-extern "mix loadconfig" [
-
-	...args
+# Format the given files and patterns.
+export extern "mix format" [
+    --check-formatted              # Fail if a file is not formatted
+    --dot-formatter: path          # File with the formatter configuration
+    --stdin-filename: string@none  # File name to use for code read from standard input
+    ...files: path                 # Files to format (the configured ones by default)
 ]
 
-# Lists local tasks
-extern "mix local" [
-
-	...args
+# Print help information for tasks.
+export extern "mix help" [
+    task?: string@mix-tasks  # Task to show help for
 ]
 
-# Installs Hex locally
-extern "mix local.hex" [
-
-	...args
+# Load and persist the given configuration.
+export extern "mix loadconfig" [
+    path?: path    # The configuration file to load (default: config/config.exs)
 ]
 
-# Manages public keys
-extern "mix local.public_keys" [
+# List local tasks.
+export extern "mix local" []
 
-	...args
+# Install Hex locally.
+export extern "mix local.hex" []
+
+# Manage public keys.
+export extern "mix local.public_keys" [
+    path?: path           # A public key file to add to the trusted keys
 ]
 
-# Installs rebar locally
-extern "mix local.rebar" [
-
-	...args
+# Install Rebar3 locally.
+export extern "mix local.rebar" [
+    ("rebar3" path: path)?  # Install this local rebar3 executable instead of downloading one
 ]
 
-# Creates a new Elixir project
-extern "mix new" [
-	--sup					# generate an OTP application skeleton with a supervision tree
-	--umbrella					# can be given to generate an umbrella project
-	--app					# can be given in order to name the OTP application
-	--module					# can be given in order to name the modules in the generated code skeleton
-	...args
+# Create a new Elixir project.
+export extern "mix new" [
+    (
+        --sup              # Generate an OTP application skeleton with a supervision tree
+        | --umbrella       # Generate an umbrella project
+    )?
+    --app: string@none     # Name of the OTP application
+    --module: string@none  # Name of the modules in the generated skeleton
+    path: path             # Directory of the new project
 ]
 
-# Profiles the given file or expression with fprof
-extern "mix profile.fprof" [
-
-	...args
+# Profile the given file or expression with fprof.
+export extern "mix profile.fprof" [
+    file?: path    # The script to profile (or pass --eval)
+    ...script_arguments: string@none  # Arguments of the script
 ]
 
-# Runs the given file or expression
-extern "mix run" [
-	--config(-c)				# loads the given configuration file
-	--eval(-e)					# evaluates the given code
-	--require(-r)				# requires pattern before running the command
-	--parallel-require			# requires pattern in parallel
-	--pr						# requires pattern in parallel
-	--no-compile				# does not compile even if files require compilation
-	--no-deps-check				# does not check dependencies
-	--no-halt					# does not halt the system after running the command
-	--no-start					# does not start applications after compilation
-	...args
+# Start and run the current application.
+export extern "mix run" [
+    --config(-c): path         # Load this configuration file
+    --eval(-e): string@none    # Evaluate this code
+    --require(-r)*: path       # Require files matching this pattern before running
+    --parallel-require*: path  # Require files matching this pattern in parallel
+    --pr*: path                # Require files matching this pattern in parallel
+    --no-compile               # Don't compile, even if files need it
+    --no-deps-check            # Don't check dependencies
+    --no-halt                  # Don't halt the system after running the command
+    --no-start                 # Don't start applications after compilation
+    file?: path                # The script to run (or pass --eval)
+    ...script_arguments: string@none  # Arguments of the script
 ]
 
-# Runs a project's tests
-extern "mix test" [
-	--trace					# run tests with detailed reporting; automatically sets `--max-cases` to 1
-	--max-cases					# set the maximum number of cases running async
-	--cover					# the directory to include coverage results
-	--force					# forces compilation regardless of modification times
-	--no-compile					# do not compile, even if files require compilation
-	--no-start					# do not start applications after compilation
-	--no-color					# disable color in the output
-	--color					# enable color in the output
-	--include					# include tests that match the filter
-	--exclude					# exclude tests that match the filter
-	--only					# run only tests that match the filter
-	--seed					# seeds the random number generator used to randomize test order
-	--timeout					# set the timeout for the tests
-	...args
-]
-
-# specify input directory
-extern "mix" [
-
-	...args
+# Run a project's tests.
+export extern "mix test" [
+    --trace                           # Run tests with detailed reporting, one case at a time
+    --max-cases: int                  # Most test cases to run asynchronously
+    --cover                           # Run the coverage tool
+    --force                           # Force compilation regardless of modification times
+    --no-compile                      # Don't compile, even if files need it
+    --no-start                        # Don't start applications after compilation
+    (
+        --color                       # Colour the output
+        | --no-color                  # Don't colour the output
+    )?
+    --include*: string@mix-test-tags  # Include tests that match this filter
+    --exclude*: string@mix-test-tags  # Exclude tests that match this filter
+    --only*: string@mix-test-tags     # Run only tests that match this filter
+    --seed: int                       # Seed of the random test order (0 disables randomization)
+    --timeout: int                    # Timeout of each test, in milliseconds
+    (
+        --failed                      # Only run tests that failed the last time
+        | --stale                     # Only run tests whose files changed
+    )?
+    --warnings-as-errors              # Treat compilation warnings as errors
+    --max-failures: int               # Stop after this many failures
+    --slowest: int                    # Print the slowest tests
+    --partitions: int                 # Number of test partitions
+    ...paths: path                    # Test files or directories (file:line allowed)
 ]

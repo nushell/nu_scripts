@@ -1,29 +1,8 @@
-# Specify the password
-extern "cmdkey /pass:" [
-
-	...args
-]
-
-# Specify the user or account name
-extern "cmdkey /delete:" [
-
-	...args
-]
-
-# Specify the user or account name
-extern "cmdkey /delete" [
-
-	...args
-]
-
-# Display the list of stored user names and credentials
-extern "cmdkey /list:" [
-
-	...args
-]
-
-# Show help
-extern "cmdkey /?" [
-
+extern "cmdkey" [
+	"/pass:<value>": string@none					# Specify the password
+	"/delete:<value>": string@none					# Specify the user or account name
+	/delete					# Specify the user or account name
+	"/list:<value>": string@none					# Display the list of stored user names and credentials
+	"/?"					# Show help
 	...args
 ]
