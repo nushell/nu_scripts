@@ -4,7 +4,7 @@
 `elan`. It can be used by importing its exported commands via:
 
 ```nu
-source path/to/elan/elan-completions.nu *
+use path/to/elan/elan-completions.nu *
 ```
 
 With `path/to/` being either the relative path of the file to your current
