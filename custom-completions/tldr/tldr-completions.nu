@@ -1,36 +1,107 @@
-# authour: DWTW
+# Completions for tealdeer's `tldr`, written in the completion language.
+#
+# Flags from `tldr --help` (tealdeer 1.9); platforms and languages are fixed tables. Original
+# author: DWTW.
 
-def commands [] {
-  tldr --list | lines
+const tldr_platforms = [
+    [value description];
+    [linux "Linux"]
+    [macos "macOS"]
+    [sunos "SunOS"]
+    [windows "Windows"]
+    [android "Android"]
+    [freebsd "FreeBSD"]
+    [netbsd "NetBSD"]
+    [openbsd "OpenBSD"]
+    [common "Pages common to every platform"]
+]
+
+# The pages in the local cache (`tldr --list`), for the platforms and language given, if any.
+def tldr-list [platform: any, language: any]: nothing -> list<string> {
+    let args = (
+        ($platform | default [] | each {|p| [--platform $p] } | flatten)
+        ++ (if $language != null { [--language $language] } else { [] })
+    )
+    try {
+        ^tldr --list ...$args | complete
+        | if $in.exit_code == 0 { $in.stdout | lines } else { [] }
+    } catch { [] }
 }
 
-def platformOverride [] {
-  [linux macos sunos windows android freebsd netbsd openbsd common]
+# The pages in the local cache that begin with the word being completed. The cache holds
+# thousands of pages, more than a completion source keeps, so they are matched here.
+@refresh 10min
+export def tldr-pages [
+    token?: record            # The word being completed (`text`), handed in by completion
+    --platform: list<string>  # Only the pages of these platforms
+    --language: string        # Only the pages in this language
+]: nothing -> list<string> {
+    let prefix = $token.text? | default ''
+    tldr-list $platform $language | where $it starts-with $prefix
 }
 
-def whenColor [] {
-  [always auto never]
+# The rest of the names of the pages under the words already given: `git` → `log`,
+# `lfs-transfer`, … (tldr joins its words with `-`, so `tldr git log` shows `git-log`).
+@refresh 10min
+def tldr-subpages [
+    command: string            # The first word of the page name
+    subcommand?: list<string>  # The words given after it
+    token?: record             # The word being completed (`text`), handed in by completion
+    --platform: list<string>   # Only the pages of these platforms
+    --language: string         # Only the pages in this language
+]: nothing -> list<string> {
+    let base = ([$command] ++ ($subcommand | default []) | str join '-') + '-'
+    let prefix = $base + ($token.text? | default '')
+    tldr-list $platform $language | where $it starts-with $prefix
+    | each {|page| $page | str substring ($base | str length)..}
 }
 
-# Collaborative cheatsheets for console commands
-export extern "tldr" [
-  cmd?: string@commands
-  --list(-l)                                # Lists all commands in the cache
-  --edit-page                               # Edit custom page with `EDITOR`
-  --edit-patch                              # Edit custom patch with `EDITOR`
-  --render(-f): string                      # Render a specific markdown file
-  --platform(-p): string@platformOverride   # Override the operating system, can be specified multiple times in order of preference
-  --language(-L): string                    # Override the language
-  --update(-u)                              # Update the local cache
-  --no-auto-update                          # If auto update is configured, disable it for this run
-  --clear-cache(-c)                         # Clear the local cache
-  --config-path: path                       # Override config file location
-  --pager                                   # Use a pager to page output
-  --raw(-r)                                 # Display the raw markdown instead of rendering it
-  --quiet(-q)                               # Suppress informational message
-  --show-paths                              # Show file and directory paths using tealdeer
-  --seed-config                             # Create a basic config
-  --color: string@whenColor                 # Controls whether to use color
-  --version(-v)                             # Print the version
-  --help                                    # Print the help information
+# The languages the local cache has pages in (its `pages.<lang>` directories).
+@refresh 1min
+export def tldr-languages []: nothing -> list<string> {
+    try {
+        let dir = ^tldr --show-paths | complete | get stdout | lines
+            | parse --regex '^Pages dir:\s+(?<dir>.+?)\s*$' | get dir.0
+        ls $dir | where type == dir | get name | path basename
+        | where $it starts-with 'pages.' | str replace 'pages.' ''
+    } catch { [] }
+}
+
+# Collaborative cheatsheets for console commands.
+export extern tldr [
+    (
+        --list(-l)                           # List all commands in the cache
+        | --render(-f): path                 # Render a specific markdown file
+        | --clear-cache(-c)                  # Clear the local cache
+        | --seed-config                      # Create a basic config
+        | --show-paths                       # Show file and directory paths used by tealdeer
+    )?
+    --edit-page                              # Edit custom page with `EDITOR`
+    --edit-patch                             # Edit custom patch with `EDITOR`
+    --platform(-p)*: string@$tldr_platforms  # Override the operating system (repeatable, in order of preference)
+    --language(-L): string@tldr-languages    # Override the language
+    (
+        --update(-u)                         # Update the local cache
+        | --no-auto-update                   # If auto update is configured, disable it for this run
+    )?
+    --config-path: path                      # Override the config file location
+    --override-config: string                # Override config values after reading the config file (`updates.auto_update = true`)
+    --pager                                  # Use a pager to page output
+    --raw(-r)                                # Display the raw markdown instead of rendering it
+    --quiet(-q)                              # Suppress informational messages
+    --color: string@[always auto never]      # Control whether to use color
+    (
+        --short-options                      # Display the short variants of placeholders
+        | --long-options                     # Display the long variants of placeholders
+    )?
+    command?: string@tldr-pages              # The command to show (e.g. `tar` or `git-log`)
+    ...subcommand: string@tldr-subpages      # More words of the command (`git log`)
+]
+
+# Print help or the version.
+export extern tldr [
+    (
+        --version(-v)  # Print the version
+        | --help(-h)   # Print help
+    )
 ]
