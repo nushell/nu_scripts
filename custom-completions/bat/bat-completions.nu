@@ -1,64 +1,99 @@
-# A cat(1) clone with syntax highlighting and Git integration
-export extern "bat" [
-    ...file: glob  # file(s) to print / concatenate
-    --help         # Print help (see a summary with '-h')
-    -h             # Print help (see more with '--help')
-    --version      # Print version
-    --show-all(-A)         # Show non-printable chars like space, tab and \n
-    --nonprintable-notation: string@"nu-complete nonprintable-notation" # Set notation for non-printable characters
-    --plain(-p)         # Only show plain style, no decorations
-    --language(-l): string@"nu-complete languages" # Explicitly set the language for syntax highlighting
-    --list-languages(-L) # Display a list of supported languages for syntax highlighting
-    --highlight-line: string  # <N:M> Highlight from N to M line range with a different background color
-    --file-name: string # Specify the name to display for a file. Useful when piping data to bat from STDIN when bat does not otherwise know the filename
-    --diff(-d)       # Only show lines that have been added/removed/modified with respect to the Git index. Checkout --diff-context=N
-    --diff-context: number # Include N lines of context around added/removed/modified lines when using '--diff'
-    --tabs: number   # Set the tab width to T spaces. Use a width of 0 to pass tabs through directly
-    --wraps: string@"nu-complete wrap-modes"  # Specify the text-wrapping mode
-    --chop-long-lines(-S) # Truncate all lines longer than screen width. Alias for '--wrap=never'
-    --terminal-width: number # Explicitly set the width of the terminal instead of determining it automatically
-    --number(-n)     # Only show line numbers, no other decorations
-    --color: string@"nu-complete when" # Specify when to use colored output
-    --italic-text: string@"nu-complete ansi italics" # Specify when to use ANSI sequences for italic text in the output
-    --decorations: string@"nu-complete when" # Specify when to use the decorations that have been specified via '--style'
-    --force-colorization(-f) # Alias for '--decorations=always --color=always'
-    --paging: string@"nu-complete when" # Specify when to use the pager
-    --pager: string  # Determine which pager is used
-    --map-syntax(-m): string # <glob:syntax> Map a glob pattern to an existing syntax name
-    --ignored-suffix: string # <ignored-suffix> Ignore extension. For example: 'bat --ignored-suffix ".dev" my_file.json.dev' will use JSON syntax, and ignore '.dev'
-    --theme: string@"nu-complete themes" # Set the theme for syntax highlighting
-    --list-themes    # Display a list of supported themes for syntax highlighting
-    --style: string # Configure which elements (line numbers, file headers, grid borders, Git modifications, ..)
-    --line-range(-r): string # <N:M> Only print from N to M
-    --unbuffered(-u) # This option exists for POSIX-compliance reasons ('u' is for 'unbuffered'). The output is always unbuffered - this option is simply ignored
-    --diagnostic     # Show diagnostic information for bug reports
-    --acknowledgements  # Show acknowledgements
+# Completions for bat 0.26 (flags from `bat --help`), in the completion language.
+# Load with `use bat-completions.nu *`.
+
+# Run bat for one of its lists, quietly: no pager, no colour, nothing on failure.
+def bat-list [flag: string]: nothing -> list<string> {
+    let out = try { with-env {BAT_PAGER: cat, PAGER: cat} { ^bat $flag --color=never --paging=never | complete } } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    $out.stdout | lines | where $it != ''
+}
+
+# The languages bat can highlight (`bat --list-languages`): the name, described by its extensions.
+@refresh once
+def bat-languages []: nothing -> table<value: string, description: string> {
+    bat-list '--list-languages' | parse '{value}:{description}'
+}
+
+# The themes bat knows (`bat --list-themes`).
+@refresh once
+def bat-themes []: nothing -> table<value: string> {
+    bat-list '--list-themes' | wrap value
+}
+
+# The components `--style` accepts.
+const BAT_STYLE = [[value description];
+    [default "Recommended components (default)"]
+    [full "All available components"]
+    [auto "Same as default, unless the output is piped"]
+    [plain "Disable all components"]
+    [changes "Git modification markers"]
+    [header "Alias for header-filename"]
+    [header-filename "File names before the content"]
+    [header-filesize "File sizes before the content"]
+    [grid "Vertical/horizontal lines separating the sections"]
+    [rule "Horizontal lines between files"]
+    [numbers "Line numbers in the side bar"]
+    [snip "Lines between ranges with --line-range"]
 ]
 
-def "nu-complete nonprintable-notation" [] {
-    ['unicode', 'caret']
-}
+# A `--style` component: on its own it replaces the set; `+x`/`-x` adds to or removes from it.
+type bat-style = [("+" | "-")? component: string@$BAT_STYLE]
 
-def "nu-complete languages" [] {
-    ^bat --list-languages 
-    | lines 
-    | parse "{value}:{description}" 
-}
+# A line range: `N:M`, `N:`, `:M`, `N`, or `N:+K` (K lines after N).
+type bat-range = [(from: int@none)? (":" ("+")? (to: int@none)?)?]
 
-def "nu-complete wrap-modes" [] {
-    ['auto', 'never', 'character']
-}
+const BAT_UNICODE_CARET = [[value description]; [unicode "Unicode characters (default)"] [caret "Caret notation (^G, ^J, ..)"]]
+const BAT_NO_PRINTING_AS_TEXT = [[value description]; [no-printing "Do not print binary content"] [as-text "Treat binary content as text"]]
 
-def "nu-complete when" [] {
-    ['auto', 'never', 'always']
-}
+# Information about bat instead of printing files.
+export extern bat [
+    (
+        --help(-h)  # Print help
+        | --version(-V)  # Print version
+        | --list-languages(-L)  # List the supported languages
+        | --list-themes  # List the available themes
+        | --diagnostic  # Show diagnostic information for bug reports
+        | --acknowledgements  # Show acknowledgements
+    )
+]
 
-def "nu-complete ansi italics" [] {
-    ['never', 'always']
-}
-
-def "nu-complete themes" [] {
-    ^bat --list-themes 
-    | lines 
-    | parse "{value}" 
-}
+# A cat(1) clone with syntax highlighting and Git integration.
+@at-most-one [--plain --number]
+export extern bat [
+    ...files: path  # Files to print
+    --show-all(-A)  # Show non-printable characters
+    --nonprintable-notation: string@$BAT_UNICODE_CARET  # How to show non-printable characters
+    --binary: string@$BAT_NO_PRINTING_AS_TEXT  # How to treat binary content
+    --plain(-p)*  # Only show plain style, no decorations (twice: also disable paging)
+    --language(-l): string@bat-languages  # Explicitly set the language for highlighting
+    --highlight-line(-H)*: bat-range  # Highlight lines N:M with a different background
+    --file-name: string@none  # Name to display for the file
+    --diff(-d)  # Only show lines changed against the Git index
+    --diff-context: int@none  # Lines of context around changes with --diff
+    --tabs: int@none  # Tab width in spaces (0 passes tabs through)
+    (
+        --wrap: string@[auto never character]  # Text-wrapping mode
+        | --chop-long-lines(-S)  # Truncate long lines (alias for --wrap=never)
+    )*
+    --terminal-width: string@none  # Explicit terminal width (+N/-N for offsets)
+    --number(-n)  # Only show line numbers, no other decorations
+    --color: string@[auto never always]  # When to use colors
+    --italic-text: string@[always never]  # When to use italic text
+    --decorations: string@[auto never always]  # When to show the --style decorations
+    --force-colorization(-f)  # Alias for --decorations=always --color=always
+    --paging: string@[auto never always]  # When to use the pager
+    --pager: string@command  # Pager to use
+    --map-syntax(-m)*: [glob: string@none ":" syntax: string@bat-languages]  # Map a glob to a syntax (glob:syntax)
+    --ignored-suffix*: string@none  # Ignore this extension when detecting syntax
+    --theme: string@bat-themes  # Theme for syntax highlighting
+    --theme-light: string@bat-themes  # Theme to use with a light terminal background
+    --theme-dark: string@bat-themes  # Theme to use with a dark terminal background
+    --squeeze-blank(-s)  # Squeeze consecutive empty lines
+    --squeeze-limit: int@none  # Most consecutive empty lines to keep
+    --strip-ansi: string@[auto always never]  # When to strip ANSI escape sequences from the input
+    --style: list<bat-style>  # Components to display
+    --line-range(-r)*: bat-range  # Only print lines N:M
+    --unbuffered(-u)  # Ignored (output is always unbuffered)
+    --completion: string@[bash fish zsh ps1]  # Print the completion script for a shell
+    --set-terminal-title  # Set the terminal title to the file names
+]
