@@ -1,41 +1,51 @@
-use ../../nu-complete "nu-complete pass-files"
+# Completions for pass-otp, written in the completion language.
+#
+# pass-otp is the one-time-password extension of pass.
 
-# Prompt for and insert a new OTP key.
-export extern "pass otp insert" [
-  name?: string@"nu-complete pass-files" # The name of the password entry to insert the OTP key into. If not provided, the URI label is used.
-  --force(-f) # Do not prompt before overwriting an existing URI.
-  --echo(-e) # Echo the input.
-  --secret(-s) # Prompt for the OTP secret, assuming SHA1 algorithm, 30-second period, and 6 OTP digits. If set, one of --issuer or --account is also required. If not set, prompt for a key URI.
-  --issuer(-i): string # The issuer of the OTP key.
-  --account(-a): string # The account the OTP key belongs to.
-]
-
-# Appends an OTP key URI to an existing password file.
-export extern "pass otp append" [
-  name: string@"nu-complete pass-files" # The name of the password entry to insert the OTP key into.
-  --force(-f) # Do not prompt before overwriting an existing URI.
-  --echo(-e) # Echo the input.
-  --secret(-s) # Prompt for the OTP secret, assuming SHA1 algorithm, 30-second period, and 6 OTP digits. If set, one of --issuer or --account is also required. If not set, prompt for a key URI.
-  --issuer(-i): string # The issuer of the OTP key.
-  --account(-a): string # The account the OTP key belongs to.
-]
-
-# Display the key URI stored in the given password entry.
-export extern "pass otp uri" [
-  name: string@"nu-complete pass-files" # The name of the password entry.
-  --clip(-c) # Put the URI on the clipboard.
-  --qrcode(-q) # Output the URI as a QR code.
-]
-
-# Test if the given URI is a valid OTP key URI.
-export extern "pass otp validate" [
-  uri: string # The URI to validate.
-]
+export use ../../nu-complete pass-files
 
 # Generate an OTP code.
 export extern "pass otp" [
-  name: string@"nu-complete pass-files" # The name of the password entry containing the OTP secret.
-  --clip(-c) # Put the OTP code on the clipboard and clear it after 45 seconds.
+    --clip(-c)               # Copy the code to the clipboard, cleared after 45 seconds
+    name: string@pass-files  # The password holding the OTP secret
 ]
 
-export alias "pass otp code" = pass otp
+# Generate an OTP code.
+export extern "pass otp code" [
+    --clip(-c)               # Copy the code to the clipboard, cleared after 45 seconds
+    name: string@pass-files  # The password holding the OTP secret
+]
+
+# Prompt for an OTP key and insert it.
+export extern "pass otp insert" [
+    --force(-f)                 # Overwrite an existing key URI without asking
+    --echo(-e)                  # Echo what is typed
+    --secret(-s)                # Prompt for the secret (SHA1, 30 s, 6 digits), not a key URI
+    --issuer(-i): string@none   # Issuer of the key (with --secret)
+    --account(-a): string@none  # Account the key belongs to (with --secret)
+    name?: string@pass-files    # The password to insert into (default: the URI's label)
+]
+
+# Append an OTP key URI to a password.
+export extern "pass otp append" [
+    --force(-f)                 # Overwrite an existing key URI without asking
+    --echo(-e)                  # Echo what is typed
+    --secret(-s)                # Prompt for the secret, not a key URI
+    --issuer(-i): string@none   # Issuer of the key (with --secret)
+    --account(-a): string@none  # Account the key belongs to (with --secret)
+    name: string@pass-files     # The password to append to
+]
+
+# Show the key URI of a password.
+export extern "pass otp uri" [
+    (
+        --clip(-c)           # Copy the URI to the clipboard
+        | --qrcode(-q)       # Show the URI as a QR code
+    )?
+    name: string@pass-files  # The password
+]
+
+# Check that a URI is a valid OTP key URI.
+export extern "pass otp validate" [
+    uri: string@none  # The otpauth:// URI
+]
