@@ -1,71 +1,226 @@
+# Completions for Visual Studio Code (`code`), written in the completion language.
+#
+# `code` has three readings: opening files and folders (with window, diff and merge options),
+# managing extensions (`--list-extensions`, `--install-extension` …), and the options that stand
+# alone (`--help`, `--version`, `--status`, `--telemetry`). Installed extensions come from the
+# extensions manifest (much faster than `code --list-extensions`), profiles from the editor's
+# storage; both follow --extensions-dir and --user-data-dir when they are given.
 
-export extern "code" [
-    command?: string                # file or string to  to open. Type `code -` to read from stdin
-    --diff(-d): string              # <file> <file> Perform a three-way merge by providing paths for two modified versions of a file, the common origin of both modified versions and the output file to save merge results
-    --merge(-m)                     # <path1> <path2> <base> <result> Perform a three-way merge by providing paths for two modified versions of a file, the common origin of both modified versions and the output file to save merge results
-    --add(-a): string               # Add folder(s) to the last active window
-    --goto(-g)                      # <file:line[:character]>          Open a file at the path on the specified line and character position
-    --new-window(-n)                # Force to open a new window
-    --reuse-window(-r)              # Force to open a file or folder in an already opened window
-    --wait(-w)                      # Wait for the files to be closed before returning
-    --user-data-dir                 # Specifies the directory that user data is kept in. Can be used to open multiple distinct instances of Code
-    --profile                       # <profileName> Opens the provided folder or workspace with the given profile and associates the profile with the workspace. If the profile does not exist, a new empty one is created. A folder or workspace must be provided for the profile to take effect
-    --help(-h)                      # Print usage
-    --extensions-dir: path          # Set the root path for extensions
-    --list-extensions               # List the installed extensions
-    --install-extension: string     # <ext-id | path> Installs or updates an extension. The argument is either an extension id or a path to a VSIX. The identifier of an extension is '${publisher}.${name}'
-    --uninstall-extension: string   # <ext-id> Uninstalls an extension
-    --enable-proposed-api: string   # <ext-id> Enables proposed API features for extensions. Can receive one or more extension IDs to enable individually
-    --version(-v)                   # Print version
-    --verbose                       # Print verbose output (implies --wait)
-    --log: string@"nu-complete log level" # Log level to use. Default is 'info'. You can also configure the log level of an extension by passing extension id and log level. For example: 'vscode.csharp:trace'
-    --status(-s)                    # Print process usage and diagnostics information
-    --prof-startup                  # Run CPU profiler during startup
-    --disable-extensions            # Disable all installed extensions. This option is not persisted and is effective only when the command opens a new window
-    --disable-extension: string     # <ext-id> Disable the provided extension. This option is not persisted and is effective only when the command opens a new window
-    --sync: string@"nu-complete on-off" # Turn sync on or off
-    --inspect-extensions: number    # <port> Allow debugging and profiling of extensions.  Check the developer tools for the connection URI
-    --inspect-brk-extensions: number # <port> Allow debugging and profiling of extensions with the extension host being paused after start. Check the developer tools for the connection URI
-    --disable-gpu                   # Disable GPU hardware acceleration
-    --disable-chromium-sandbox      # Use this option only when there is requirement to launch the application as sudo user on Linux or when running as an elevated user in an applocker environment on Windows
-    --telemetry                     # Shows all telemetry events which VS code collects
-]
-
-def "nu-complete log level" [] {
-    ["critical", "error", "warn", "info", "debug", "trace", "off"]
+# The extensions directory: --extensions-dir, VSCODE_EXTENSIONS, or ~/.vscode/extensions.
+def code-extensions-dir [extensions_dir?: path]: nothing -> path {
+    $extensions_dir | default $env.VSCODE_EXTENSIONS? | default ('~/.vscode/extensions' | path expand)
 }
 
-
-def "nu-complete on-off" [] {
-    ["on", "off"]
+# The installed extensions, by id, with their versions.
+@refresh --watch [~/.vscode/extensions/extensions.json]
+def code-extensions [--extensions-dir: path]: nothing -> table<value: string, description: string> {
+    let manifest = code-extensions-dir $extensions_dir | path join extensions.json
+    try {
+        open $manifest | each {|e| {value: $e.identifier.id, description: $'Version ($e.version? | default "?")'} }
+    } catch {
+        let out = try { ^code --list-extensions | complete } catch { return [] }
+        if $out.exit_code != 0 { return [] }
+        $out.stdout | lines | where $it != '' | each {|id| {value: $id, description: 'Installed extension'} }
+    }
 }
 
-def "nu-complete code extensions" [] {
-    ^code --list-extensions | lines
+# The user data directory: --user-data-dir, or the platform's default.
+def code-user-data-dir [user_data_dir?: path]: nothing -> path {
+    if $user_data_dir != null { return ($user_data_dir | path expand) }
+    match $nu.os-info.name {
+        'macos' => ('~/Library/Application Support/Code' | path expand)
+        'windows' => ($env.APPDATA | path join Code)
+        _ => ('~/.config/Code' | path expand)
+    }
 }
 
-export extern "code --list-extensions" [
-    --category             # Filters installed extensions by provided category
-    --show-versions        # Show versions of installed extensions
+# The profiles created in the editor.
+@refresh 1min
+def code-profiles [--user-data-dir: path]: nothing -> table<value: string, description: string> {
+    try {
+        open (code-user-data-dir $user_data_dir | path join User globalStorage storage.json)
+        | get userDataProfiles
+        | each {|p| {value: $p.name, description: 'Profile'} }
+    } catch { [] }
+}
+
+const code_locales = [
+    [value description];
+    [en "English"] [de "German"] [es "Spanish"] [fr "French"] [it "Italian"] [ja "Japanese"]
+    [ko "Korean"] [ru "Russian"] [zh-cn "Simplified Chinese"] [zh-tw "Traditional Chinese"]
+    [pt-br "Brazilian Portuguese"]
 ]
 
-export extern "code --disable-extension" [
-    extension: string@"nu-complete code extensions"
+const code_log_levels = [critical error warn info debug trace off]
+
+const code_categories = [
+    azure "data science" debuggers "extension packs" education formatters keymaps "language packs"
+    linters "machine learning" notebooks "programming languages" "scm providers" snippets testing
+    themes visualization other
 ]
 
-export extern "code --uninstall-extension" [
-    extension: string@"nu-complete code extensions"
+# Open files and folders.
+export extern code [
+    (
+        --diff(-d)                                    # Compare two files with each other
+        | --merge(-m)                                 # Three-way merge: path1 path2 base result
+    )?
+    --add(-a)*: directory                             # Add a folder to the last active window
+    --remove*: directory                              # Remove a folder from the last active window
+    --goto(-g): path                                  # Open a file at file:line[:character]
+    (
+        --new-window(-n)                              # Open a new window
+        | --reuse-window(-r)                          # Open in an already opened window
+    )?
+    --wait(-w)                                        # Wait for the files to be closed before returning
+    --locale: string@$code_locales                    # Display language
+    --user-data-dir: directory                        # Directory for user data (a separate instance)
+    --profile: string@code-profiles                   # Open with this profile
+    --extensions-dir: directory                       # Root directory of the extensions
+    (
+        --disable-extension*: string@code-extensions  # Disable an extension for the new window
+        | --disable-extensions                        # Disable every installed extension for the new window
+    )?
+    --enable-proposed-api*: string@code-extensions    # Enable proposed API features for an extension
+    --verbose                                         # Print verbose output (implies --wait)
+    --log: string@$code_log_levels                    # Log level
+    --sync: string@[on off]                           # Turn sync on or off
+    --prof-startup                                    # Run the CPU profiler during startup
+    --inspect-extensions: int                         # Port for debugging and profiling extensions
+    --inspect-brk-extensions: int                     # The same, with the extension host paused after start
+    --disable-gpu                                     # Disable GPU hardware acceleration
+    --disable-chromium-sandbox                        # Disable the Chromium sandbox
+    --disable-lcd-text                                # Disable LCD font rendering
+    ...paths: path                                    # Files or folders to open (- reads standard input)
 ]
 
-export extern "code --install-extension" [
-    --pre-release          # Installs the pre-release version of the extension
-    --force                # update to latest version
+# Manage extensions.
+export extern code [
+    (
+        --list-extensions                                 # List the installed extensions
+        --show-versions                                   # Show the versions of the installed extensions
+        --category: string@$code_categories               # Only list extensions of this category
+        | --install-extension*: path                      # Install or update an extension (id or VSIX file)
+        --pre-release                                     # Install the pre-release version
+        --force                                           # Update to the latest version without prompting
+        | --uninstall-extension*: string@code-extensions  # Uninstall an extension
+        | --update-extensions                             # Update the installed extensions
+    )
+    --user-data-dir: directory                            # Directory for user data (a separate instance)
+    --profile: string@code-profiles                       # Use this profile
+    --extensions-dir: directory                           # Root directory of the extensions
 ]
 
+# Print help, the version, diagnostics or the telemetry events.
+export extern code [
+    (
+        --help(-h)       # Print usage
+        | --version(-v)  # Print the version
+        | --status(-s)   # Print process usage and diagnostics information
+        | --telemetry    # Show every telemetry event VS Code collects
+    )
+]
+
+# Make this machine reachable from vscode.dev or other machines through a secure tunnel.
 export extern "code tunnel" [
-    # TODO
+    (
+        --name: string@none         # Name of the tunnel
+        | --random-name             # Pick a random tunnel name
+    )?
+    --accept-server-license-terms   # Accept the server license terms
+    --server-data-dir: directory    # Directory to keep the server data in
+    --cli-data-dir: directory       # Directory to keep the CLI data in
+    --no-sleep                      # Keep the machine awake while the tunnel runs
+    --verbose                       # Print verbose output
+    --log: string@$code_log_levels  # Log level
+    --help(-h)                      # Print help
 ]
 
+# Delete the servers not in use.
+export extern "code tunnel prune" [
+    --help(-h)  # Print help
+]
+
+# Stop the running tunnel.
+export extern "code tunnel kill" [
+    --help(-h)  # Print help
+]
+
+# Restart the running tunnel.
+export extern "code tunnel restart" [
+    --help(-h)  # Print help
+]
+
+# Print the status of the tunnel.
+export extern "code tunnel status" [
+    --help(-h)  # Print help
+]
+
+# Rename the tunnel.
+export extern "code tunnel rename" [
+    --help(-h)         # Print help
+    name: string@none  # The new name
+]
+
+# Remove the tunnel from the service.
+export extern "code tunnel unregister" [
+    --help(-h)  # Print help
+]
+
+# Sign in to or out of the tunnel service.
+export extern "code tunnel user" [
+    --help(-h)                           # Print help
+    action?: string@[login logout show]  # Sign in, sign out, or show the account
+]
+
+# Install the tunnel as a service, or remove it.
+export extern "code tunnel service" [
+    --help(-h)                               # Print help
+    action?: string@[install uninstall log]  # Install, uninstall, or show the service's log
+]
+
+# Run a server that shows the editor in browsers.
 export extern "code serve-web" [
-    # TODO
+    --host: string@hosts                 # Host to listen on
+    (
+        --port: int                      # Port to listen on
+        | --socket-path: path            # Unix socket to listen on instead of a port
+    )?
+    (
+        --connection-token: string@none  # Secret every request must include
+        | --connection-token-file: path  # File containing the connection token
+        | --without-connection-token     # Don't require a connection token
+    )?
+    --accept-server-license-terms        # Accept the server license terms
+    --server-base-path: string@none      # Path under which the server is served
+    --server-data-dir: directory         # Directory to keep the server data in
+    --help(-h)                           # Print help
+]
+
+# Update the VS Code CLI.
+export extern "code update" [
+    --check     # Only check for updates
+    --help(-h)  # Print help
+]
+
+# Print process usage and diagnostics information.
+export extern "code status" [
+    --help(-h)  # Print help
+]
+
+# Show or switch the VS Code version the CLI uses.
+export extern "code version" [
+    --help(-h)  # Print help
+]
+
+# Switch the VS Code version the CLI uses.
+export extern "code version use" [
+    --install-dir: directory           # Directory of an existing installation
+    --help(-h)                         # Print help
+    version: string@[stable insiders]  # Quality or version to use (stable, insiders, x.y.z)
+]
+
+# Show the VS Code version the CLI uses.
+export extern "code version show" [
+    --help(-h)  # Print help
 ]
