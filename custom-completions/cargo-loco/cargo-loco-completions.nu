@@ -1,706 +1,501 @@
-def _locate_cargo_root [] {
-	cargo --quiet locate-project --message-format plain e> /dev/null
+# Completions for cargo-loco, the CLI of a Loco app (flags from `cargo loco --help`), in the
+# completion language. `cargo loco` is the cargo alias (`run --`) every Loco app defines.
+# Load with `use cargo-loco-completions.nu *`.
+
+# --- Sources --------------------------------------------------------------------------------------
+
+# The nearest directory, from here up, that holds `file`; null when there is none.
+def loco-find-up [file: string]: nothing -> any {
+    mut dir = $env.PWD
+    loop {
+        if ($dir | path join $file | path exists) { return $dir }
+        let parent = $dir | path dirname
+        if $parent == $dir { return null }
+        $dir = $parent
+    }
 }
 
-def _scheduler_jobs [
-	context: string, 
-] {
-	let environment = $context 
-		| parse --regex '(?:--environment|-e)\s+(?P<environment>[a-z0-9_-]+)'
-		| get 0?.environment?
-		| default "development"
-
-	_locate_cargo_root
-		| path dirname
-		| path join $"config/($environment).yaml"
-		| open $in
-		| get scheduler?.jobs
-		| transpose name settings
+# A Loco config file as a record. The files are Tera templates: `{{ … }}` reads as null and
+# `{% … %}` tags are dropped. {} when the file is missing or unreadable.
+def loco-config [file: path]: nothing -> record {
+    try {
+        open --raw $file
+        | str replace --all --regex '\{%.*?%\}' ''
+        | str replace --all --regex '\{\{.*?\}\}' 'null'
+        | from yaml | default {}
+    } catch { {} }
 }
 
-def "nu-complete environment" [] {
-	let environments = _locate_cargo_root 
-		| path dirname
-		| path join "config"
-		| ls $in
-		| get name
-		| path parse
-		| get stem
-
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-    },
-		completions: $environments
-	}
+# The scheduler's jobs, by name: from the `--config` file, else from the `scheduler` section of
+# the environment's config (config/<env>.local.yaml or config/<env>.yaml).
+def loco-scheduler-jobs [environment?: string, config?: string]: nothing -> table<name: string, job: any> {
+    let jobs = if ($config | is-not-empty) {
+        loco-config $config | get -o jobs
+    } else {
+        let root = loco-find-up Cargo.toml
+        if $root == null { return [] }
+        let name = $environment | default ($env.LOCO_ENV? | default development)
+        let file = [$"($name).local.yaml" $"($name).yaml"] | each {|f| $root | path join config $f }
+        | where ($it | path exists) | get -o 0
+        if $file == null { return [] }
+        loco-config $file | get -o scheduler.jobs
+    }
+    $jobs | default {} | transpose name job
 }
 
-def "nu-complete tasks" [] {
-	let tasks = _locate_cargo_root
-		| path dirname
-		| path join "src/tasks"
-		| ls $in
-		| get name
-		| path parse
-		| get stem
-		| skip while {|file| $file == "mod"}
+const LOCO_JOB_STATUSES = [[value description];
+    [queued "Waiting for a worker"]
+    [processing "Taken by a worker"]
+    [completed "Finished successfully"]
+    [failed "Finished with an error"]
+    [cancelled "Cancelled (jobs cancel)"]
+]
 
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-    },
-		completions: $tasks
-	}
+const LOCO_DEPLOYMENTS = [[value description];
+    [docker "A Dockerfile and .dockerignore"]
+    [nginx "An nginx reverse-proxy configuration"]
+    [lambda "An AWS Lambda deployment"]
+]
+
+const LOCO_OAUTH_PROVIDERS = [[value description];
+    [github "Sign in with GitHub"]
+    [google "Sign in with Google"]
+]
+
+# The column types of `name:type` model fields.
+const LOCO_FIELD_TYPES = [[value description];
+    [string "String"]
+    [text "Long text"]
+    [uuid "UUID"]
+    [bool "Boolean (cannot be unique)"]
+    [date "Date"]
+    [time "Time of day"]
+    [date_time "Date and time"]
+    [tstz "Timestamp with time zone (cannot be unique)"]
+    [json "JSON (cannot be unique: use jsonb)"]
+    [jsonb "Binary JSON"]
+    [blob "Binary data"]
+    [money "Money (Decimal)"]
+    [decimal "Decimal"]
+    [decimal_len "Decimal with precision and scale (decimal_len:P:S)"]
+    [float "32-bit float"]
+    [double "64-bit float"]
+    [small_int "16-bit integer"]
+    [small_unsigned "16-bit integer"]
+    [int "64-bit integer"]
+    [big_int "64-bit integer"]
+    [unsigned "Unsigned 64-bit integer"]
+    [big_unsigned "Unsigned 64-bit integer"]
+    [var_binary "Variable-length binary (var_binary:N)"]
+    [binary_len "Fixed-length binary (binary_len:N)"]
+    [enum "One of the listed values (enum:a,b,c)"]
+    [array "An array of string, int, big_int, float, double or bool (array:int)"]
+    [references "A foreign key, not null (references:FIELD names it)"]
+    ["references?" "A nullable foreign key (references?:FIELD names it)"]
+]
+
+const LOCO_FIELD_FLAGS = [[value description];
+    ["!" "Not null"]
+    ["^" "Unique and not null"]
+]
+
+# The environments of the app: config/<env>.yaml.
+@refresh --watch [config]
+def loco-environments []: nothing -> table<value: string, description: string> {
+    let root = loco-find-up Cargo.toml
+    if $root == null { return [] }
+    let dir = $root | path join config
+    if not ($dir | path exists) { return [] }
+    ls $dir | where type == file and ($it.name | str ends-with '.yaml')
+    | each {|f|
+            let name = $f.name | path basename | str replace --regex '(\.local)?\.yaml$' ''
+            {value: $name, description: ($f.name | path relative-to $root)}
+        }
+    | uniq-by value
 }
 
-def "nu-complete scheduler jobs" [
-	context: string, 
-] {
-	let jobs = _scheduler_jobs $context
-		| get name
-
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-    },
-		completions: $jobs
-	}
+# The app's tasks (src/tasks/*.rs): the name each declares in its TaskInfo, with its detail.
+@refresh --watch [src/tasks]
+def loco-tasks []: nothing -> table<value: string, description: string> {
+    let root = loco-find-up Cargo.toml
+    if $root == null { return [] }
+    let dir = $root | path join src tasks
+    if not ($dir | path exists) { return [] }
+    ls $dir | where type == file and ($it.name | str ends-with '.rs') and ($it.name | path basename) != mod.rs
+    | each {|f|
+            let text = try { open --raw $f.name } catch { '' }
+            let name = $text | parse --regex 'name:\s*"(?<v>[^"]+)"' | get -o 0.v
+            let detail = $text | parse --regex 'detail:\s*"(?<v>[^"]*)"' | get -o 0.v
+            {value: ($name | default ($f.name | path parse | get stem)), description: ($detail | default '')}
+        }
 }
 
-def "nu-complete scheduler tags" [
-	context: string, 
-] {
-	let tags = _scheduler_jobs $context
-		| get settings?.tags
-		|	flatten
-		| uniq 
-
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-    },
-		completions: $tags
-	}
+# The scheduler's jobs, described by their schedule and what they run.
+@refresh --watch [config]
+def loco-jobs [--environment: string, --config: string]: nothing -> table<value: string, description: string> {
+    loco-scheduler-jobs $environment $config
+    | each {|j| {value: $j.name, description: $"($j.job.schedule? | default '') · ($j.job.run? | default '')"} }
 }
 
-def "nu-complete kind" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"htmx" 
-			"html" 
-			"api"
-		]
-	}
+# The tags of the scheduler's jobs, described by the jobs that carry them.
+@refresh --watch [config]
+def loco-job-tags [--environment: string, --config: string]: nothing -> table<value: string, description: string> {
+    loco-scheduler-jobs $environment $config
+    | each {|j| $j.job.tags? | default [] | each {|tag| {tag: $tag, job: $j.name} } } | flatten
+    | group-by tag | items {|tag, rows| {value: $tag, description: ($rows.job | str join ', ')} }
 }
 
-def "nu-complete deployment" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"docker"
-			"shuttle"
-			"nginx"
-		]
-	}
+# The templates `generate override` can copy: the files and directories under src/templates of
+# the loco-gen crate that Cargo.lock pins, from cargo's registry.
+@refresh --watch [Cargo.lock]
+def loco-templates []: nothing -> table<value: string, description: string> {
+    let lock = loco-find-up Cargo.lock
+    if $lock == null { return [] }
+    let version = try {
+        open --raw ($lock | path join Cargo.lock) | from toml | get package | where name == loco-gen | get -o 0.version
+    } catch { null }
+    if $version == null { return [] }
+    let registry = $env.CARGO_HOME? | default ($nu.home-dir | path join .cargo) | path join registry src
+    if not ($registry | path exists) { return [] }
+    let templates = ls $registry | get name | each {|r| $r | path join $"loco-gen-($version)" src templates }
+    | where ($it | path exists) | get -o 0
+    if $templates == null { return [] }
+    glob ($templates | path join '**' '*')
+    | each {|p|
+            let kind = if ($p | path type) == dir { 'All the templates under it' } else { 'Template' }
+            {value: ($p | path relative-to $templates | str replace --all '\' '/'), description: $kind}
+        }
+    | where value != '' | sort-by value
 }
 
-def "nu-complete status" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"queued"
-			"processing"
-			"completed"
-			"failed"
-			"cancelled"
-		]
-	}
-}
+# A model field: `name:type`, the type optionally marked `!` (not null) or `^` (unique) and
+# followed by `:`-separated parameters (`price:decimal_len!:8:2`, `state:enum:draft,live`).
+type loco-field = [column: string@none ":" type: string@$LOCO_FIELD_TYPES (string@$LOCO_FIELD_FLAGS)* (":" param: string@none)*]
 
-def "nu-complete template" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-      "controller"
-      "controller/api"
-      "controller/api/controller.t"
-      "controller/api/test.t"
-      "controller/html"
-      "controller/html/controller.t"
-      "controller/html/view.t"
-      "controller/htmx"
-      "controller/htmx/controller.t"
-      "controller/htmx/view.t"
+# --- cargo loco -----------------------------------------------------------------------------------
 
-      "deployment"
-      "deployment/docker"
-      "deployment/docker/docker.t"
-      "deployment/docker/ignore.t"
-      "deployment/nginx"
-      "deployment/nginx/nginx.t"
-      "deployment/shuttle"
-      "deployment/shuttle/config.t"
-      "deployment/shuttle/shuttle.t"
-
-     	"mailer"
-      "mailer/html.t"
-      "mailer/mailer.t"
-      "mailer/subject.t"
-      "mailer/text.t"
-
-      "migration"
-      "migration/add_columns.t"
-      "migration/add_references.t"
-      "migration/empty.t"
-      "migration/join_table.t"
-      "migration/remove_columns.t"
-
-      "model"
-      "model/model.t"
-      "model/test.t"
-
-      "scaffold"
-      "scaffold/api"
-      "scaffold/api/controller.t"
-      "scaffold/api/test.t"
-      "scaffold/html"
-      "scaffold/html/base.t"
-      "scaffold/html/controller.t"
-      "scaffold/html/view.t"
-      "scaffold/html/view_create.t"
-      "scaffold/html/view_edit.t"
-      "scaffold/html/view_list.t"
-      "scaffold/html/view_show.t"
-      "scaffold/htmx"
-      "scaffold/htmx/base.t"
-      "scaffold/htmx/controller.t"
-      "scaffold/htmx/view.t"
-      "scaffold/htmx/view_create.t"
-      "scaffold/htmx/view_edit.t"
-      "scaffold/htmx/view_list.t"
-      "scaffold/htmx/view_show.t"
-
-      "scheduler"
-      "scheduler/scheduler.t"
-
-      "task"
-      "task/task.t"
-      "task/test.t"
-
-      "worker"
-      "worker/test.t"
-      "worker/worker.t"
-		]
-	}
-}
-
-def columns [
-	name: string
-	query?: string
-] {
-  mut columns = [
-    "uuid"
-    "uuid_col"
-    "uuid_col!"
-
-    "string"
-    "string!"
-    "string^"
-
-    "text"
-    "text!"
-
-    "tiny_integer"
-    "tiny_integer!"
-    "tiny_integer^"
-
-    "small_integer"
-    "small_integer!"
-    "small_integer^"
-
-    "int"
-    "int!"
-    "int^"
-
-    "big_int"
-    "big_int!"
-    "big_int^"
-
-    "float"
-    "float!"
-
-    "double"
-    "double!"
-
-    "decimal"
-    "decimal!"
-
-    "decimal_len"
-    "decimal_len!"
-
-    "bool"
-    "bool!"
-
-    "tstz"
-    "tstz!"
-
-    "date"
-    "date!"
-
-    "ts"
-    "ts!"
-
-    "json"
-    "json!"
-
-    "jsonb"
-    "jsonb!"
-  ]
-
-	if not ($query | is-empty) {
-		$columns = $columns | where { 
-			$in | str contains --ignore-case $query
-		}
-	}
-
-	$columns | each {|column| $"($name):($column) "}
-}
-
-def "nu-complete generate fields" [
-	context: string, 
-	position?: int
-] {
-	let field = $context
-		| split row --regex '\s+'
-		| last
-		| str trim
-		| split column ':' name column
-		| last
-		| { name: ($in.name | str snake-case), column: $in.column }
-
-	{
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-    },
-		completions: (columns $field.name $field.column)
-	}
-}
-
-def "nu-complete subcommands" [] {
-	{	
-    options: {
-			sort: false
-    },
-    completions : [
-      { value: "start", description: "Start an app" },
-      { value: "db", description: "Perform DB operations" },
-      { value: "routes", description: "Describe all application endpoints" },
-      { value: "middleware", description: "Describe all application middlewares" },
-      { value: "task", description: "Run a custom task" },
-      { value: "jobs", description: "Managing jobs queue" },
-      { value: "scheduler", description: "Run the scheduler" },
-      { value: "generate", description: "code generation creates a set of files and code templates based on a predefined set of rules" },
-      { value: "doctor", description: "Validate and diagnose configurations" },
-      { value: "version", description: "Display the app version" },
-      { value: "watch", description: "Watch and restart the app" },
-      { value: "help", description: "Print this message or the help of the given subcommand(s)" },
-
-  		# Aliases
-      { value: "g", description: "Alias for `generate`" }
-    ]
-  }
-}
-
-def "nu-complete generate subcommands" [] {
-	{	
-    options: {
-			sort: false
-    },
-    completions: [
-      { value: "model", description: "Generates a new model file for defining the data structure of your application, and test file logic" },
-      { value: "migration", description: "Generates a new migration file" },
-      { value: "scaffold", description: "Generates a CRUD scaffold, model and controller" },
-      { value: "controller", description: "Generate a new controller with the given controller name, and test file" },
-      { value: "task", description: "Generate a Task based on the given name" },
-      { value: "scheduler", description: "Generate a scheduler jobs configuration template" },
-      { value: "worker", description: "Generate worker" },
-      { value: "mailer", description: "Generate mailer" },
-      { value: "deployment", description: "Generate a deployment infrastructure" },
-      { value: "override", description: "Override templates and allows you to take control of them. You can always go back when deleting the local template" },
-      { value: "help", description: "Print this message or the help of the given subcommand(s)" }
-    ]
-	}
-}
-
-def "nu-complete jobs" [] {
-	{	
-    options: {
-			sort: false
-    },
-    completions: [
-  		{ value: "cancel", description: "Cancels jobs with the specified names, setting their status to `cancelled`" }
-      { value: "tidy", description: "Deletes jobs that are either completed or cancelled" }
-      { value: "purge", description: "Deletes jobs based on their age in days" }
-      { value: "dump", description: "Saves the details of all jobs to files in the specified folder" }
-      { value: "import", description: "Imports jobs from a file" }
-      { value: "help", description: "Print this message or the help of the given subcommand(s)" }
-    ]
-	}
-}
-
-# The one-person framework for Rust
+# The CLI of a Loco app.
 export extern "cargo loco" [
-	subcommand?: string@"nu-complete subcommands"
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
 ]
 
-# Start an app
+# Help or version instead of a command. Declared last: declared first, it keeps `cargo loco -e x`
+# from reaching the subcommands.
+export extern "cargo loco" [
+    (
+        --help(-h)  # Print help
+        | --version(-V)  # Print version
+    )
+]
+
+# Start the app.
+@alias [s]
+@at-most-one [--all --scheduler]
 export extern "cargo loco start" [
-  --worker(-w) # start worker
-  --server-and-worker(-s) # start same-process server and worker
-  --binding(-b): string # server bind address
-  --port(-p): number # server port address
-  --no-banner(-n) # disable the banner display
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+    (
+        --worker(-w)[=]: list<string@none>  # Start a worker only (=tag1,tag2: only the jobs with these tags)
+        | --server-and-worker(-s)  # Start the server and a worker in the same process
+        | --all(-a)  # Start the server, a worker and the scheduler in the same process
+    )?
+    --scheduler  # Also run the scheduler
+    --binding(-b): string@none  # The address the server binds to
+    --port(-p): int@none  # The port the server listens on
+    --no-banner(-n)  # Do not display the banner
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
 ]
 
-# Describe all application endpoints
-export extern "cargo loco routes" [
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Start an app
-export extern "cargo loco middleware" [
-  --config(-c): path
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Run a custom task
-export extern "cargo loco task" [
-	name: string@"nu-complete tasks" # Task name (identifier)
-	...params: string # Task params (e.g. `foo:bar baz:qux`)
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Run a custom task
-export extern "cargo loco jobs" [
-	subcommand?: string@"nu-complete jobs"
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Cancels jobs with the specified names, setting their status to `cancelled`
-export extern "cargo loco jobs cancel" [
-	--name: string # Names of jobs to cancel
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Deletes jobs that are either completed or cancelled
-export extern "cargo loco jobs tidy" [
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Deletes jobs based on their age in days
-export extern "cargo loco jobs purge" [
-	--max-age: number = 90 # Deletes jobs with errors or cancelled, older than the specified maximum age in days
-	--status: string@"nu-complete status" # Limits the jobs being saved to those with specific criteria like `completed` or `queued`
-	--dump: path # Saves the details of jobs into a file before deleting them
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Saves the details of all jobs to files in the specified folder
-export extern "cargo loco jobs dump" [
-	--status: string@"nu-complete status" # Limits the jobs being saved to those with specific criteria like `completed` or `queued`
-	--folder(-f): path = "." # Folder to save the job files
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Imports jobs from a file
-export extern "cargo loco jobs import" [
-	--file(-f): path # Path to the file containing job details to import
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Run the scheduler
-export extern "cargo loco scheduler" [
-	--name(-n): string@"nu-complete scheduler jobs" # Run a specific job by its name
-	--tag(-t): string@"nu-complete scheduler tags" # Run jobs that are associated with a specific tag
-	--config(-c): path # Specify a path to a dedicated scheduler configuration file. by default load schedulers job setting from environment config
-	--list(-l) # Show all configured jobs
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# code generation creates a set of files and code templates based on a predefined set of rules
-export extern "cargo loco generate" [
-	subcommand?: string@"nu-complete generate subcommands"
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generates a new model file for defining the data structure of your application, and test file logic
-export extern "cargo loco generate model" [
-	name: string #  Name of the thing to generate
-	...fields: string@"nu-complete generate fields" # Model fields, eg. title:string hits:int
-	--link(-l) # Is it a link table? Use this in many-to-many relations
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generates a new migration file
-export extern "cargo loco generate migration" [
-	name: string #  Name of the migration to generate
-	...fields: string@"nu-complete generate fields" # Table fields, eg. title:string hits:int
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a new controller with the given controller name, and test file
-export extern "cargo loco generate controller" [
-	name: string #  Name of the thing to generate
-	...actions: string # Actions
-	--kind(-k): string@"nu-complete kind" # The kind of controller actions to generate
- 	--htmx # Use HTMX controller actions
- 	--html # Use HTML controller actions
- 	--api # Use API controller actions
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generates a CRUD scaffold, model and controller
-export extern "cargo loco generate scaffold" [
-	name: string #  Name of the thing to generate
-	...fields: string@"nu-complete generate fields" # Model fields, eg. title:string hits:int
-	--kind(-k): string@"nu-complete kind" # The kind of controller actions to generate
- 	--htmx # Use HTMX controller actions
- 	--html # Use HTML controller actions
- 	--api # Use API controller actions
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a Task based on the given name
-export extern "cargo loco generate task" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a scheduler jobs configuration template
-export extern "cargo loco generate scheduler" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate worker
-export extern "cargo loco generate worker" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate mailer
-export extern "cargo loco generate mailer" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a deployment infrastructure
-export extern "cargo loco generate deployment" [
-	--kind: string@"nu-complete deployment" # The kind of deployment to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Override templates and allows you to take control of them. You can always go back when deleting the local template
-export extern "cargo loco generate override" [
-	template: path@"nu-complete template" # The path to a specific template or directory to copy
-	--info # Show available templates to copy under the specified directory without actually coping them
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-
-# code generation creates a set of files and code templates based on a predefined set of rules
-export extern "cargo loco g" [
-	subcommand?: string@"nu-complete generate subcommands"
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generates a new model file for defining the data structure of your application, and test file logic
-export extern "cargo loco g model" [
-	name: string #  Name of the thing to generate
-	...fields: string@"nu-complete generate fields" # Model fields, eg. title:string hits:int
-	--link(-l) # Is it a link table? Use this in many-to-many relations
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generates a new migration file
-export extern "cargo loco g migration" [
-	name: string #  Name of the migration to generate
-	...fields: string@"nu-complete generate fields" # Table fields, eg. title:string hits:int
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a new controller with the given controller name, and test file
-export extern "cargo loco g controller" [
-	name: string #  Name of the thing to generate
-	...actions: string # Actions
-	--kind(-k): string@"nu-complete kind" # The kind of controller actions to generate
- 	--htmx # Use HTMX controller actions
- 	--html # Use HTML controller actions
- 	--api # Use API controller actions
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generates a CRUD scaffold, model and controller
-export extern "cargo loco g scaffold" [
-	name: string #  Name of the thing to generate
-	...fields: string@"nu-complete generate fields" # Model fields, eg. title:string hits:int
-	--kind(-k): string@"nu-complete kind" # The kind of controller actions to generate
- 	--htmx # Use HTMX controller actions
- 	--html # Use HTML controller actions
- 	--api # Use API controller actions
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a Task based on the given name
-export extern "cargo loco g task" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a scheduler jobs configuration template
-export extern "cargo loco g scheduler" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate worker
-export extern "cargo loco g worker" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate mailer
-export extern "cargo loco g mailer" [
-	name: string #  Name of the thing to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Generate a deployment infrastructure
-export extern "cargo loco g deployment" [
-	--kind: string@"nu-complete deployment" # The kind of deployment to generate
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Override templates and allows you to take control of them. You can always go back when deleting the local template
-export extern "cargo loco g override" [
-	template: path@"nu-complete template" # The path to a specific template or directory to copy
-	--info # Show available templates to copy under the specified directory without actually coping them
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Validate and diagnose configurations
-export extern "cargo loco doctor" [
-	--config(-c) # print out the current configurations
-	--production(-p) # print out the current configurations
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Display the app version
-export extern "cargo loco version" [
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
-]
-
-# Watch
+# Watch the app and restart it on changes.
+@alias [w]
 export extern "cargo loco watch" [
-	--worker(-w) # start worker
-	--server-and-worker(-s) # start same-process server and worker
-	--environment(-e): string@"nu-complete environment" = "development" # Specify the environment
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+    (
+        --worker(-w)[=]: list<string@none>  # Start a worker only (=tag1,tag2: only the jobs with these tags)
+        | --server-and-worker(-s)  # Start the server and a worker in the same process
+    )?
+    --scheduler  # Also run the scheduler
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Describe all the application's endpoints.
+export extern "cargo loco routes" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Describe all the application's middlewares.
+export extern "cargo loco middleware" [
+    --config(-c)  # Also print each middleware's configuration
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Run a task of the app.
+@alias [t]
+export extern "cargo loco task" [
+    name?: string@loco-tasks  # The task to run (none: list the tasks)
+    ...params: string@none  # Arguments for the task, passed through (key:value pairs are readable as vars)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Run the scheduler.
+export extern "cargo loco scheduler" [
+    (
+        --name(-n): string@loco-jobs  # Run only this job
+        | --tag(-t): string@loco-job-tags  # Run only the jobs with this tag
+    )?
+    --config(-c): path  # A dedicated scheduler config file (default: the scheduler section of the environment's config)
+    --list(-l)  # List the configured jobs
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Validate and diagnose the configuration.
+export extern "cargo loco doctor" [
+    --config(-c)  # Print the current configuration
+    --production(-p)  # Check the production environment, skipping development-only checks (deprecated: -e production)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Display the app's version.
+export extern "cargo loco version" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# --- cargo loco db --------------------------------------------------------------------------------
+
+# Perform database operations (apps with the with-db feature).
+export extern "cargo loco db" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Create the database.
+export extern "cargo loco db create" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Run the pending migrations (up).
+export extern "cargo loco db migrate" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Roll back migrations (one by default).
+export extern "cargo loco db down" [
+    steps?: int@none  # How many migrations to roll back (default: 1)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Drop all tables, then reapply all migrations.
+export extern "cargo loco db reset" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Show the status of the migrations.
+export extern "cargo loco db status" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate the entity .rs files from the database schema (debug builds).
+export extern "cargo loco db entities" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Truncate the data in all tables (without dropping them).
+export extern "cargo loco db truncate" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Seed the database with initial data, or dump its tables to files.
+export extern "cargo loco db seed" [
+    --reset(-r)  # Clear all data in the database before seeding
+    --dump(-d)  # Dump all database tables to files
+    --dump-tables: list<string@none>  # Dump only these tables (a,b,c)
+    --from: directory  # The folder with the seed files (default: src/fixtures)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Dump the database schema.
+export extern "cargo loco db schema" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# --- cargo loco jobs ------------------------------------------------------------------------------
+
+# Manage the jobs queue (apps with the worker feature).
+export extern "cargo loco jobs" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Cancel the jobs with a name, setting their status to cancelled.
+export extern "cargo loco jobs cancel" [
+    --name: string@none  # The name of the jobs to cancel (required)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Delete the jobs that are completed or cancelled.
+export extern "cargo loco jobs tidy" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Delete jobs by their age in days.
+export extern "cargo loco jobs purge" [
+    --max-age: int@none  # Delete the jobs older than this many days (default: 90)
+    --status: list<string@$LOCO_JOB_STATUSES>  # The statuses to delete (default: completed,failed,cancelled)
+    --dump: path  # Save the jobs to this file before deleting them
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Save the details of all jobs to files in a folder.
+export extern "cargo loco jobs dump" [
+    --status: list<string@$LOCO_JOB_STATUSES>  # Save only the jobs with these statuses
+    --folder(-f): directory  # The folder to save the job files to (default: .)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Import jobs from a file.
+export extern "cargo loco jobs import" [
+    --file(-f): path  # The file with the job details to import (required)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Move failed jobs back to queued so they run again.
+export extern "cargo loco jobs retry" [
+    --id: string@none  # Retry only this job (default: every failed job)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Move jobs stranded in processing by a crashed worker back to queued.
+export extern "cargo loco jobs requeue" [
+    --from-age: int@none  # Only the jobs processing for longer than this many minutes (default: 0)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# --- cargo loco generate --------------------------------------------------------------------------
+
+# Generate code from Loco's templates (debug builds).
+@alias [g]
+export extern "cargo loco generate" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a model, its migration and a test.
+export extern "cargo loco generate model" [
+    name: string@none  # The name of the model
+    ...fields: [field: loco-field]  # The fields, as name:type (title:string! hits:int author:references)
+    --without-tz  # Leave out the created_at and updated_at timestamps
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a migration (CreatePosts, AddNameToUsers, RemoveAgeFromUsers, AddUserRefToPosts, ...).
+export extern "cargo loco generate migration" [
+    name: string@none  # The name of the migration; its form picks what it does
+    ...fields: [field: loco-field]  # The fields, as name:type (title:string! hits:int)
+    --without-tz  # Leave out the created_at and updated_at timestamps
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a CRUD scaffold: a model and a controller.
+export extern "cargo loco generate scaffold" [
+    name: string@none  # The name of the resource
+    ...fields: [field: loco-field]  # The fields, as name:type (title:string! user:references)
+    --without-tz  # Leave out the created_at and updated_at timestamps
+    --no-auth  # Generate public routes (by default the handlers require a JWT)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a controller and its test.
+export extern "cargo loco generate controller" [
+    name: string@none  # The name of the controller
+    ...actions: string@none  # The actions to generate (list remove update)
+    --auth  # Require a JWT in every generated handler (by default they are public)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a task.
+export extern "cargo loco generate task" [
+    name: string@none  # The name of the task
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a configuration template for the scheduler's jobs.
+export extern "cargo loco generate scheduler" [
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a background worker.
+export extern "cargo loco generate worker" [
+    name: string@none  # The name of the worker
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a mailer.
+export extern "cargo loco generate mailer" [
+    name: string@none  # The name of the mailer
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a notifier: a notification delivered in the background to Slack, webhooks and email.
+export extern "cargo loco generate notifier" [
+    name: string@none  # The name of the notifier
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a data loader.
+export extern "cargo loco generate data" [
+    name: string@none  # The name of the data loader
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate OAuth sign-in for a provider: a controller, its config and the auth_oauth feature.
+export extern "cargo loco generate oauth" [
+    provider: string@$LOCO_OAUTH_PROVIDERS  # The provider (another name, such as okta, is a generic OAuth2/OIDC provider)
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Generate a deployment infrastructure.
+export extern "cargo loco generate deployment" [
+    kind: string@$LOCO_DEPLOYMENTS  # The kind of deployment
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
+]
+
+# Copy generator templates into the app to take control of them (delete a copy to go back).
+export extern "cargo loco generate override" [
+    template?: string@loco-templates  # The template or directory of templates to copy (. for all)
+    --info  # List the templates under it instead of copying them
+    --environment(-e): string@loco-environments  # The environment (default: LOCO_ENV, else development)
+    --help(-h)  # Print help
 ]
