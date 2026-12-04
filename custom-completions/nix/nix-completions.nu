@@ -1,1348 +1,1618 @@
-def "nu-complete nix log-format" [] {
-  ['raw', 'internal-json', 'bar', 'bar-with-logs']
+# Completions for nix, written in the completion language.
+#
+# Installables are typed `flake#attr`: flakes come from the registries (`nix registry list
+# --offline`, never the network) and the usual reference forms, and the attribute part completes
+# the outputs of the flake written before `#` — evaluated offline with `nix flake show` for a local
+# flake (refreshed when flake.nix or flake.lock change), the conventional output names otherwise.
+# `--option NAME VALUE` completes the settings of `nix config show` with their current values.
+
+# The system nix builds for, such as `aarch64-darwin`.
+def nix-system []: nothing -> string {
+    let arch = match $nu.os-info.arch { aarch64 | arm64 => 'aarch64', _ => 'x86_64' }
+    let os = match $nu.os-info.name { macos => 'darwin', _ => 'linux' }
+    $"($arch)-($os)"
 }
 
-#a tool for reproducible and declarative configuration management
-export extern "nix" [
-  --help    #Show usage information.
-  --offline    #Disable substituters and consider all previously downloaded files up-to-date.
-  --option    #Set the Nix configuration setting name to value (overriding nix.conf).
-  --refresh    #Consider all previously downloaded files out-of-date.
-  --version    #Show version information.
-  --debug    #Set the logging verbosity level to 'debug'.
-  --log-format: string@'nu-complete nix log-format'    #Set the format of log output; one of raw, internal-json, bar or bar-with-logs.
-  --print-build-logs(-L)    #Print full build logs on standard error.
-  --quiet    #Decrease the logging verbosity level.
-  --verbose(-v)    #Increase the logging verbosity level.
-  --accept-flake-config    #Enable the accept-flake-config setting.
-  --access-tokens: string    #Set the access-tokens setting.
-  --allow-dirty    #Enable the allow-dirty setting.
-  --allow-import-from-derivation    #Enable the allow-import-from-derivation setting.
-  --allow-new-privileges    #Enable the allow-new-privileges setting.
-  --allow-symlinked-store    #Enable the allow-symlinked-store setting.
-  --allow-unsafe-native-code-during-evaluation    #Enable the allow-unsafe-native-code-during-evaluation setting.
-  --allowed-impure-host-deps: string    #Set the allowed-impure-host-deps setting.
-  --allowed-uris: string    #Set the allowed-uris setting.
-  --allowed-users: string    #Set the allowed-users setting.
-  --auto-optimise-store    #Enable the auto-optimise-store setting.
-  --bash-prompt: string    #Set the bash-prompt setting.
-  --bash-prompt-suffix: string    #Set the bash-prompt-suffix setting.
-  --build-hook: string    #Set the build-hook setting.
-  --build-poll-interval: string    #Set the build-poll-interval setting.
-  --build-users-group: string    #Set the build-users-group setting.
-  --builders: string    #Set the builders setting.
-  --builders-use-substitutes    #Enable the builders-use-substitutes setting.
-  --commit-lockfile-summary: string    #Set the commit-lockfile-summary setting.
-  --compress-build-log    #Enable the compress-build-log setting.
-  --connect-timeout: string    #Set the connect-timeout setting.
-  --cores: string    #Set the cores setting.
-  --diff-hook: string    #Set the diff-hook setting.
-  --download-attempts: string    #Set the download-attempts setting.
-  --enforce-determinism    #Enable the enforce-determinism setting.
-  --eval-cache    #Enable the eval-cache setting.
-  --experimental-features: string    #Set the experimental-features setting.
-  --extra-access-tokens: string    #Append to the access-tokens setting.
-  --extra-allowed-impure-host-deps: string    #Append to the allowed-impure-host-deps setting.
-  --extra-allowed-uris: string    #Append to the allowed-uris setting.
-  --extra-allowed-users: string    #Append to the allowed-users setting.
-  --extra-experimental-features: string    #Append to the experimental-features setting.
-  --extra-extra-platforms: string    #Append to the extra-platforms setting.
-  --extra-hashed-mirrors: string    #Append to the hashed-mirrors setting.
-  --extra-ignored-acls: string    #Append to the ignored-acls setting.
-  --extra-nix-path: string    #Append to the nix-path setting.
-  --extra-platforms: string    #Set the extra-platforms setting.
-  --extra-plugin-files: string    #Append to the plugin-files setting.
-  --extra-sandbox-paths: string    #Append to the sandbox-paths setting.
-  --extra-secret-key-files: string    #Append to the secret-key-files setting.
-  --extra-substituters: string    #Append to the substituters setting.
-  --extra-system-features: string    #Append to the system-features setting.
-  --extra-trusted-public-keys: string    #Append to the trusted-public-keys setting.
-  --extra-trusted-substituters: string    #Append to the trusted-substituters setting.
-  --extra-trusted-users: string    #Append to the trusted-users setting.
-  --fallback    #Enable the fallback setting.
-  --filter-syscalls    #Enable the filter-syscalls setting.
-  --flake-registry: string    #Set the flake-registry setting.
-  --fsync-metadata    #Enable the fsync-metadata setting.
-  --gc-reserved-space: string    #Set the gc-reserved-space setting.
-  --hashed-mirrors: string    #Set the hashed-mirrors setting.
-  --http-connections: string    #Set the http-connections setting.
-  --http2    #Enable the http2 setting.
-  --ignored-acls: string    #Set the ignored-acls setting.
-  --impersonate-linux-26    #Enable the impersonate-linux-26 setting.
-  --keep-build-log    #Enable the keep-build-log setting.
-  --keep-derivations    #Enable the keep-derivations setting.
-  --keep-env-derivations    #Enable the keep-env-derivations setting.
-  --keep-failed    #Enable the keep-failed setting.
-  --keep-going    #Enable the keep-going setting.
-  --keep-outputs    #Enable the keep-outputs setting.
-  --log-lines: string    #Set the log-lines setting.
-  --max-build-log-size: string    #Set the max-build-log-size setting.
-  --max-free: string    #Set the max-free setting.
-  --max-jobs: string    #Set the max-jobs setting.
-  --max-silent-time: string    #Set the max-silent-time setting.
-  --min-free: string    #Set the min-free setting.
-  --min-free-check-interval: string    #Set the min-free-check-interval setting.
-  --nar-buffer-size: string    #Set the nar-buffer-size setting.
-  --narinfo-cache-negative-ttl: string    #Set the narinfo-cache-negative-ttl setting.
-  --narinfo-cache-positive-ttl: string    #Set the narinfo-cache-positive-ttl setting.
-  --netrc-file: string    #Set the netrc-file setting.
-  --nix-path: string    #Set the nix-path setting.
-  --no-accept-flake-config    #Disable the accept-flake-config setting.
-  --no-allow-dirty    #Disable the allow-dirty setting.
-  --no-allow-import-from-derivation    #Disable the allow-import-from-derivation setting.
-  --no-allow-new-privileges    #Disable the allow-new-privileges setting.
-  --no-allow-symlinked-store    #Disable the allow-symlinked-store setting.
-  --no-allow-unsafe-native-code-during-evaluation    #Disable the allow-unsafe-native-code-during-evaluation setting.
-  --no-auto-optimise-store    #Disable the auto-optimise-store setting.
-  --no-builders-use-substitutes    #Disable the builders-use-substitutes setting.
-  --no-compress-build-log    #Disable the compress-build-log setting.
-  --no-enforce-determinism    #Disable the enforce-determinism setting.
-  --no-eval-cache    #Disable the eval-cache setting.
-  --no-fallback    #Disable the fallback setting.
-  --no-filter-syscalls    #Disable the filter-syscalls setting.
-  --no-fsync-metadata    #Disable the fsync-metadata setting.
-  --no-http2    #Disable the http2 setting.
-  --no-impersonate-linux-26    #Disable the impersonate-linux-26 setting.
-  --no-keep-build-log    #Disable the keep-build-log setting.
-  --no-keep-derivations    #Disable the keep-derivations setting.
-  --no-keep-env-derivations    #Disable the keep-env-derivations setting.
-  --no-keep-failed    #Disable the keep-failed setting.
-  --no-keep-going    #Disable the keep-going setting.
-  --no-keep-outputs    #Disable the keep-outputs setting.
-  --no-preallocate-contents    #Disable the preallocate-contents setting.
-  --no-print-missing    #Disable the print-missing setting.
-  --no-pure-eval    #Disable the pure-eval setting.
-  --no-require-sigs    #Disable the require-sigs setting.
-  --no-restrict-eval    #Disable the restrict-eval setting.
-  --no-run-diff-hook    #Disable the run-diff-hook setting.
-  --no-sandbox    #Disable sandboxing.
-  --no-sandbox-fallback    #Disable the sandbox-fallback setting.
-  --no-show-trace    #Disable the show-trace setting.
-  --no-substitute    #Disable the substitute setting.
-  --no-sync-before-registering    #Disable the sync-before-registering setting.
-  --no-trace-function-calls    #Disable the trace-function-calls setting.
-  --no-use-case-hack    #Disable the use-case-hack setting.
-  --no-use-registries    #Disable the use-registries setting.
-  --no-use-sqlite-wal    #Disable the use-sqlite-wal setting.
-  --no-warn-dirty    #Disable the warn-dirty setting.
-  --plugin-files: string    #Set the plugin-files setting.
-  --post-build-hook: string    #Set the post-build-hook setting.
-  --pre-build-hook: string    #Set the pre-build-hook setting.
-  --preallocate-contents    #Enable the preallocate-contents setting.
-  --print-missing    #Enable the print-missing setting.
-  --pure-eval    #Enable the pure-eval setting.
-  --relaxed-sandbox    #Enable sandboxing, but allow builds to disable it.
-  --repeat: string    #Set the repeat setting.
-  --require-sigs    #Enable the require-sigs setting.
-  --restrict-eval    #Enable the restrict-eval setting.
-  --run-diff-hook    #Enable the run-diff-hook setting.
-  --sandbox    #Enable sandboxing.
-  --sandbox-build-dir: string    #Set the sandbox-build-dir setting.
-  --sandbox-dev-shm-size: string    #Set the sandbox-dev-shm-size setting.
-  --sandbox-fallback    #Enable the sandbox-fallback setting.
-  --sandbox-paths: string    #Set the sandbox-paths setting.
-  --secret-key-files: string    #Set the secret-key-files setting.
-  --show-trace    #Enable the show-trace setting.
-  --stalled-download-timeout: string    #Set the stalled-download-timeout setting.
-  --store: string    #Set the store setting.
-  --substitute    #Enable the substitute setting.
-  --substituters: string    #Set the substituters setting.
-  --sync-before-registering    #Enable the sync-before-registering setting.
-  --system: string    #Set the system setting.
-  --system-features: string    #Set the system-features setting.
-  --tarball-ttl: string    #Set the tarball-ttl setting.
-  --timeout: string    #Set the timeout setting.
-  --trace-function-calls    #Enable the trace-function-calls setting.
-  --trusted-public-keys: string    #Set the trusted-public-keys setting.
-  --trusted-substituters: string    #Set the trusted-substituters setting.
-  --trusted-users: string    #Set the trusted-users setting.
-  --use-case-hack    #Enable the use-case-hack setting.
-  --use-registries    #Enable the use-registries setting.
-  --use-sqlite-wal    #Enable the use-sqlite-wal setting.
-  --user-agent-suffix: string    #Set the user-agent-suffix setting.
-  --warn-dirty    #Enable the warn-dirty setting.
-  ...args: any
+# Flake references: the registries' entries, the flake in this directory, and the usual forms.
+@refresh 1min --watch [flake.nix ~/.config/nix/registry.json /etc/nix/registry.json]
+export def nix-flakes []: nothing -> table<value: string, description: string> {
+    let registered = try {
+        let out = ^nix registry list --offline | complete
+        if $out.exit_code != 0 { [] } else {
+            $out.stdout | lines | parse --regex '^(?<scope>\S+) flake:(?<value>\S+) (?<url>\S+)$'
+            | each {|e| {value: $e.value, description: $"($e.scope): ($e.url | str replace --regex '\?.*$' '')"} }
+        }
+    } catch { [] }
+    let local = if ('flake.nix' | path exists) { [{value: '.', description: 'The flake in this directory'}] } else { [] }
+    $local ++ $registered ++ [
+        {value: 'github:', description: 'github:OWNER/REPO[/REF]'}
+        {value: 'gitlab:', description: 'gitlab:OWNER/REPO[/REF]'}
+        {value: 'path:', description: 'path:DIRECTORY'}
+        {value: 'git+https://', description: 'A git repository'}
+        {value: 'git+file:', description: 'A local git repository'}
+    ] | uniq-by value
+}
+
+# The output attributes of a flake for this system. A local flake (`.`, a path, `path:`) is
+# evaluated offline with `nix flake show`; any other gets the conventional output names.
+@refresh --watch [flake.nix flake.lock]
+export def nix-flake-attrs [--flake: string]: nothing -> table<value: string, description: string> {
+    let system = nix-system
+    let conventional = [
+        {value: 'default', description: 'The default package or app'}
+        {value: $"packages.($system).", description: 'Packages'}
+        {value: $"devShells.($system).", description: 'Development shells'}
+        {value: $"apps.($system).", description: 'Apps'}
+        {value: $"checks.($system).", description: 'Checks'}
+        {value: $"legacyPackages.($system).", description: 'Legacy packages (nixpkgs)'}
+        {value: 'nixosConfigurations.', description: 'NixOS configurations'}
+        {value: 'darwinConfigurations.', description: 'nix-darwin configurations'}
+        {value: 'homeConfigurations.', description: 'home-manager configurations'}
+    ]
+    let flake = $flake | default '.'
+    let local = $flake in ['.' '..'] or ($flake | str starts-with '/') or ($flake | str starts-with './') or ($flake | str starts-with 'path:') or ($flake | str starts-with '~')
+    if not $local { return $conventional }
+    let shown = try {
+        let out = ^nix flake show --json --offline --no-write-lock-file $flake | complete
+        if $out.exit_code == 0 { $out.stdout | from json } else { null }
+    } catch { null }
+    if $shown == null { return $conventional }
+    let per_system = [packages apps devShells checks] | each {|kind|
+        $shown | get --optional $kind | get --optional $system | default {} | items {|name, info|
+            let what = if ($info | describe) =~ '^record' { $info.name? | default ($info.type? | default $kind) } else { $kind }
+            let full = {value: $"($kind).($system).($name)", description: $what}
+            # `nix build .#hello` finds packages and apps by their bare name.
+            if $kind in [packages apps] { [{value: $name, description: $"($kind): ($what)"} $full] } else { [$full] }
+        } | flatten
+    } | flatten
+    let other = [nixosConfigurations darwinConfigurations homeConfigurations overlays nixosModules templates] | each {|kind|
+        $shown | get --optional $kind | default {} | columns | each {|name| {value: $"($kind).($name)", description: $kind} }
+    } | flatten
+    let formatter = if ($shown | get --optional formatter | get --optional $system) != null { [{value: $"formatter.($system)", description: 'Formatter'}] } else { [] }
+    $per_system ++ $formatter ++ $other
+}
+
+# The settings of nix.conf, with their current value and what they do.
+@refresh --watch [/etc/nix/nix.conf ~/.config/nix/nix.conf]
+export def nix-settings []: nothing -> table<name: string, value: string, description: string> {
+    let out = try { ^nix config show --json | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    $out.stdout | from json | items {|name, setting|
+        let current = $setting.value | to json --raw
+        let about = $setting.description | lines | first | default ''
+        let values = if ($setting.value | describe) == bool { ['true' 'false'] } else { [($setting.value | if ($in | describe) =~ '^list' { str join ' ' } else { into string })] }
+        $values | each {|v| {name: $name, value: $v, description: $"($about) \(now ($current))"} }
+    } | flatten
+}
+
+# The elements of the default profile, by name, with where they came from.
+@refresh 10sec --watch [~/.nix-profile]
+export def nix-profile-elements []: nothing -> table<value: string, description: string> {
+    let out = try { ^nix profile list --json | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    $out.stdout | from json | get --optional elements | default {} | items {|name, e|
+        {value: $name, description: ($e.originalUrl? | default ($e.attrPath? | default ''))}
+    }
+}
+
+# The entries of the user registry.
+@refresh --watch [~/.config/nix/registry.json]
+export def nix-registry-entries []: nothing -> list<string> {
+    let file = $env.XDG_CONFIG_HOME? | default ($nu.home-dir | path join .config) | path join nix registry.json
+    try { open $file | get flakes.from.id } catch { [] }
+}
+
+# An installable: a flake reference, then optionally `#` and an output attribute.
+type nix-installable = [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]
+
+# Build, run and manage software with Nix.
+export extern nix [
+    --offline                                          # Disable substituters and consider all previously downloaded files up-to-date
+    --option*: [name: string@nix-settings.name, value: string@nix-settings.value]  # Set a nix.conf setting: --option NAME VALUE
+    --refresh                                          # Consider all previously downloaded files out-of-date
+    --debug                                            # Set the logging verbosity level to 'debug'
+    --log-format: string@[raw internal-json bar bar-with-logs]  # Set the format of log output; one of raw, internal-json, bar or bar-with-logs
+    --print-build-logs(-L)                             # Print full build logs on standard error
+    (
+        --quiet                                        # Decrease the logging verbosity level
+        | --verbose(-v)                                # Increase the logging verbosity level
+    )?
+    --[no-]accept-flake-config                         # Enable the accept-flake-config setting
+    --access-tokens: string@none                       # Set the access-tokens setting
+    --[no-]allow-dirty                                 # Enable the allow-dirty setting
+    --[no-]allow-import-from-derivation                # Enable the allow-import-from-derivation setting
+    --[no-]allow-new-privileges                        # Enable the allow-new-privileges setting
+    --[no-]allow-symlinked-store                       # Enable the allow-symlinked-store setting
+    --[no-]allow-unsafe-native-code-during-evaluation  # Enable the allow-unsafe-native-code-during-evaluation setting
+    --allowed-impure-host-deps: string@none            # Set the allowed-impure-host-deps setting
+    --allowed-uris: string@none                        # Set the allowed-uris setting
+    --allowed-users: string@none                       # Set the allowed-users setting
+    --[no-]auto-optimise-store                         # Enable the auto-optimise-store setting
+    --bash-prompt: string@none                         # Set the bash-prompt setting
+    --bash-prompt-suffix: string@none                  # Set the bash-prompt-suffix setting
+    --build-hook: string@none                          # Set the build-hook setting
+    --build-poll-interval: string@none                 # Set the build-poll-interval setting
+    --build-users-group: string@none                   # Set the build-users-group setting
+    --builders: string@none                            # Set the builders setting
+    --[no-]builders-use-substitutes                    # Enable the builders-use-substitutes setting
+    --commit-lockfile-summary: string@none             # Set the commit-lockfile-summary setting
+    --[no-]compress-build-log                          # Enable the compress-build-log setting
+    --connect-timeout: string@none                     # Set the connect-timeout setting
+    --cores: string@none                               # Set the cores setting
+    --diff-hook: string@none                           # Set the diff-hook setting
+    --download-attempts: string@none                   # Set the download-attempts setting
+    --[no-]enforce-determinism                         # Enable the enforce-determinism setting
+    --[no-]eval-cache                                  # Enable the eval-cache setting
+    --experimental-features: string@none               # Set the experimental-features setting
+    --extra-access-tokens: string@none                 # Append to the access-tokens setting
+    --extra-allowed-impure-host-deps: string@none      # Append to the allowed-impure-host-deps setting
+    --extra-allowed-uris: string@none                  # Append to the allowed-uris setting
+    --extra-allowed-users: string@none                 # Append to the allowed-users setting
+    --extra-experimental-features: string@none         # Append to the experimental-features setting
+    --extra-extra-platforms: string@none               # Append to the extra-platforms setting
+    --extra-hashed-mirrors: string@none                # Append to the hashed-mirrors setting
+    --extra-ignored-acls: string@none                  # Append to the ignored-acls setting
+    --extra-nix-path: string@none                      # Append to the nix-path setting
+    --extra-platforms: string@none                     # Set the extra-platforms setting
+    --extra-plugin-files: string@none                  # Append to the plugin-files setting
+    --extra-sandbox-paths: string@none                 # Append to the sandbox-paths setting
+    --extra-secret-key-files: string@none              # Append to the secret-key-files setting
+    --extra-substituters: string@none                  # Append to the substituters setting
+    --extra-system-features: string@none               # Append to the system-features setting
+    --extra-trusted-public-keys: string@none           # Append to the trusted-public-keys setting
+    --extra-trusted-substituters: string@none          # Append to the trusted-substituters setting
+    --extra-trusted-users: string@none                 # Append to the trusted-users setting
+    --[no-]fallback                                    # Enable the fallback setting
+    --[no-]filter-syscalls                             # Enable the filter-syscalls setting
+    --flake-registry: string@none                      # Set the flake-registry setting
+    --[no-]fsync-metadata                              # Enable the fsync-metadata setting
+    --gc-reserved-space: string@none                   # Set the gc-reserved-space setting
+    --hashed-mirrors: string@none                      # Set the hashed-mirrors setting
+    --http-connections: string@none                    # Set the http-connections setting
+    --[no-]http2                                       # Enable the http2 setting
+    --ignored-acls: string@none                        # Set the ignored-acls setting
+    --[no-]impersonate-linux-26                        # Enable the impersonate-linux-26 setting
+    --[no-]keep-build-log                              # Enable the keep-build-log setting
+    --[no-]keep-derivations                            # Enable the keep-derivations setting
+    --[no-]keep-env-derivations                        # Enable the keep-env-derivations setting
+    --[no-]keep-failed                                 # Enable the keep-failed setting
+    --[no-]keep-going                                  # Enable the keep-going setting
+    --[no-]keep-outputs                                # Enable the keep-outputs setting
+    --log-lines: string@none                           # Set the log-lines setting
+    --max-build-log-size: string@none                  # Set the max-build-log-size setting
+    --max-free: string@none                            # Set the max-free setting
+    --max-jobs: string@none                            # Set the max-jobs setting
+    --max-silent-time: string@none                     # Set the max-silent-time setting
+    --min-free: string@none                            # Set the min-free setting
+    --min-free-check-interval: string@none             # Set the min-free-check-interval setting
+    --nar-buffer-size: string@none                     # Set the nar-buffer-size setting
+    --narinfo-cache-negative-ttl: string@none          # Set the narinfo-cache-negative-ttl setting
+    --narinfo-cache-positive-ttl: string@none          # Set the narinfo-cache-positive-ttl setting
+    --netrc-file: string@none                          # Set the netrc-file setting
+    --nix-path: string@none                            # Set the nix-path setting
+    --plugin-files: string@none                        # Set the plugin-files setting
+    --post-build-hook: string@none                     # Set the post-build-hook setting
+    --pre-build-hook: string@none                      # Set the pre-build-hook setting
+    --[no-]preallocate-contents                        # Enable the preallocate-contents setting
+    --[no-]print-missing                               # Enable the print-missing setting
+    --[no-]pure-eval                                   # Enable the pure-eval setting
+    --relaxed-sandbox                                  # Enable sandboxing, but allow builds to disable it
+    --repeat: string@none                              # Set the repeat setting
+    --[no-]require-sigs                                # Enable the require-sigs setting
+    --[no-]restrict-eval                               # Enable the restrict-eval setting
+    --[no-]run-diff-hook                               # Enable the run-diff-hook setting
+    --[no-]sandbox                                     # Enable sandboxing
+    --sandbox-build-dir: string@none                   # Set the sandbox-build-dir setting
+    --sandbox-dev-shm-size: string@none                # Set the sandbox-dev-shm-size setting
+    --[no-]sandbox-fallback                            # Enable the sandbox-fallback setting
+    --sandbox-paths: string@none                       # Set the sandbox-paths setting
+    --secret-key-files: string@none                    # Set the secret-key-files setting
+    --[no-]show-trace                                  # Enable the show-trace setting
+    --stalled-download-timeout: string@none            # Set the stalled-download-timeout setting
+    --store: string@none                               # Set the store setting
+    --[no-]substitute                                  # Enable the substitute setting
+    --substituters: string@none                        # Set the substituters setting
+    --[no-]sync-before-registering                     # Enable the sync-before-registering setting
+    --system: string@none                              # Set the system setting
+    --system-features: string@none                     # Set the system-features setting
+    --tarball-ttl: string@none                         # Set the tarball-ttl setting
+    --timeout: string@none                             # Set the timeout setting
+    --[no-]trace-function-calls                        # Enable the trace-function-calls setting
+    --trusted-public-keys: string@none                 # Set the trusted-public-keys setting
+    --trusted-substituters: string@none                # Set the trusted-substituters setting
+    --trusted-users: string@none                       # Set the trusted-users setting
+    --[no-]use-case-hack                               # Enable the use-case-hack setting
+    --[no-]use-registries                              # Enable the use-registries setting
+    --[no-]use-sqlite-wal                              # Enable the use-sqlite-wal setting
+    --user-agent-suffix: string@none                   # Set the user-agent-suffix setting
+    --[no-]warn-dirty                                  # Enable the warn-dirty setting
 ]
 
-#build a derivation or fetch a store path
+# Print help or the version.
+export extern nix [
+    (
+        --help       # Show usage information
+        | --version  # Show version information
+    )
+]
+
+# Build derivations and link their results.
 export extern "nix build" [
-  --dry-run    #Show what this command would do without doing it.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --no-link    #Do not create symlinks to the build results.
-  --out-link(-o)    #path
-  --profile    #The profile to update.
-  --rebuild    #Rebuild an already built package and compare the result to the existing store paths.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    (
+        --dry-run                   # Show what this command would do without doing it
+        | --rebuild                 # Rebuild an already built package and compare the result to the existing store paths
+    )?
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    (
+        --no-link                   # Do not create symlinks to the build results
+        | --out-link(-o): path      # Path
+    )?
+    --print-out-paths               # Print the resulting output paths
+    --stdin                         # Read installables from standard input
+    --profile: path                 # The profile to update
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#run a bash shell that provides the build environment of a derivation
+# Start a shell with the build environment of a derivation.
 export extern "nix develop" [
-  --build    #Run the build phase.
-  --check    #Run the check phase.
-  --command(-c)    #command args
-  --configure    #Run the configure phase.
-  --ignore-environment(-i)    #Clear the entire environment (except those specified with --keep).
-  --install    #Run the install phase.
-  --installcheck    #Run the installcheck phase.
-  --keep(-k)    #name
-  --phase    #The stdenv phase to run (e.g. build or configure).
-  --profile    #The profile to update.
-  --redirect    #Redirect a store path to a mutable location.
-  --unpack    #Run the unpack phase.
-  --unset(-u)    #name
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    (
+        --build                          # Run the build phase
+        | --check                        # Run the check phase
+        | --command(-c): string@command  # Command to run in the environment
+        | --configure                    # Run the configure phase
+        | --install                      # Run the install phase
+        | --installcheck                 # Run the installcheck phase
+        | --phase                        # The stdenv phase to run (e.g. build or configure)
+        | --unpack                       # Run the unpack phase
+    )?
+    --ignore-environment(-i)             # Clear the entire environment (except those specified with --keep)
+    --keep(-k): string@none              # Name
+    --profile: path                      # The profile to update
+    --redirect                           # Redirect a store path to a mutable location
+    --unset(-u)                          # Name
+    --arg: string@none                   # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none                # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none            # The Nix store to use for evaluations
+    --impure                             # Allow access to mutable paths and repositories
+    --include(-I): path                  # Path
+    --override-flake: string@none        # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file               # Commit changes to the flake's lock file
+        | --no-write-lock-file           # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable       # Use the inputs of the specified flake as registry entries
+    --no-registries                      # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file            # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file           # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none        # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none          # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                         # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none              # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path               # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#manage Nix flakes
-export extern "nix flake" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Manage flakes.
+export extern "nix flake" []
 
-#copy a flake and all its inputs to a store
+# Copy a flake and its inputs to a store.
 export extern "nix flake archive" [
-  --dry-run    #Show what this command would do without doing it.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --to    #URI of the destination Nix store
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run                       # Show what this command would do without doing it
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --to: string@none               # URI of the destination Nix store
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#check whether the flake evaluates and run its tests
+# Check that a flake evaluates and its checks pass.
 export extern "nix flake check" [
-  --no-build    #Do not build checks. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --no-build                      # Do not build checks
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#clone flake repository
+# Clone a flake's repository.
 export extern "nix flake clone" [
-  --dest(-f)    #path
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --dest(-f): path                # Path
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show flake metadata
+# Show a flake's metadata (deprecated alias of metadata).
 export extern "nix flake info" [
-  --json    #Produce output in JSON format, suitable for consumption by another program. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#create a flake in the current directory from a template
+# Create a flake in the working directory from a template.
 export extern "nix flake init" [
-  --template(-t)    #template
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --template(-t): nix-installable  # Template
+    --arg: string@none               # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none            # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none        # The Nix store to use for evaluations
+    --impure                         # Allow access to mutable paths and repositories
+    --include(-I): path              # Path
+    --override-flake: string@none    # Override the flake registries, redirecting original-ref to resolved-ref
 ]
 
-#create missing lock file entries
+# Create missing lock file entries.
 export extern "nix flake lock" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    --commit-lock-file              # Commit changes to the flake's lock file
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show flake metadata
+# Show a flake's metadata.
 export extern "nix flake metadata" [
-  --json    #Produce output in JSON format, suitable for consumption by another program. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#create a flake in the specified directory from a template
+# Create a flake in a new directory from a template.
 export extern "nix flake new" [
-  --template(-t)    #template
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --template(-t): nix-installable  # Template
+    --arg: string@none               # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none            # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none        # The Nix store to use for evaluations
+    --impure                         # Allow access to mutable paths and repositories
+    --include(-I): path              # Path
+    --override-flake: string@none    # Override the flake registries, redirecting original-ref to resolved-ref
+    dest_dir: path                   # The directory to create the flake in
 ]
 
-#download the source tree denoted by a flake reference into the Nix
+# Download a flake's source into the store.
 export extern "nix flake prefetch" [
-  --json    #Produce output in JSON format, suitable for consumption by another program. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show the outputs provided by a flake
+# Show a flake's outputs.
 export extern "nix flake show" [
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --legacy    #Show the contents of the legacyPackages output.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --legacy                        # Show the contents of the legacyPackages output
+    --all-systems                   # Show flake outputs for all systems, not just this one
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#update flake lock file 
+# Update a flake's lock file.
 export extern "nix flake update" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    --commit-lock-file              # Commit changes to the flake's lock file
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show help about nix or a particular subcommand
+# Manage the configuration.
+export extern "nix config" []
+
+# Show the configuration.
+export extern "nix config show" [
+    --json                # Produce output in JSON format, suitable for consumption by another program
+    name?: string@nix-settings.name  # Only show the value of this setting
+]
+
+# Show help about nix or a subcommand.
 export extern "nix help" [
-  ...args: any                              # Arguments to be passed to your program
+    ...subcommand: string@none  # The command to show help for, like flake show
 ]
 
-#manage Nix profiles
-export extern "nix profile" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Manage profiles.
+export extern "nix profile" []
 
-#show the closure difference between each version of a profile
+# Show the closure differences between profile versions.
 export extern "nix profile diff-closures" [
-  --profile    #The profile to update.
-  ...args: any                              # Arguments to be passed to your program
+    --profile: path       # The profile to update
 ]
 
-#show all versions of a profile
+# Show all versions of a profile.
 export extern "nix profile history" [
-  --profile    #The profile to update. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --profile: path                # The profile to update
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
 ]
 
-#install a package into a profile
+# Install packages into a profile.
 export extern "nix profile install" [
-  --profile    #The profile to update. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --profile: path                 # The profile to update
+    --priority: string@none         # The priority of the package in the profile
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#list installed packages
+# List the packages of a profile.
 export extern "nix profile list" [
-  --profile    #The profile to update. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --json                         # Print the list as JSON
+    --profile: path                # The profile to update
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
 ]
 
-#remove packages from a profile
+# Remove packages from a profile.
 export extern "nix profile remove" [
-  --profile    #The profile to update. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --profile: path                       # The profile to update
+    --arg: string@none                    # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none                 # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none             # The Nix store to use for evaluations
+    --impure                              # Allow access to mutable paths and repositories
+    --include(-I): path                   # Path
+    --override-flake: string@none         # Override the flake registries, redirecting original-ref to resolved-ref
+    ...elements: string@nix-profile-elements  # Packages to remove, by name or index
 ]
 
-#roll back to the previous version or a specified version of a
+# Roll a profile back to its previous version.
 export extern "nix profile rollback" [
-  --dry-run    #Show what this command would do without doing it.
-  --profile    #The profile to update.
-  --to    #The profile version to roll back to.
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run             # Show what this command would do without doing it
+    --profile: path       # The profile to update
+    --to: string@none     # The profile version to roll back to
 ]
 
-#upgrade packages using their most recent flake
+# Upgrade packages of a profile to their latest versions.
 export extern "nix profile upgrade" [
-  --profile    #The profile to update. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --profile: path                       # The profile to update
+    --arg: string@none                    # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none                 # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none             # The Nix store to use for evaluations
+    --impure                              # Allow access to mutable paths and repositories
+    --include(-I): path                   # Path
+    --override-flake: string@none         # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file                # Commit changes to the flake's lock file
+        | --no-write-lock-file            # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: string@none            # Use the inputs of the specified flake as registry entries
+    --no-registries                       # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file             # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file            # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none         # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none           # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                          # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none               # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path                # File
+    )?
+    ...elements: string@nix-profile-elements  # Packages to upgrade, by name or index
 ]
 
-#delete non-current versions of a profile 
+# Delete the old versions of a profile.
 export extern "nix profile wipe-history" [
-  --dry-run    #Show what this command would do without doing it.
-  --older-than    #Delete versions older than the specified age. age must be in the format Nd, where N denotes
-  --profile    #The profile to update.
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run                  # Show what this command would do without doing it
+    --older-than: string@none  # Delete versions older than the specified age. age must be in the format Nd, where N denotes
+    --profile: path            # The profile to update
 ]
 
-#start an interactive environment for evaluating Nix expressions
+# Start an interactive Nix expression evaluator.
 export extern "nix repl" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#run a Nix application
+# Run an app or package.
 export extern "nix run" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    installable?: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # The app or package to run
+    ...program_arguments: string@none  # Arguments for the program (put -- before options)
 ]
 
-#search for packages
+# Search for packages.
 export extern "nix search" [
-  --json    #Produce output in JSON format, suitable for consumption by another program. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#run a shell in which the specified packages are available 
+# Start a shell with some packages available.
 export extern "nix shell" [
-  --command(-c)    #command args
-  --ignore-environment(-i)    #Clear the entire environment (except those specified with --keep).
-  --keep(-k)    #name
-  --unset(-u)    #name
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --command(-c): string@command   # Command to run in the shell, with its arguments
+    --ignore-environment(-i)        # Clear the entire environment (except those specified with --keep)
+    --keep(-k): string@none         # Name
+    --unset(-u)                     # Name
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#bundle an application so that it works outside of the Nix store
+# Bundle an application into a self-contained file.
 export extern "nix bundle" [
-  --bundler    #Use a custom bundler instead of the default (github:NixOS/bundlers).
-  --out-link(-o)    #path
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --bundler                       # Use a custom bundler instead of the default (github:NixOS/bundlers)
+    --out-link(-o): path            # Path
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#copy paths between Nix stores
+# Copy paths between stores.
 export extern "nix copy" [
-  --from    #URL of the source Nix store.
-  --no-check-sigs    #Do not require that paths are signed by trusted keys.
-  --substitute-on-destination(-s)    #Whether to try substitutes on the destination store (only supported by SSH stores).
-  --to    #URL of the destination Nix store.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --no-recursive    #Apply operation to specified paths only.
-  ...args: any                              # Arguments to be passed to your program
+    (
+        --from: string@none          # URL of the source Nix store
+        | --to: string@none          # URL of the destination Nix store
+    )?
+    --no-check-sigs                  # Do not require that paths are signed by trusted keys
+    --substitute-on-destination(-s)  # Whether to try substitutes on the destination store (only supported by SSH stores)
+    --arg: string@none               # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none            # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none        # The Nix store to use for evaluations
+    --impure                         # Allow access to mutable paths and repositories
+    --include(-I): path              # Path
+    --override-flake: string@none    # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file           # Commit changes to the flake's lock file
+        | --no-write-lock-file       # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable   # Use the inputs of the specified flake as registry entries
+    --no-registries                  # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file        # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file       # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none    # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none      # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                            # Apply the operation to every store path
+    --derivation                     # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none          # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path           # File
+    )?
+    --no-recursive                   # Apply operation to specified paths only
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#open the Nix expression of a Nix package in $EDITOR
+# Open the Nix expression of a package in $EDITOR.
 export extern "nix edit" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#evaluate a Nix expression
+# Evaluate a Nix expression.
+@at-most-one [--json --raw --write-to]
+@at-most-one [--json --raw]
 export extern "nix eval" [
-  --apply    #Apply the function expr to each argument.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --raw    #Print strings without quotes or escaping.
-  --read-only    #Do not instantiate each evaluated derivation. This improves performance, but can cause
-  --write-to    #Write a string or attrset of strings to path.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --apply                         # Apply the function expr to each argument
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --raw                           # Print strings without quotes or escaping
+    --read-only                     # Do not instantiate each evaluated derivation. This improves performance, but can cause
+    --write-to                      # Write a string or attrset of strings to path
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#reformat your code in the standard style
+# Reformat code with the flake's formatter.
 export extern "nix fmt" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show the build log of the specified packages or paths, if available
+# Show the build log of a store path or installable.
 export extern "nix log" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#query information about store paths
+# Query information about store paths.
 export extern "nix path-info" [
-  --closure-size(-S)    #Print the sum of the sizes of the NAR serialisations of the closure of each path.
-  --human-readable(-h)    #With -s and -S, print sizes in a human-friendly format such as 5.67G.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --sigs    #Show signatures.
-  --size(-s)    #Print the size of the NAR serialisation of each path.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --closure-size(-S)              # Print the sum of the sizes of the NAR serialisations of the closure of each path
+    --human-readable(-h)            # With -s and -S, print sizes in a human-friendly format such as 5.67G
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --sigs                          # Show signatures
+    --size(-s)                      # Print the size of the NAR serialisation of each path
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#manage the flake registry
-export extern "nix registry" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Manage the flake registry.
+export extern "nix registry" []
 
-#add/replace flake in user flake registry
+# Add a flake registry entry.
 export extern "nix registry add" [
-  --registry    #The registry to operate on. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --registry                     # The registry to operate on
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    from_url: string@nix-flakes    # The flake reference to redirect, like nixpkgs
+    to_url: string@nix-flakes      # The flake reference it should resolve to
 ]
 
-#list available Nix flakes
-export extern "nix registry list" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# List the flake registries.
+export extern "nix registry list" []
 
-#pin a flake to its current version or to the current version of a flake
+# Pin a flake to its current version in the user registry.
 export extern "nix registry pin" [
-  --registry    #The registry to operate on. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  ...args: any                              # Arguments to be passed to your program
+    --registry                     # The registry to operate on
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#remove flake from user flake registry 
+# Remove a flake registry entry.
 export extern "nix registry remove" [
-  --registry    #The registry to operate on.
-  ...args: any                              # Arguments to be passed to your program
+    --registry                            # The registry to operate on
+    url: string@nix-registry-entries      # The registry entry to remove
 ]
 
-#show why a package has another package in its closure 
+# Show why a package depends on another.
 export extern "nix why-depends" [
-  --all(-a)    #Show all edges in the dependency graph leading from package to dependency, rather than just
-  --precise    #For each edge in the dependency graph, show the files in the parent that cause the
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --all(-a)                       # Show all edges in the dependency graph leading from package to dependency, rather than just
+    --precise                       # For each edge in the dependency graph, show the files in the parent that cause the
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#daemon to perform store operations on behalf of non-root clients
+# Run the Nix daemon.
 export extern "nix daemon" [
-  ...args: any                              # Arguments to be passed to your program
+    --stdio               # Attach to standard I/O instead of a Unix socket
 ]
 
-#show registered store types and their available options
+# Describe the store types and their settings.
 export extern "nix describe-stores" [
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  ...args: any                              # Arguments to be passed to your program
+    --json                # Produce output in JSON format, suitable for consumption by another program
 ]
 
-#compute and convert cryptographic hashes
-export extern "nix hash" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Compute and convert cryptographic hashes.
+export extern "nix hash" []
 
-#print cryptographic hash of a regular file
+# Print the hash of files.
 export extern "nix hash file" [
-  --base16    #Print the hash in base-16 format.
-  --base32    #Print the hash in base-32 (Nix-specific) format.
-  --base64    #Print the hash in base-64 format.
-  --sri    #Print the hash in SRI format.
-  --type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
-  ...args: any                              # Arguments to be passed to your program
+    --base16                                 # Print the hash in base-16 format
+    --base32                                 # Print the hash in base-32 (Nix-specific) format
+    --base64                                 # Print the hash in base-64 format
+    --sri                                    # Print the hash in SRI format
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
+    ...paths: path                           # Files to hash
 ]
 
-#print cryptographic hash of the NAR serialisation of a path
+# Print the hash of the NAR serialisation of paths.
 export extern "nix hash path" [
-  --base16    #Print the hash in base-16 format.
-  --base32    #Print the hash in base-32 (Nix-specific) format.
-  --base64    #Print the hash in base-64 format.
-  --sri    #Print the hash in SRI format.
-  --type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
-  ...args: any                              # Arguments to be passed to your program
+    --base16                                 # Print the hash in base-16 format
+    --base32                                 # Print the hash in base-32 (Nix-specific) format
+    --base64                                 # Print the hash in base-64 format
+    --sri                                    # Print the hash in SRI format
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
+    ...paths: path                           # Paths to hash
 ]
 
-#convert a hash to base-16 representation
+# Convert hashes to base-16.
 export extern "nix hash to-base16" [
-  --type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-  ...args: any                              # Arguments to be passed to your program
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
+    ...hashes: string@none                   # Hashes to convert
 ]
 
-#convert a hash to base-32 representation
+# Convert hashes to the Nix base-32 encoding.
 export extern "nix hash to-base32" [
-  --type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-  ...args: any                              # Arguments to be passed to your program
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
+    ...hashes: string@none                   # Hashes to convert
 ]
 
-#convert a hash to base-64 representation
+# Convert hashes to base-64.
 export extern "nix hash to-base64" [
-  --type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-  ...args: any                              # Arguments to be passed to your program
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
+    ...hashes: string@none                   # Hashes to convert
 ]
 
-#convert a hash to SRI representation
+# Convert hashes to SRI.
 export extern "nix hash to-sri" [
-  --type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-  ...args: any                              # Arguments to be passed to your program
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
+    ...hashes: string@none                   # Hashes to convert
 ]
 
-#generate and convert Nix signing keys
-export extern "nix key" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Generate and convert Nix signing keys.
+export extern "nix key" []
 
-#generate a public key for verifying store paths from a
-export extern "nix key convert-secret-to-public" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Print the public key of a secret key read from stdin.
+export extern "nix key convert-secret-to-public" []
 
-#generate a secret key for signing store paths
+# Generate a secret key for signing store paths.
 export extern "nix key generate-secret" [
-  --key-name    #Identifier of the key (e.g. cache.example.org-1).
-  ...args: any                              # Arguments to be passed to your program
+    --key-name            # Identifier of the key (e.g. cache.example.org-1)
 ]
 
-#create or inspect NAR files
-export extern "nix nar" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Create or inspect NAR files.
+export extern "nix nar" []
 
-#print the contents of a file inside a NAR file on stdout
+# Print the contents of a file inside a NAR file.
 export extern "nix nar cat" [
-  ...args: any                              # Arguments to be passed to your program
+    nar: path             # The NAR file
+    path: string@none     # The file inside the NAR to print, like /share/man/man1/hello.1.gz
 ]
 
-#serialise a path to stdout in NAR format
+# Serialise a path to stdout in NAR format.
 export extern "nix nar dump-path" [
-  ...args: any                              # Arguments to be passed to your program
+    path: path            # The path to serialise
 ]
 
-#show information about a path inside a NAR file 
+# List the contents of a NAR file.
 export extern "nix nar ls" [
-  --directory(-d)    #Show directories rather than their contents.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --long(-l)    #Show detailed file information.
-  --recursive(-R)    #List subdirectories recursively.
-  ...args: any                              # Arguments to be passed to your program
+    --directory(-d)       # Show directories rather than their contents
+    --json                # Produce output in JSON format, suitable for consumption by another program
+    --long(-l)            # Show detailed file information
+    --recursive(-R)       # List subdirectories recursively
+    nar: path             # The NAR file
+    path: string@none     # The directory inside the NAR to list, like /
 ]
 
-#print shell code that can be sourced by bash to reproduce the build
+# Print shell code for the build environment of a derivation.
 export extern "nix print-dev-env" [
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --profile    #The profile to update.
-  --redirect    #Redirect a store path to a mutable location.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --profile: path                 # The profile to update
+    --redirect                      # Redirect a store path to a mutable location
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#manipulate a Nix realisation
-export extern "nix realisation" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Manage content-addressed derivation realisations.
+export extern "nix realisation" []
 
-#query information about one or several realisations
+# Query information about realisations.
 export extern "nix realisation info" [
-  --json    #Produce output in JSON format, suitable for consumption by another program. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show the Nix configuration
+# Show the configuration (deprecated alias of config show).
 export extern "nix show-config" [
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  ...args: any                              # Arguments to be passed to your program
+    --json                # Produce output in JSON format, suitable for consumption by another program
+    name?: string@nix-settings.name  # Only show the value of this setting
 ]
 
-#show the contents of a store derivation
+# Show the contents of store derivations.
 export extern "nix show-derivation" [
-  --recursive(-r)    #Include the dependencies of the specified derivations. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --recursive(-r)                 # Include the dependencies of the specified derivations
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#manipulate a Nix store 
-export extern "nix store" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Manipulate a Nix store.
+export extern "nix store" []
 
-#add a regular file to the Nix store
+# Add a file to the store.
 export extern "nix store add-file" [
-  --dry-run    #Show what this command would do without doing it.
-  --name(-n)    #name
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run                # Show what this command would do without doing it
+    --name(-n): string@none  # Name
+    path: path               # The file to add
 ]
 
-#add a path to the Nix store
+# Add a path to the store.
 export extern "nix store add-path" [
-  --dry-run    #Show what this command would do without doing it.
-  --name(-n)    #name
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run                # Show what this command would do without doing it
+    --name(-n): string@none  # Name
+    path: path               # The path to add
 ]
 
-#print the contents of a file in the Nix store on stdout
+# Print the contents of a file in the store.
 export extern "nix store cat" [
-  ...args: any                              # Arguments to be passed to your program
+    path: path            # The file in the store to print
 ]
 
-#copy store path signatures from substituters
+# Copy signatures between stores.
 export extern "nix store copy-sigs" [
-  --substituter(-s)    #store-uri
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --substituter(-s): string@none  # Store-uri
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#delete paths from the Nix store
+# Delete paths from the store.
 export extern "nix store delete" [
-  --ignore-liveness    #Do not check whether the paths are reachable from a root. 
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --ignore-liveness               # Do not check whether the paths are reachable from a root
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#show what packages and versions were added and removed between
+# Show the differences between two closures.
 export extern "nix store diff-closures" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file         # Commit changes to the flake's lock file
+        | --no-write-lock-file     # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: string@none     # Use the inputs of the specified flake as registry entries
+    --no-registries                # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file      # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file     # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none  # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none    # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                   # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none        # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path         # File
+    )?
+    before: nix-installable        # The closure to compare from
+    after: nix-installable         # The closure to compare to
 ]
 
-#serialise a store path to stdout in NAR format
+# Serialise a store path to stdout in NAR format.
 export extern "nix store dump-path" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#perform garbage collection on a Nix store
+# Collect garbage in the store.
 export extern "nix store gc" [
-  --dry-run    #Show what this command would do without doing it.
-  --max    #Stop after freeing n bytes of disk space.
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run             # Show what this command would do without doing it
+    --max: string@none    # Stop after freeing n bytes of disk space
 ]
 
-#show information about a path in the Nix store
+# List the contents of a store path.
 export extern "nix store ls" [
-  --directory(-d)    #Show directories rather than their contents.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --long(-l)    #Show detailed file information.
-  --recursive(-R)    #List subdirectories recursively.
-  ...args: any                              # Arguments to be passed to your program
+    --directory(-d)       # Show directories rather than their contents
+    --json                # Produce output in JSON format, suitable for consumption by another program
+    --long(-l)            # Show detailed file information
+    --recursive(-R)       # List subdirectories recursively
+    path: path            # The store path to list
 ]
 
-#rewrite a path or closure to content-addressed form
+# Rewrite paths to be content-addressed.
 export extern "nix store make-content-addressed" [
-  --from    #URL of the source Nix store.
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --to    #URL of the destination Nix store.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    (
+        --from: string@none         # URL of the source Nix store
+        | --to: string@none         # URL of the destination Nix store
+    )?
+    --json                          # Produce output in JSON format, suitable for consumption by another program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#replace identical files in the store by hard links
-export extern "nix store optimise" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Replace identical files in the store with hard links.
+export extern "nix store optimise" []
 
-#test whether a store can be accessed
+# Test the connection to a store.
 export extern "nix store ping" [
-  ...args: any                              # Arguments to be passed to your program
+    --json                # Print the result as JSON
 ]
 
-#download a file into the Nix store
+# Print the store path with a hash part.
+export extern "nix store path-from-hash-part" [
+    hash_part: string@none  # The hash part of the store path
+    --store: string@none    # The store to query
+]
+
+# Download a file into the store.
 export extern "nix store prefetch-file" [
-  --executable    #Make the resulting file executable. Note that this causes the resulting hash to be a NAR
-  --expected-hash    #The expected hash of the file.
-  --hash-type    #hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
-  --json    #Produce output in JSON format, suitable for consumption by another program.
-  --name    #Override the name component of the resulting store path. It defaults to the base name of 
-  ...args: any                              # Arguments to be passed to your program
+    --executable                                  # Make the resulting file executable. Note that this causes the resulting hash to be a NAR
+    --expected-hash                               # The expected hash of the file
+    --hash-type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
+    --json                                        # Produce output in JSON format, suitable for consumption by another program
+    --name: string@none                           # Override the name component of the resulting store path. It defaults to the base name of the file
+    --unpack                                      # Unpack the archive into the store
+    url: string@none                              # The URL to download
 ]
 
-#repair store paths
+# Repair store paths.
 export extern "nix store repair" [
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#sign store paths
+# Sign store paths.
 export extern "nix store sign" [
-  --key-file(-k)    #file
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --key-file(-k): path            # File
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#verify the integrity of store paths 
+# Verify the integrity of store paths.
 export extern "nix store verify" [
-  --no-contents    #Do not verify the contents of each store path.
-  --no-trust    #Do not verify whether each store path is trusted.
-  --sigs-needed(-n)    #n
-  --substituter(-s)    #store-uri
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --all    #Apply the operation to every store path.
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  --recursive(-r)    #Apply operation to closure of the specified paths.
-  ...args: any                              # Arguments to be passed to your program
+    --no-contents                   # Do not verify the contents of each store path
+    --no-trust                      # Do not verify whether each store path is trusted
+    --sigs-needed(-n)               # N
+    --substituter(-s): string@none  # Store-uri
+    --arg: string@none              # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none           # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none       # The Nix store to use for evaluations
+    --impure                        # Allow access to mutable paths and repositories
+    --include(-I): path             # Path
+    --override-flake: string@none   # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file          # Commit changes to the flake's lock file
+        | --no-write-lock-file      # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file       # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file      # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --all                           # Apply the operation to every store path
+    --derivation                    # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none         # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path          # File
+    )?
+    --recursive(-r)                 # Apply operation to closure of the specified paths
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
-#copy build logs between Nix stores
+# Copy build logs between stores.
 export extern "nix store copy-log" [
-  --from    #URL of the source Nix store.
-  --to    #URL of the destination Nix store.
-  --arg    #Pass the value expr as the argument name to Nix functions.
-  --argstr    #Pass the string string as the argument name to Nix functions.
-  --eval-store    #The Nix store to use for evaluations.
-  --impure    #Allow access to mutable paths and repositories.
-  --include(-I)    #path
-  --override-flake    #Override the flake registries, redirecting original-ref to resolved-ref.
-  --commit-lock-file    #Commit changes to the flake's lock file.
-  --inputs-from    #Use the inputs of the specified flake as registry entries.
-  --no-registries    #Don't allow lookups in the flake registries. This option is deprecated; use 
-  --no-update-lock-file    #Do not allow any updates to the flake's lock file.
-  --no-write-lock-file    #Do not write the flake's newly generated lock file.
-  --override-input    #Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file.
-  --recreate-lock-file    #Recreate the flake's lock file from scratch.
-  --update-input    #Update a specific flake input (ignoring its previous entry in the lock file).
-  --derivation    #Operate on the store derivation rather than its outputs.
-  --expr    #Interpret installables as attribute paths relative to the Nix expression expr.
-  --file(-f)    #file
-  ...args: any                              # Arguments to be passed to your program
+    (
+        --from: string@none        # URL of the source Nix store
+        | --to: string@none        # URL of the destination Nix store
+    )?
+    --arg: string@none             # Pass the value expr as the argument name to Nix functions
+    --argstr: string@none          # Pass the string string as the argument name to Nix functions
+    --eval-store: string@none      # The Nix store to use for evaluations
+    --impure                       # Allow access to mutable paths and repositories
+    --include(-I): path            # Path
+    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    (
+        --commit-lock-file         # Commit changes to the flake's lock file
+        | --no-write-lock-file     # Do not write the flake's newly generated lock file
+    )?
+    --inputs-from: string@none     # Use the inputs of the specified flake as registry entries
+    --no-registries                # Don't allow lookups in the flake registries. This option is deprecated; use
+    (
+        --no-update-lock-file      # Do not allow any updates to the flake's lock file
+        | --recreate-lock-file     # Recreate the flake's lock file from scratch
+    )?
+    --override-input: string@none  # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --update-input: string@none    # Update a specific flake input (ignoring its previous entry in the lock file)
+    --derivation                   # Operate on the store derivation rather than its outputs
+    (
+        --expr: string@none        # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path         # File
+    )?
+    ...installables: nix-installable  # Packages whose build logs to copy
 ]
 
-#check your system for potential problems and print a PASS or FAIL for each
-export extern "nix doctor" [
-  ...args: any                              # Arguments to be passed to your program
-]
+# Check the Nix installation for problems.
+export extern "nix doctor" []
 
-#upgrade Nix to the latest stable version 
+# Upgrade Nix to the latest stable version.
 export extern "nix upgrade-nix" [
-  --dry-run    #Show what this command would do without doing it.
-  --nix-store-paths-url    #The URL of the file that contains the store paths of the latest Nix release.
-  --profile(-p)    #profile-dir
-  ...args: any                              # Arguments to be passed to your program
+    --dry-run                   # Show what this command would do without doing it
+    --nix-store-paths-url       # The URL of the file that contains the store paths of the latest Nix release
+    --profile(-p): string@none  # Profile-dir
 ]
