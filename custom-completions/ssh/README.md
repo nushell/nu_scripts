@@ -1,43 +1,51 @@
 # SSH completions
 
-A Nushell extern definition and completers for the ssh command.
-
-This module provides extern definitions for most of the ssh command options and flags.
-
-## Usage
-
-Simply import the extern definitions with
+Externs for `ssh`, `scp`, `sftp` and `rsync`, written in Nushell's completion language.
 
 ```nu
-source path/to/ssh-completions.nu
+use path/to/ssh/ssh-completions.nu *
+use path/to/scp/scp-completions.nu *      # scp and sftp
+use path/to/rsync/rsync-completions.nu *
 ```
 
-This script will parse `/etc/ssh/ssh_config` and `~/.ssh/config` to fetch SSH config hosts.
+`ssh-hosts.nu` holds what they share (the providers and the `ssh-target`, `ssh-remote-path` and
+`ssh-option` types); it is loaded by them and is not meant to be used on its own. `ssh-hosts` (from
+`ssh-completions.nu`) lists the hosts ssh knows with their address.
 
-Given the following config:
+## Hosts, users, ports and keys
 
-```
-Host my-ip
-    HostName 192.168.50.237
-Host mydomain
-    HostName mydomain.example.com
-Host no.hostname
-    ProxyCommand ssh -q -W %h:%p office
-Host my-domain-2
-    HostName mydomain-2.example.com
-Host my_domain_3
-    HostName mydomain_3.example.com
-```
+Hosts come from `~/.ssh/config` and `/etc/ssh/ssh_config` (with `Include` followed: globs, `~`,
+paths relative to `~/.ssh` or `/etc/ssh`; patterns and `Match` blocks name no one), the
+`known_hosts` files ssh reads (the defaults and `UserKnownHostsFile`/`GlobalKnownHostsFile`; hashed
+entries are skipped), and `/etc/hosts`. Each is described by the `user@hostname:port` its
+configuration gives it, or where it is known from. Login names are the configuration's `User`s and
+the current user; ports are the configuration's `Port` or the one `known_hosts` noted; keys are the
+configuration's `IdentityFile`s and the private keys of `~/.ssh`, a key others can read described as
+one ssh refuses. `-F file` reads that configuration instead.
 
+The files are read with `open` and `glob`, which completion traces, and the providers also watch
+`~/.ssh/config`, `~/.ssh/known_hosts`, `/etc/ssh/ssh_config` and `/etc/hosts`: they are read again
+only when one of them changes. `ssh -Q` is asked once per session.
 
-When you press the tab key, it will display:
+## Typed values
 
-```
-❯ | ssh
-my-ip             192.168.50.237
-mydomain          mydomain.example.com
-no.hostname
-my-domain-2       mydomain-2.example.com
-my_domain_3       mydomain_3.example.com
+- A destination is `[user@]host[:port]` (`ssh-target`): users and hosts complete in place, and after
+  the colon the port of that host. `-J` takes a comma-separated list of them, each narrowing on its
+  own.
+- `-o` reads `Keyword=value` (`ssh-option`): every `ssh_config` keyword, with its own values: yes/no
+  choices, `ProxyJump=` targets, `IdentityFile=` keys, `User=` logins, `Ciphers=`, `MACs=`,
+  `KexAlgorithms=` and the key algorithms as comma lists of what this ssh supports.
+- `-L`/`-R` read `[bind_address:]port:host:hostport`, `-D` `[bind_address:]port`, `-W` `host:port`.
+- `-c` and `-m` are comma lists of this ssh's ciphers and MACs; `-O` and `-Q` offer their commands.
+- scp, sftp and rsync read `[user@]host:path` (`ssh-remote-path`), and list the path on the host over
+  ssh; a word without a colon completes local files and hosts.
 
-```
+## The remote command
+
+`ssh HOST cmd args` completes in the completion world admitted for the host
+(`completion admit`). Without one, it completes over ssh: the first word from the host's commands
+(`compgen -c`, or its `PATH`), the arguments from its files.
+
+Every remote listing runs `ssh -n -o BatchMode=yes -o ConnectTimeout=3` with the connection options
+of the line (`-p`, `-i`, `-F`, `-J`, `-l`, `-o`; scp's `-P`), so ssh never asks anything, and a host
+that does not answer offers nothing. Remote paths are kept for half a minute.
