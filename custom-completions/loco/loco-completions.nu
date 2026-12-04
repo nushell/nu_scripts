@@ -1,112 +1,53 @@
-def "nu-complete loco new log" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"off" 
-			"error" 
-			"warn"
-			"info"
-			"debug"
-			"trace"
-		]
-	}
-}
+# Completions for loco, the Loco app generator, written in the completion language.
+#
+# Everything is static: the options of `loco new` and their values follow `loco --help`.
 
-def "nu-complete loco new db" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"sqlite" 
-			"postgres" 
-			"none" 
-		]
-	}
-}
-
-def "nu-complete loco new bg" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"async" 
-			"queue" 
-			"blocking" 
-			"none"
-		]
-	}
-}
-
-def "nu-complete loco new os" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"windows" 
-			"linux" 
-			"macos" 
-		]
-	}
-}
-
-def "nu-complete loco new assets" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"serverside" 
-			"clientside" 
-			"none" 
-		]
-	}
-}
-
-def "nu-complete loco subcommands" [] {
-	{	
-    options: {
-			sort: false
-    },
-    completions : [
-      { value: "new", description: "Create a new Loco app" },
-      { value: "help", description: "Print this message or the help of the given subcommand(s)" },
-    ]
-  }
-}
-
-# Loco new app generator
-export extern "loco" [
-	subcommand?: string@"nu-complete loco subcommands"
- 	--log(-l): string@"nu-complete loco new log" = "error" # Verbosity level
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+const loco_log_levels = [
+    [value description];
+    [off "No logging"]
+    [error "Errors only (the default)"]
+    [warn "Warnings and errors"]
+    [info "Informational messages"]
+    [debug "Debugging messages"]
+    [trace "Everything"]
 ]
 
-# Create a new Loco app
+const loco_commands = [
+    [value description];
+    [new "Create a new Loco app"]
+    [help "Print the help of loco or a subcommand"]
+]
+
+# Generate Loco apps.
+export extern loco [
+    --log(-l): string@$loco_log_levels  # Verbosity level
+]
+
+# Print help or the version.
+export extern loco [
+    (
+        --help(-h)       # Print help
+        | --version(-V)  # Print the version
+    )
+]
+
+# Create a new Loco app.
 export extern "loco new" [
- 	--log(-l): string@"nu-complete loco new log" = "error" # Verbosity level
- 	--path(-p): path = "." # Local path to generate into
- 	--name(-n): string # App name
- 	--db: string@"nu-complete loco new db" # Database provider
- 	--bg: string@"nu-complete loco new bg" # Background worker configuration
- 	--assets: string@"nu-complete loco new assets" # Assets serving configuration 
-	--allow-in-git-repo(-a) # Create the starter in target git repository
- 	--os: string@"nu-complete loco new os" = "linux" # Create a Unix (linux, mac) or Windows optimized starter
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+    --log(-l): string@$loco_log_levels             # Verbosity level
+    --path(-p): directory                          # Directory to generate the app in (default .)
+    --name(-n): string@none                        # Name of the app
+    --db: string@[sqlite postgres none]            # Database provider
+    --bg: string@[async queue blocking none]       # Background worker configuration
+    --assets: string@[serverside clientside none]  # How assets are served
+    --allow-in-git-repo(-a)                        # Create the app inside a git repository
+    --os: string@[windows linux macos]             # Optimize the app for this OS (default linux)
+    (
+        --help(-h)                                 # Print help
+        | --version(-V)                            # Print the version
+    )?
+]
+
+# Print the help of loco or of a subcommand.
+export extern "loco help" [
+    command?: string@$loco_commands  # Subcommand to describe
 ]
