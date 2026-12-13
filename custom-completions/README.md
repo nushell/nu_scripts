@@ -47,21 +47,31 @@ the LSP.
 ```nu
 # Search files for lines matching a Perl regular expression.
 export extern ack [
-    pattern?: string@none                       # Perl regular expression to search for
+    pattern?: string                       # Perl regular expression to search for
     ...files: path                              # Files or directories to search
     --[no-]smart-case(-S)                       # A --x/--no-x pair: the last one wins
-    --context(-C)[=]: int@none                  # The value is optional and only `=`-attached
+    --context(-C)[=]: int                  # The value is optional and only `=`-attached
     --type(-t)*: string@ack-type-filters        # `*`: may be given again
     --color-match: list<string@$ACK_COLORS>     # a,b,c: a comma-separated list
 ]
 ```
 
 - `--long(-s)`, `-s`, single-dash long `-name`, `+x`, `/X` and quoted spellings are all allowed.
-- Glued values are man-page holes in the spelling. A hole without a type of its own *is* the
-  value: `"--target:<target>": string@[exe library]` (fsharpc), `-I<dir>: directory`. A hole
-  with its own type is part of the name, and the value is the next word:
+- A value attached after `=` ends the spelling with it, as the man page writes `--seed=N`:
+  `--seed=: int`. Quoted, a `:` works the same, `"--target:": string@[exe library]` (fsharpc).
+  A value glued with nothing between is a man-page hole in the spelling: `-I<dir>: directory`.
+  A hole with its own type is part of the name, and the value is the next word:
   `"-c:<stream: string@[v a s d]>": string@codecs.codec` (ffmpeg's `-c:v libx264`).
-- Plain `string` and `int` fall back to file names. Write `string@none` for free text.
+- A `--` among a flag's words ends the options: `--args?: (--, ...args: string)` gives R's
+  `--args` every word after it.
+- `export extern --strict` checks every call. Its body is the whole signature, as a `def`'s is: a
+  command that takes words the body doesn't name says so, `...args: any`.
+- A type says what is offered when it names no source: `path` and `glob` offer files, `directory`
+  directories, `bool` `true`/`false`. `string`, `int` and the other value types are free text and
+  offer nothing (unless the extern has a completer of its own, `@complete`). A parameter with no
+  type offers files.
+- A constant record is a table of values and what each means: `const COLORS = {always: "Always
+  color", never: "Never color"}` with `string@$COLORS`.
 - `...command: string@command` makes the rest of the line a command of its own (`elan run`,
   `sudo`). `string@(command --until [";" "+"])` stops at a terminator (find's `-exec`).
 - Every flag and positional gets a `# description`. It shows in the menu.
@@ -74,12 +84,11 @@ export extern "bmc run" [ source: string@bmc-client-actions ]   # a subcommand r
 # Help or version instead of a search: a second extern of the same name is another reading.
 export extern ack [ ( --help | --help-types | --man | --version ) ]
 
-@alias [h]                                                       # `croc h` routes here too
-export extern "croc help" [ command?: string@[send relay help] ]
+export extern "croc help(h)" [ command?: string@[send relay help] ]   # `croc h` too
 ```
 
-- `export extern "tool sub"` declares a subcommand. `@alias [x]` adds a short name, and `@prefix`
-  lets unique prefixes of subcommands and long options bind.
+- `export extern "tool sub"` declares a subcommand, and its other names go in parentheses after
+  its word, `"croc help(h)"`. `@prefix` lets unique prefixes of subcommands and long options bind.
 - Two externs with the same name are two *readings*. Both stay live until the line rules one
   out, which is how to model modes (ps BSD vs UNIX, an info-only `--version` form). For a
   command's root, declare an info-only reading before the main one: the reading declared last is
@@ -87,8 +96,7 @@ export extern "croc help" [ command?: string@[send relay help] ]
   on each reading. For a subcommand that has subcommands of its own (`"cargo nextest"`), declare
   the main reading first, so that its options can come before the next subcommand.
 - `export extern "iptables -m state" [ … ]` is a *section*: its flags apply once `-m state` is
-  on the line (the flag must be declared on the parent). A section can also be scoped to a
-  type: `"ff-output -f mp4"`.
+  on the line (the flag must be declared on the parent).
 - `@expand PROVIDER` expands alias systems such as git aliases before routing.
 
 ### Layout
@@ -116,6 +124,7 @@ Inside an extern: positionals first, then flags, `--help` last; four-space inden
 | at least one | `( -e: string \| -f: path )+` |
 | last one wins | `--[no-]x`, or `( --a \| --b )*` |
 | overlapping conflicts | `@at-most-one [--a --b]` above the extern |
+| a flag that needs another | `@requires [--key] [--cert]` above the extern |
 
 ```nu
 export extern as [
@@ -127,18 +136,20 @@ export extern as [
 ]
 ```
 
-There is no "requires" rule. Say in the description when a flag needs another one.
+A source goes on the type whose values it lists: `int | string@[auto max]`, and
+`string@$LEVELS | string` to take any other word too.
 
 ### Types: structured values
 
-`type` names a *sequence*: literals in quotes, `name: TYPE` holes, `( … )?`, `( … )*`,
-`( … )+`, `|` for alternatives, `text`, `ws` and `quoted`, and other types (recursion is
-allowed). In a word slot it reads that word's characters. In a rest (`...x: T`) it reads whole
-words.
+`type` names a *sequence*. In brackets, `type x = [ … ]`, it is the shape of one word: literals
+in quotes, `name: TYPE` holes, `( … )?`, `( … )*`, `( … )+`, `|` for alternatives, `text`, and
+other types (recursion is allowed); a rest of it, `...x: T`, reads each word so. In parentheses,
+`type x = ( … )`, it lists parameters, flags among them: an extern spreads them, `...x`, to
+share flags, and a hole of it reads whole words, as find's expression does.
 
 ```nu
 # bat: `N:M`, `N:`, `:M`, `N:+K`
-type bat-range = [(from: int@none)? (":" ("+")? (to: int@none)?)?]
+type bat-range = [(from: int)? (":" ("+")? (to: int)?)?]
 
 # bat --style: each component may be prefixed with + or -
 type bat-style = [("+" | "-")? component: string@$BAT_STYLE]
@@ -148,19 +159,20 @@ export extern bat [ --style: list<bat-style>, --line-range(-r)*: bat-range ]
 type croc-addr = [host: string@hosts (":" port: int@[9009])?]
 
 # btm: 500ms, 1s, 10m: type the number, then the unit is offered
-type btm-time = [amount: int@none (unit: string@[ms s m h d])?]
+type btm-time = [amount: int (unit: string@[ms s m h d])?]
 
 # elan: an installed toolchain, a channel, or origin:version
 type elan-any-toolchain = string@elan-installed | elan-toolchain
 ```
 
-`list<T>` reads `a,b,c`. `record<k: T, …>` reads `key=value` (keys and values both complete).
+`list<T>` reads `a,b,c`. Words of `key=value` are a choice of sequences,
+`["if=" if: path | "of=" of: path]`.
 Highlighting colours the parts of these values on your command line.
 
 ### Sources are tables
 
 After `@` comes a list `[a b]`, a `const` table `$TBL`, a builtin (`hosts users groups signals
-processes env cwd none command remote`), or a *provider*: a `def` whose pipeline ends in a list
+processes env cwd command remote`), or a *provider*: a `def` whose pipeline ends in a list
 or table.
 
 ```nu
@@ -173,10 +185,10 @@ def elan-installed []: nothing -> table<value: string, description: string> {
     | parse --regex '^(?<value>\S+)\s*(?:\((?<description>[^)]*)\))?$'
 }
 
-const BEND_WARNINGS = [[value description];
-    [unused-definition "A definition that's never used"]
-    [recursion-cycle "A recursion cycle that may not terminate"]
-]
+const BEND_WARNINGS = {
+    unused-definition: "A definition that's never used"
+    recursion-cycle: "A recursion cycle that may not terminate"
+}
 export extern "bend check" [ --warn(-W)*: string@$BEND_WARNINGS ]
 ```
 
