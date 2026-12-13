@@ -66,19 +66,53 @@ export def virsh-interfaces [--connect(-c): string]: nothing -> table<value: str
     | each {|i| {value: $i.name, description: $i.state} }
 }
 
+# Every secret, by UUID, described by what uses it.
+@refresh 10sec
+export def virsh-secrets [--connect(-c): string]: nothing -> table<value: string, description: string> {
+    virsh-lines $connect secret-list | table-lines
+    | parse --regex '^\s*(?<uuid>\S+)\s+(?<usage>.+?)\s*$'
+    | each {|s| {value: $s.uuid, description: $s.usage} }
+}
+
+# Every network filter.
+@refresh 10sec
+export def virsh-nwfilters [--connect(-c): string]: nothing -> list<string> {
+    virsh-lines $connect nwfilter-list | table-lines
+    | parse --regex '^\s*(?<uuid>\S+)\s+(?<name>\S+)'
+    | get name
+}
+
+# Every host device.
+@refresh 10sec
+export def virsh-nodedevs [--connect(-c): string]: nothing -> list<string> {
+    virsh-lines $connect nodedev-list | str trim | where $it != ''
+}
+
 # Virsh shared options
-type virsh-flags-1 = [
+type virsh-flags-1 = (
     --persistent  # Make the live change persistent
     --config  # Affect next boot
     --live  # Affect running domain
     --current  # Affect current domain
-]
+)
 
 # Manage libvirt guests and the hypervisor.
+@example "Connect to the default hypervisor" "virsh connect"
+@example "Connect as root to the local QEMU/KVM hypervisor" "virsh connect qemu:///system"
+@example "Launch a new instance of the hypervisor and connect to it as the local user" "virsh connect qemu:///session"
+@example "Connect as root to a remote hypervisor using SSH" "virsh connect qemu+ssh://<user_name_host_name>/system"
+@example "Display help" "virsh domblkinfo --help"
+@example "List the `virsh` commands grouped into related categories" "virsh help"
+@example "List the command categories" 'virsh help | grep "keyword"'
+@example "List the commands in a category" "virsh help <category_keyword>"
+@example "Display help for a command" "virsh help <command>"
+@example "Create the configuration file for a storage pool called pool_name using `/var/vms` as the underlying storage system" "virsh pool-define-as --name <pool_name> --type <dir> --target <var_vms>"
+@example "Connect to a hypervisor session interactively" "virsh -c <qemu_system_qemu_session_xen_system_lxc_system>"
+@example "List all domains" "virsh -c <uri> list --all"
 export extern virsh [
-    --connect(-c): string@none       # Hypervisor connection URI
+    --connect(-c): string       # Hypervisor connection URI
     --debug(-d): string@[0 1 2 3 4]  # Debug level
-    --escape(-e): string@none        # Escape sequence for the console
+    --escape(-e): string        # Escape sequence for the console
     --keepalive-interval(-k): int    # Keepalive interval in seconds (0 disables)
     --keepalive-count(-K): int       # Number of missed keepalive responses before disconnecting
     --log(-l): path                  # Write the log to this file
@@ -98,6 +132,9 @@ export extern virsh [
 
 
 # List the domains.
+@example "List information about virtual machines regardless of state" "virsh list --all"
+@example "List information about virtual machines with autostart either enabled or disabled" "virsh list --all --<autostart_no-autostart>"
+@example "List information about virtual machines either with or without snapshots" "virsh list --all --<with-snapshot_without-snapshot>"
 export extern "virsh list" [
     (
         --inactive                # List inactive domains
@@ -145,7 +182,7 @@ export extern "virsh start" [
     --autodestroy                 # Destroy the guest when virsh disconnects
     --bypass-cache                # Avoid the file system cache when loading
     --force-boot                  # Force a fresh boot by discarding any managed save
-    --pass-fds: string@none       # Pass these comma separated file descriptors to the guest
+    --pass-fds: string       # Pass these comma separated file descriptors to the guest
     --reset-nvram                 # Reset the guest's NVRAM to a pristine state
 ]
 
@@ -190,11 +227,14 @@ export extern "virsh define" [
 ]
 
 # Remove a domain's definition.
+@example "Delete only the virtual machine configuration file" "virsh undefine --domain <vm_name>"
+@example "Delete the configuration file and all associated storage volumes" "virsh undefine --domain <vm_name> --remove-all-storage"
+@example "Delete the configuration file and the specified storage volumes using the target name or the source name (as obtained from the `virsh domblklist` command)" "virsh undefine --domain <vm_name> --storage <sda_sdb_path_to_source>"
 export extern "virsh undefine" [
     domain: string@virsh-domains       # Domain name or UUID
     --managed-save                     # Remove the domain's managed save image
     (
-        --storage: string@none         # Comma separated storage volumes (targets or sources) to remove
+        --storage: string         # Comma separated storage volumes (targets or sources) to remove
         | --remove-all-storage         # Remove all associated storage volumes
     )?
     --delete-storage-volume-snapshots  # Delete snapshots of removed storage volumes
@@ -217,7 +257,7 @@ export extern "virsh create" [
     --console                # Attach to the console after creation
     --paused                 # Leave the guest paused after creation
     --autodestroy            # Destroy the guest when virsh disconnects
-    --pass-fds: string@none  # Pass these comma separated file descriptors to the guest
+    --pass-fds: string  # Pass these comma separated file descriptors to the guest
     --validate               # Validate the XML against the schema
     --reset-nvram            # Reset the guest's NVRAM to a pristine state
 ]
@@ -229,13 +269,14 @@ export extern "virsh edit" [
 ]
 
 # Print a domain's XML definition.
+@example "Display help" "virsh dumpxml --help"
 export extern "virsh dumpxml" [
     domain: string@virsh-domains  # Domain name, ID or UUID
     --inactive                    # Show the inactive defined XML
     --security-info               # Include security sensitive information
     --update-cpu                  # Update guest CPU according to host CPU
     --migratable                  # Provide XML suitable for migrations
-    --xpath: string@none          # Print only nodes matching this XPath expression
+    --xpath: string          # Print only nodes matching this XPath expression
     --wrap                        # Wrap XPath results in a common root element
 ]
 
@@ -262,7 +303,7 @@ export extern "virsh domuuid" [
 
 # Print a domain's name from its id or UUID.
 export extern "virsh domname" [
-    domain: string@none  # Domain ID or UUID
+    domain: string  # Domain ID or UUID
 ]
 
 # Start a domain when the host boots, or stop doing so.
@@ -274,7 +315,7 @@ export extern "virsh autostart" [
 # Connect to a domain's serial console.
 export extern "virsh console" [
     domain: string@virsh-domains  # Domain name, ID or UUID
-    devname?: string@none         # Character device name
+    devname?: string         # Character device name
     --safe                        # Only connect if safe console handling is supported
     --force                       # Force the console connection, disconnecting existing sessions
     --resume                      # Resume a paused guest after connecting
@@ -292,7 +333,7 @@ export extern "virsh save" [
     )?
     --verbose                                             # Display the progress of save
     --image-format: string@[raw gzip bzip2 xz lzop zstd]  # Format of the save image
-    --parallel-channels: string@none                      # Number of extra I/O channels for parallel save
+    --parallel-channels: string                      # Number of extra I/O channels for parallel save
 ]
 
 # Restore a domain from a saved state file.
@@ -305,7 +346,7 @@ export extern "virsh restore" [
         | --paused                    # Restore the domain into the paused state
     )?
     --reset-nvram                     # Reset the guest's NVRAM to a pristine state
-    --parallel-channels: string@none  # Number of extra I/O channels for parallel restore
+    --parallel-channels: string  # Number of extra I/O channels for parallel restore
 ]
 
 # Save a domain's state for libvirt to restore on its next start.
@@ -322,8 +363,8 @@ export extern "virsh managedsave" [
 # Migrate a domain to another host.
 export extern "virsh migrate" [
     domain: string@virsh-domains         # Domain name, ID or UUID
-    desturi: string@none                 # Connection URI of the destination host
-    migrateuri?: string@none             # Migration URI, usually can be omitted
+    desturi: string                 # Connection URI of the destination host
+    migrateuri?: string             # Migration URI, usually can be omitted
     (
         --live                           # Live migration
         | --offline                      # Offline migration
@@ -350,29 +391,29 @@ export extern "virsh migrate" [
     --postcopy-after-precopy             # Switch to post-copy after the first pass of pre-copy
     --zerocopy                           # Use zero-copy mechanism for migrating memory pages
     --parallel                           # Enable parallel migration
-    --parallel-connections: string@none  # Number of connections for parallel migration
-    --migrate-disks: string@none         # Comma separated list of disks to be migrated
-    --disks-port: string@none            # Port to use by the target server for incoming disk migration
-    --disks-uri: string@none             # URI to use for disk migration
-    --dname: string@none                 # Rename the domain to this name during migration
-    --timeout: string@none               # Run an action after this many seconds of live migration
+    --parallel-connections: string  # Number of connections for parallel migration
+    --migrate-disks: string         # Comma separated list of disks to be migrated
+    --disks-port: string            # Port to use by the target server for incoming disk migration
+    --disks-uri: string             # URI to use for disk migration
+    --dname: string                 # Rename the domain to this name during migration
+    --timeout: string               # Run an action after this many seconds of live migration
     --timeout-suspend                    # Suspend the guest after the timeout
     --timeout-postcopy                   # Switch to post-copy after the timeout
     --xml: path                          # File containing an updated XML for the target
     --persistent-xml: path               # File containing an updated persistent XML for the target
-    --listen-address: string@none        # Listen address the destination should bind to for incoming migration
-    --graphicsuri: string@none           # Graphics URI to be used for seamless graphics migration
-    --comp-methods: string@none          # Comma separated list of compression methods
-    --comp-mt-level: string@none         # Compress level for multithread compression
-    --comp-mt-threads: string@none       # Number of compression threads for multithread compression
-    --comp-mt-dthreads: string@none      # Number of decompression threads for multithread compression
-    --comp-xbzrle-cache: string@none     # Page cache size for xbzrle compression
-    --comp-zlib-level: string@none       # Compression level for zlib
-    --comp-zstd-level: string@none       # Compression level for zstd
-    --bandwidth: string@none             # Migration bandwidth limit in MiB/s
-    --postcopy-bandwidth: string@none    # Post-copy migration bandwidth limit in MiB/s
+    --listen-address: string        # Listen address the destination should bind to for incoming migration
+    --graphicsuri: string           # Graphics URI to be used for seamless graphics migration
+    --comp-methods: string          # Comma separated list of compression methods
+    --comp-mt-level: string         # Compress level for multithread compression
+    --comp-mt-threads: string       # Number of compression threads for multithread compression
+    --comp-mt-dthreads: string      # Number of decompression threads for multithread compression
+    --comp-xbzrle-cache: string     # Page cache size for xbzrle compression
+    --comp-zlib-level: string       # Compression level for zlib
+    --comp-zstd-level: string       # Compression level for zstd
+    --bandwidth: string             # Migration bandwidth limit in MiB/s
+    --postcopy-bandwidth: string    # Post-copy migration bandwidth limit in MiB/s
     --tls                                # Use TLS for migration
-    --tls-destination: string@none       # Override the destination host name used for TLS verification
+    --tls-destination: string       # Override the destination host name used for TLS verification
 ]
 
 # Change a domain's memory allocation.
@@ -380,7 +421,7 @@ export extern "virsh migrate" [
 @at-most-one [--current --config]
 export extern "virsh setmem" [
     domain: string@virsh-domains  # Domain name, ID or UUID
-    size: string@none             # New memory size, as scaled integer (default KiB)
+    size: string             # New memory size, as scaled integer (default KiB)
     --config                      # Affect next boot
     --live                        # Affect running domain
     --current                     # Affect current domain
@@ -391,7 +432,7 @@ export extern "virsh setmem" [
 @at-most-one [--current --config]
 export extern "virsh setmaxmem" [
     domain: string@virsh-domains  # Domain name, ID or UUID
-    size: string@none             # New maximum memory size, as scaled integer (default KiB)
+    size: string             # New maximum memory size, as scaled integer (default KiB)
     --config                      # Affect next boot
     --live                        # Affect running domain
     --current                     # Affect current domain
@@ -404,7 +445,7 @@ export extern "virsh setmaxmem" [
 @at-most-one [--guest --config]
 export extern "virsh setvcpus" [
     domain: string@virsh-domains  # Domain name, ID or UUID
-    count: string@none            # Number of virtual CPUs
+    count: string            # Number of virtual CPUs
     --maximum                     # Set the maximum limit on virtual CPUs
     --config                      # Affect next boot
     --live                        # Affect running domain
@@ -467,26 +508,26 @@ export extern "virsh update-device" [
 export extern "virsh attach-disk" [
     domain: string@virsh-domains                          # Domain name, ID or UUID
     source: path                                          # Source of the disk device
-    target: string@none                                   # Target of the disk device (e.g. vdb)
+    target: string                                   # Target of the disk device (e.g. vdb)
     --targetbus: string@[virtio ide scsi sata usb sd fdc xen]  # Target bus of the disk device
-    --driver: string@none                                 # Driver of the disk device
+    --driver: string                                 # Driver of the disk device
     --subdriver: string@[raw qcow2 qed vmdk vdi vhd vpc]  # Subdriver of the disk device
-    --iothread: string@none                               # IOThread to be used by the device
+    --iothread: string                               # IOThread to be used by the device
     --cache: string@[default none writethrough writeback directsync unsafe]  # Cache mode
     --io: string@[threads native io_uring]                # IO policy
     --type: string@[disk cdrom floppy lun]                # Target device type
     --sourcetype: string@[file block network]             # Type of the source
     --mode: string@[readonly shareable]                   # Mode of device reading and writing
-    --serial: string@none                                 # Serial of the disk device
-    --wwn: string@none                                    # WWN of the disk device
-    --alias: string@none                                  # Custom alias name of the disk device
+    --serial: string                                 # Serial of the disk device
+    --wwn: string                                    # WWN of the disk device
+    --alias: string                                  # Custom alias name of the disk device
     --rawio                                               # Needs rawio capability
-    --address: string@none                                # Address of the disk device
+    --address: string                                # Address of the disk device
     --multifunction                                       # Use multifunction PCI under the specified address
     --print-xml                                           # Print the XML document rather than attaching the disk
-    --source-protocol: string@none                        # Protocol used by the disk device source
-    --source-host-name: string@none                       # Host name of the disk device source
-    --source-host-transport: string@none                  # Host transport of the disk device source
+    --source-protocol: string                        # Protocol used by the disk device source
+    --source-host-name: string                       # Host name of the disk device source
+    --source-host-transport: string                  # Host transport of the disk device source
     --source-host-socket: path                            # Host socket of the disk device source
     ...virsh-flags-1
 ]
@@ -497,7 +538,7 @@ export extern "virsh attach-disk" [
 @at-most-one [--current --persistent]
 export extern "virsh detach-disk" [
     domain: string@virsh-domains  # Domain name, ID or UUID
-    target: string@none           # Target of the disk device (e.g. vdb)
+    target: string           # Target of the disk device (e.g. vdb)
     --print-xml                   # Print the XML that would be used instead of detaching
     ...virsh-flags-1
 ]
@@ -509,14 +550,14 @@ export extern "virsh detach-disk" [
 export extern "virsh attach-interface" [
     domain: string@virsh-domains           # Domain name, ID or UUID
     type: string@[network bridge direct user ethernet hostdev vhostuser]  # Network interface type
-    source: string@none                    # Source of the network interface (network or bridge name)
-    --target: string@none                  # Target network name
-    --mac: string@none                     # MAC address
+    source: string                    # Source of the network interface (network or bridge name)
+    --target: string                  # Target network name
+    --mac: string                     # MAC address
     --script: path                         # Script used to bridge the network interface
     --model: string@[virtio e1000 e1000e rtl8139 ne2k_pci pcnet]  # Model type
-    --alias: string@none                   # Custom alias name of the interface device
-    --inbound: string@none                 # Control the domain's incoming traffic (average,peak,burst,floor)
-    --outbound: string@none                # Control the domain's outgoing traffic (average,peak,burst)
+    --alias: string                   # Custom alias name of the interface device
+    --inbound: string                 # Control the domain's incoming traffic (average,peak,burst,floor)
+    --outbound: string                # Control the domain's outgoing traffic (average,peak,burst)
     --managed                              # Libvirt manages the hostdev
     --print-xml                            # Print the XML document rather than attaching the interface
     --source-mode: string@[server client]  # Mode attribute of the vhostuser source
@@ -530,11 +571,14 @@ export extern "virsh attach-interface" [
 export extern "virsh detach-interface" [
     domain: string@virsh-domains  # Domain name, ID or UUID
     type: string@[network bridge direct user ethernet hostdev vhostuser]  # Network interface type
-    --mac: string@none            # MAC address of the interface to detach
+    --mac: string            # MAC address of the interface to detach
     ...virsh-flags-1
 ]
 
 # List a domain's block devices.
+@example "List the target name and source path of the block devices" "virsh domblklist <vm_name>"
+@example "List the disk type and device value as well as the target name and source path" "virsh domblklist <vm_name> --details"
+@example "Display help" "virsh domblklist --help"
 export extern "virsh domblklist" [
     domain: string@virsh-domains  # Domain name, ID or UUID
     --inactive                    # Get the inactive rather than the running configuration
@@ -550,7 +594,7 @@ export extern "virsh domiflist" [
 # Show the addresses of a domain's network interfaces.
 export extern "virsh domifaddr" [
     domain: string@virsh-domains        # Domain name, ID or UUID
-    --interface: string@none            # Network interface name
+    --interface: string            # Network interface name
     --full                              # Always display the names and MACs of interfaces
     --source: string@[lease agent arp]  # Address source
 ]
@@ -558,6 +602,73 @@ export extern "virsh domifaddr" [
 # Print a domain's VNC display.
 export extern "virsh vncdisplay" [
     domain: string@virsh-domains  # Domain name, ID or UUID
+]
+
+# Print the statistics of domains, or of every domain.
+export extern "virsh domstats" [
+    --state                        # Report the state
+    --cpu-total                    # Report the total CPU time
+    --balloon                      # Report the memory balloon
+    --vcpu                         # Report each virtual CPU
+    --interface                    # Report each network interface
+    --block                        # Report each block device
+    --perf                         # Report perf events
+    --iothread                     # Report IOThreads
+    --memory                       # Report memory bandwidth
+    --dirtyrate                    # Report the memory dirty rate
+    --vm                           # Report the hypervisor's own statistics
+    --list-active                  # Only active domains
+    --list-inactive                # Only inactive domains
+    --list-persistent              # Only persistent domains
+    --list-transient               # Only transient domains
+    --list-running                 # Only running domains
+    --list-paused                  # Only paused domains
+    --list-shutoff                 # Only shut off domains
+    --list-other                   # Only domains in another state
+    --raw                          # Print the values as they are
+    --enforce                      # Fail on statistics the hypervisor lacks
+    --backing                      # Include the backing chains of block devices
+    --nowait                       # Don't wait for a running job to report
+    ...domains: string@virsh-domains  # Domain name, ID or UUID (default: every domain)
+]
+
+# List the filesystems mounted in a running domain, through its guest agent.
+export extern "virsh domfsinfo" [
+    domain: string@virsh-domains  # Domain name, ID or UUID
+]
+
+# Discard the unused blocks of a running domain's filesystems, through its guest agent.
+export extern "virsh domfstrim" [
+    domain: string@virsh-domains  # Domain name, ID or UUID
+    --minimum: int                # Smallest free range to discard, in bytes
+    --mountpoint: string          # Trim only this mount point
+]
+
+# Show the progress of a domain's job.
+export extern "virsh domjobinfo" [
+    domain: string@virsh-domains  # Domain name, ID or UUID
+    --completed                   # Show the job that completed last
+    --keep-completed              # Keep the completed job's statistics
+    --anystats                    # Show the running job, or the one that completed last
+    --rawstats                    # Show the statistics as they are
+]
+
+# Abort a domain's running job.
+export extern "virsh domjobabort" [
+    domain: string@virsh-domains  # Domain name, ID or UUID
+    --postcopy                    # Switch a running migration to post-copy instead
+]
+
+# Run a command of a domain's QEMU guest agent.
+export extern "virsh qemu-agent-command" [
+    domain: string@virsh-domains  # Domain name, ID or UUID
+    (
+        --timeout: int            # Seconds to wait for the agent
+        | --async                 # Don't wait for the agent
+        | --block                 # Wait for the agent without a timeout
+    )?
+    --pretty                      # Pretty-print the JSON reply
+    ...command: string            # The agent command, as JSON
 ]
 
 
@@ -608,7 +719,7 @@ export extern "virsh net-undefine" [
 export extern "virsh net-dumpxml" [
     network: string@virsh-networks  # Network name or UUID
     --inactive                      # Show the inactive defined XML
-    --xpath: string@none            # Print only nodes matching this XPath expression
+    --xpath: string            # Print only nodes matching this XPath expression
     --wrap                          # Wrap XPath results in a common root element
 ]
 
@@ -631,11 +742,16 @@ export extern "virsh net-edit" [
 # List a network's DHCP leases.
 export extern "virsh net-dhcp-leases" [
     network: string@virsh-networks  # Network name or UUID
-    --mac: string@none              # Only show leases for this MAC address
+    --mac: string              # Only show leases for this MAC address
 ]
 
 
 # List the storage pools.
+@example "List information for active and inactive or just inactive storage pools" "virsh pool-list --<all_inactive>"
+@example "List extended information about persistence, capacity, allocation, and available space for active storage pools" "virsh pool-list --details"
+@example "List information for active storage pools with either autostart enabled or disabled" "virsh pool-list --<autostart_no-autostart>"
+@example "List information for active storage pools that are either persistent or transient" "virsh pool-list --<persistent_transient>"
+@example "List the name and UUID of active storage pools" "virsh pool-list --name --uuid"
 export extern "virsh pool-list" [
     (
         --inactive        # List inactive pools
@@ -649,7 +765,7 @@ export extern "virsh pool-list" [
         --autostart       # List pools with autostart enabled
         | --no-autostart  # List pools with autostart disabled
     )?
-    --type: string@none   # Only list pools of these comma separated types
+    --type: string   # Only list pools of these comma separated types
     (
         --details         # Display extended details
         | --uuid          # List UUIDs only
@@ -658,6 +774,7 @@ export extern "virsh pool-list" [
 ]
 
 # Start a defined pool.
+@example "Start the storage pool specified by name or UUID (determine using `virsh pool-list`) and create the underlying storage system if it doesn't exist" "virsh pool-start --pool <name_uuid> --build"
 export extern "virsh pool-start" [
     pool: string@virsh-pools  # Pool name or UUID
     --build                   # Build the pool before starting
@@ -668,6 +785,7 @@ export extern "virsh pool-start" [
 ]
 
 # Stop a pool.
+@example "Stop a storage pool specified by name or UUID (determine using `virsh pool-list`)" "virsh pool-destroy --pool <name_uuid>"
 export extern "virsh pool-destroy" [
     pool: string@virsh-pools  # Pool name or UUID
 ]
@@ -679,6 +797,7 @@ export extern "virsh pool-define" [
 ]
 
 # Remove a pool's definition.
+@example "Delete the configuration for the storage pool specified name or UUID (determine using `virsh pool-list`)" "virsh pool-undefine --pool <name_uuid>"
 export extern "virsh pool-undefine" [
     pool: string@virsh-pools  # Pool name or UUID
 ]
@@ -689,6 +808,7 @@ export extern "virsh pool-refresh" [
 ]
 
 # Show information about a pool.
+@example "List the name, UUID, state, persistence type, autostart status, capacity, space allocated, and space available for the storage pool specified by name or UUID (determine using `virsh pool-list`)" "virsh pool-info --pool <name_uuid>"
 export extern "virsh pool-info" [
     pool: string@virsh-pools  # Pool name or UUID
     --bytes                   # Show pool information in bytes
@@ -698,17 +818,20 @@ export extern "virsh pool-info" [
 export extern "virsh pool-dumpxml" [
     pool: string@virsh-pools  # Pool name or UUID
     --inactive                # Show the inactive defined XML
-    --xpath: string@none      # Print only nodes matching this XPath expression
+    --xpath: string      # Print only nodes matching this XPath expression
     --wrap                    # Wrap XPath results in a common root element
 ]
 
 # Start a pool when the host boots, or stop doing so.
+@example "Enable autostart for the storage pool specified by name or UUID (determine using `virsh pool-list`)" "virsh pool-autostart --pool <name_uuid>"
+@example "Disable autostart for the storage pool specified by name or UUID" "virsh pool-autostart --pool <name_uuid> --disable"
 export extern "virsh pool-autostart" [
     pool: string@virsh-pools  # Pool name or UUID
     --disable                 # Disable autostarting
 ]
 
 # Build a pool's underlying storage.
+@example "Build the storage pool specified by name or UUID (determine using `virsh pool-list`)" "virsh pool-build --pool <name_uuid>"
 export extern "virsh pool-build" [
     pool: string@virsh-pools  # Pool name or UUID
     (
@@ -718,6 +841,7 @@ export extern "virsh pool-build" [
 ]
 
 # Delete a pool's underlying storage.
+@example "Delete the underlying storage system for the storage pool specified by name or UUID (determine using `virsh pool-list`)" "virsh pool-delete --pool <name_uuid>"
 export extern "virsh pool-delete" [
     pool: string@virsh-pools  # Pool name or UUID
 ]
@@ -732,9 +856,9 @@ export extern "virsh vol-list" [
 # Create a volume from a set of arguments.
 export extern "virsh vol-create-as" [
     pool: string@virsh-pools                           # Pool name
-    name: string@none                                  # Name of the volume
-    capacity: string@none                              # Size of the volume, as scaled integer (default bytes)
-    --allocation: string@none                          # Initial allocation size, as scaled integer
+    name: string                                  # Name of the volume
+    capacity: string                              # Size of the volume, as scaled integer (default bytes)
+    --allocation: string                          # Initial allocation size, as scaled integer
     --format: string@[raw bochs qcow qcow2 qed vmdk]   # File format type
     --backing-vol: string@virsh-volumes                # Backing volume for a copy-on-write image
     --backing-vol-format: string@[raw qcow2 qed vmdk]  # Format of the backing volume
@@ -762,14 +886,14 @@ export extern "virsh vol-info" [
 export extern "virsh vol-dumpxml" [
     vol: string@virsh-volumes   # Volume name, key or path
     --pool: string@virsh-pools  # Pool name or UUID
-    --xpath: string@none        # Print only nodes matching this XPath expression
+    --xpath: string        # Print only nodes matching this XPath expression
     --wrap                      # Wrap XPath results in a common root element
 ]
 
 # Resize a volume.
 export extern "virsh vol-resize" [
     vol: string@virsh-volumes   # Volume name, key or path
-    capacity: string@none       # New capacity, as scaled integer (default bytes)
+    capacity: string       # New capacity, as scaled integer (default bytes)
     --pool: string@virsh-pools  # Pool name or UUID
     --allocate                  # Allocate the new capacity
     --delta                     # Use the capacity as a delta to the current size
@@ -779,7 +903,7 @@ export extern "virsh vol-resize" [
 # Clone a volume.
 export extern "virsh vol-clone" [
     vol: string@virsh-volumes   # Original volume name, key or path
-    newname: string@none        # Name of the clone
+    newname: string        # Name of the clone
     --pool: string@virsh-pools  # Pool name or UUID
     --prealloc-metadata         # Preallocate metadata (qcow2 only)
     --reflink                   # Use btrfs COW lightweight copy
@@ -791,8 +915,8 @@ export extern "virsh vol-upload" [
     vol: string@virsh-volumes   # Volume name, key or path
     file: path                  # Local file to upload
     --pool: string@virsh-pools  # Pool name or UUID
-    --offset: string@none       # Volume offset to upload to
-    --length: string@none       # Amount of data to upload
+    --offset: string       # Volume offset to upload to
+    --length: string       # Amount of data to upload
     --sparse                    # Preserve sparseness of the volume
 ]
 
@@ -801,8 +925,8 @@ export extern "virsh vol-download" [
     vol: string@virsh-volumes   # Volume name, key or path
     file: path                  # Local file to download into
     --pool: string@virsh-pools  # Pool name or UUID
-    --offset: string@none       # Volume offset to download from
-    --length: string@none       # Amount of data to download
+    --offset: string       # Volume offset to download from
+    --length: string       # Amount of data to download
     --sparse                    # Preserve sparseness of the volume
 ]
 
@@ -832,8 +956,8 @@ export extern "virsh snapshot-create" [
 # Create a snapshot from a set of arguments.
 export extern "virsh snapshot-create-as" [
     domain: string@virsh-domains  # Domain name, ID or UUID
-    --name: string@none           # Name of the snapshot
-    --description: string@none    # Description of the snapshot
+    --name: string           # Name of the snapshot
+    --description: string    # Description of the snapshot
     --print-xml                   # Print XML rather than creating the snapshot
     --no-metadata                 # Take the snapshot but create no metadata
     --halt                        # Halt the domain after the snapshot is created
@@ -842,11 +966,12 @@ export extern "virsh snapshot-create-as" [
     --quiesce                     # Quiesce the guest's file systems
     --atomic                      # Require atomic operation
     --live                        # Take a live snapshot
-    --memspec: string@none        # Memory attributes: [file=]name[,snapshot=type]
-    --diskspec: string@none       # Disk attributes: disk[,snapshot=type][,driver=type][,file=name]
+    --memspec: string        # Memory attributes: [file=]name[,snapshot=type]
+    --diskspec: string       # Disk attributes: disk[,snapshot=type][,driver=type][,file=name]
 ]
 
 # List a domain's snapshots.
+@example "Display help" "virsh snapshot-list --help"
 export extern "virsh snapshot-list" [
     domain: string@virsh-domains        # Domain name, ID or UUID
     (
@@ -890,6 +1015,7 @@ export extern "virsh snapshot-revert" [
 ]
 
 # Delete a snapshot.
+@example "Display help" "virsh snapshot-delete --help"
 export extern "virsh snapshot-delete" [
     domain: string@virsh-domains           # Domain name, ID or UUID
     snapshotname?: string@virsh-snapshots  # Snapshot name
@@ -909,11 +1035,12 @@ export extern "virsh snapshot-info" [
 ]
 
 # Print a snapshot's XML definition.
+@example "Display help" "virsh snapshot-dumpxml --help"
 export extern "virsh snapshot-dumpxml" [
     domain: string@virsh-domains          # Domain name, ID or UUID
     snapshotname: string@virsh-snapshots  # Snapshot name
     --security-info                       # Include security sensitive information
-    --xpath: string@none                  # Print only nodes matching this XPath expression
+    --xpath: string                  # Print only nodes matching this XPath expression
     --wrap                                # Wrap XPath results in a common root element
 ]
 
@@ -959,17 +1086,113 @@ export extern "virsh iface-undefine" [
 export extern "virsh iface-dumpxml" [
     interface: string@virsh-interfaces  # Interface name or MAC address
     --inactive                          # Show the inactive defined XML
-    --xpath: string@none                # Print only nodes matching this XPath expression
+    --xpath: string                # Print only nodes matching this XPath expression
     --wrap                              # Wrap XPath results in a common root element
+]
+
+
+# List the secrets.
+export extern "virsh secret-list" [
+    (
+        --ephemeral               # Only ephemeral secrets
+        | --no-ephemeral          # Only persistent secrets
+    )?
+    (
+        --private                 # Only private secrets
+        | --no-private            # Only secrets that can be read
+    )?
+]
+
+# Define or change a secret from an XML file.
+export extern "virsh secret-define" [
+    file: path                    # The secret's XML description
+    --validate                    # Validate the XML against the schema
+]
+
+# Print a secret's XML description.
+export extern "virsh secret-dumpxml" [
+    secret: string@virsh-secrets  # Secret UUID
+]
+
+# Set the value of a secret.
+export extern "virsh secret-set-value" [
+    secret: string@virsh-secrets  # Secret UUID
+    (
+        --file: path              # Read the value from this file
+        | --interactive           # Ask for the value
+    )?
+    --plain                       # The file holds the value itself, not base64
+    base64?: string               # The value, in base64
+]
+
+# Print the value of a secret, in base64.
+export extern "virsh secret-get-value" [
+    secret: string@virsh-secrets  # Secret UUID
+    --plain                       # Print the value itself, not base64
+]
+
+# Delete a secret.
+export extern "virsh secret-undefine" [
+    secret: string@virsh-secrets  # Secret UUID
+]
+
+# List the network filters.
+export extern "virsh nwfilter-list" []
+
+# Define or change a network filter from an XML file.
+export extern "virsh nwfilter-define" [
+    file: path                    # The filter's XML description
+    --validate                    # Validate the XML against the schema
+]
+
+# Delete a network filter.
+export extern "virsh nwfilter-undefine" [
+    nwfilter: string@virsh-nwfilters  # Network filter name or UUID
+]
+
+# Print a network filter's XML description.
+export extern "virsh nwfilter-dumpxml" [
+    nwfilter: string@virsh-nwfilters  # Network filter name or UUID
 ]
 
 
 # Show information about the host.
 export extern "virsh nodeinfo" []
 
+# List the host's devices.
+export extern "virsh nodedev-list" [
+    --tree                        # Show the devices as a tree
+    --cap: list<string@[system pci usb_device usb net scsi_host scsi_target scsi storage fc_host vports scsi_generic drm mdev mdev_types ccw css ap_card ap_queue ap_matrix vdpa vpd]>  # Only devices with these capabilities
+    (
+        --inactive                # Only inactive mediated devices
+        | --all                   # Active and inactive devices
+    )?
+]
+
+# Print a host device's XML description.
+export extern "virsh nodedev-dumpxml" [
+    device: string@virsh-nodedevs  # Device name
+]
+
+# Print the host's SMBIOS system information.
+export extern "virsh sysinfo" []
+
+# Show the free memory of the host's NUMA cells.
+export extern "virsh freecell" [
+    (
+        --cellno: int             # Only this NUMA cell
+        | --all                   # Every NUMA cell, and the total
+    )?
+]
+
+# List the CPU models the hypervisor knows for an architecture.
+export extern "virsh cpu-models" [
+    arch: string@[x86_64 aarch64 ppc64le s390x riscv64 i686]  # CPU architecture
+]
+
 # Print the hypervisor's capabilities.
 export extern "virsh capabilities" [
-    --xpath: string@none  # Print only nodes matching this XPath expression
+    --xpath: string  # Print only nodes matching this XPath expression
     --wrap                # Wrap XPath results in a common root element
 ]
 
@@ -983,3 +1206,5 @@ export extern "virsh uri" []
 export extern "virsh version" [
     --daemon  # Report the daemon version too
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

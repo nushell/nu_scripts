@@ -14,8 +14,8 @@ export extern "pass update" [
     )?
     --clip(-c)                     # Copy each password to the clipboard
     --multiline(-m)                # Update the whole password, not only its first line
-    --include(-i): string@none     # Only update the passwords matching this regex
-    --exclude(-e): string@none     # Leave out the passwords matching this regex
+    --include(-i): string     # Only update the passwords matching this regex
+    --exclude(-e): string     # Leave out the passwords matching this regex
     --force(-f)                    # Update without asking
     ...paths: string@pass-entries  # Passwords and folders to update
 ]

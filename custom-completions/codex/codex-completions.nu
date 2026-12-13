@@ -1,5 +1,5 @@
 # Completions for the Codex CLI (`codex`), written in the completion language and checked
-# against codex-cli 0.165.0.
+# against codex-cli 0.172.0.
 #
 # Sources: models from the CLI's model cache, profiles and MCP servers from config.toml,
 # feature flags from `codex features list`, sessions from the thread database (or the
@@ -16,7 +16,6 @@ def codex-home []: nothing -> path {
 }
 
 # Models from the CLI's own cache of the model catalogue, listed ones first.
-@refresh once
 export def codex-models []: nothing -> table<model: string, description: string> {
     try {
         open (codex-home | path join models_cache.json) | get models
@@ -29,30 +28,28 @@ export def codex-models []: nothing -> table<model: string, description: string>
 }
 
 # Profiles: `[profiles.<name>]` tables in config.toml and `<name>.config.toml` layers.
-@refresh once
 export def codex-profiles []: nothing -> table<profile: string, description: string> {
     let home = codex-home
     let tables = try { open ($home | path join config.toml) | get -o profiles | default {} | columns } catch { [] }
         | each {|p| {profile: $p, description: "[profiles] in config.toml"} }
     let layers = try { glob ($home | path join "*.config.toml") } catch { [] }
-        | each {|f| {profile: ($f | path basename | str replace '.config.toml' ''), description: $"layer ($f | path basename)"} }
+        | each {|f| {profile: ($f | path basename | str replace ".config.toml" ""), description: $"layer ($f | path basename)"} }
     $tables ++ $layers | uniq-by profile
 }
 
 # MCP servers configured in config.toml.
-@refresh once
 export def codex-mcp-servers []: nothing -> table<name: string, description: string> {
     try {
         open (codex-home | path join config.toml) | get -o mcp_servers | default {}
         | items {|name, s|
-            let target = $s.url? | default ([$s.command?] ++ ($s.args? | default []) | compact | str join ' ')
+            let target = $s.url? | default ([$s.command?] ++ ($s.args? | default []) | compact | str join " ")
             {name: $name, description: $target}
         }
     } catch { [] }
 }
 
 # Feature flags with their stage and effective state (`enabled` is "true" or "false").
-@refresh once
+@refresh 30sec
 export def codex-features []: nothing -> table<feature: string, enabled: string, description: string> {
     let out = try { ^codex features list | complete } catch { {exit_code: 1} }
     if $out.exit_code != 0 { return [] }
@@ -67,15 +64,17 @@ export def codex-features []: nothing -> table<feature: string, enabled: string,
 @refresh 10sec
 export def codex-sessions []: nothing -> table<session: string, archived: string, dir: string, description: string> {
     let home = codex-home
-    let db = glob ($home | path join "state_*.sqlite") | sort | last 1
-    let rows = try {
-        open $db.0
-        | query db "select id, name, substr(title, 1, 60) as title, cwd, archived, updated_at from threads order by updated_at desc limit 80"
-        | each {|t|
-            let label = if ($t.name | is-not-empty) { $t.name } else { $t.title | str replace --all "\n" " " }
-            {session: $t.id, archived: ($t.archived | into string), dir: $t.cwd, description: $"($label) — ($t.cwd | path basename), ($t.updated_at * 1_000_000_000 | into datetime | date humanize)"}
-        }
-    } catch { null }
+    let db = try { glob ($home | path join "state_*.sqlite") | sort | last 1 } catch { [] }
+    let rows = if ($db | is-not-empty) {
+        try {
+            open $db.0
+            | query db "select id, name, substr(title, 1, 60) as title, cwd, archived, updated_at from threads order by updated_at desc limit 80"
+            | each {|t|
+                let label = if ($t.name | is-not-empty) { $t.name } else { $t.title | str replace --all "\n" " " }
+                {session: $t.id, archived: ($t.archived | into string), dir: $t.cwd, description: $"($label) — ($t.cwd | path basename), ($t.updated_at * 1_000_000_000 | into datetime | date humanize)"}
+            }
+        } catch { null }
+    } else { null }
     if $rows != null { return $rows }
     try {
         glob ($home | path join sessions "*" "*" "*" "rollout-*.jsonl")
@@ -105,7 +104,7 @@ export def codex-marketplaces []: nothing -> table<name: string, description: st
     if $out.exit_code != 0 { return [] }
     try {
         $out.stdout | from json | get marketplaces
-        | each {|m| {name: ($m.name? | default ''), description: ($m.source? | default $m.root? | default '' | into string)} }
+        | each {|m| {name: ($m.name? | default ""), description: ($m.source? | default $m.root? | default "" | into string)} }
     } catch { [] }
 }
 
@@ -116,10 +115,10 @@ export def codex-plugin-rows []: nothing -> table<plugin: string, installed: str
     let out = try { ^codex plugin list --json --available | complete } catch { {exit_code: 1} }
     if $out.exit_code != 0 { return [] }
     let row = {|p, installed|
-        let name = $p.name? | default $p.id? | default ''
-        let mkt = $p.marketplace? | default $p.marketplace_name? | default ''
-        let id = if ($mkt | is-empty) or ($name | str contains '@') { $name } else { $"($name)@($mkt)" }
-        {plugin: $id, installed: $installed, description: ($p.description? | default $p.version? | default '' | into string)}
+        let name = $p.name? | default $p.id? | default ""
+        let mkt = $p.marketplace? | default $p.marketplace_name? | default ""
+        let id = if ($mkt | is-empty) or ($name | str contains "@") { $name } else { $"($name)@($mkt)" }
+        {plugin: $id, installed: $installed, description: ($p.description? | default $p.version? | default "" | into string)}
     }
     try {
         let all = $out.stdout | from json
@@ -142,56 +141,59 @@ export def codex-marketplace-plugins []: nothing -> table<plugin: string, instal
 # Git branches and recent commits of this repository, for `review --base/--commit`.
 @refresh --watch [.git/HEAD .git/refs .git/packed-refs]
 export def codex-git-refs []: nothing -> table<ref: string, kind: string, description: string> {
-    let branches = do { ^git for-each-ref --format='%(refname:short)%09%(subject)' refs/heads refs/remotes } | complete
-    let commits = do { ^git log --max-count=50 --format='%h%x09%s' } | complete
+    let branches = try { ^git for-each-ref $"--format=%\(refname:short\)(char tab)%\(subject\)" refs/heads refs/remotes | complete } catch { {exit_code: 1} }
+    let commits = try { ^git log --max-count=50 --format="%h%x09%s" | complete } catch { {exit_code: 1} }
     let rows = {|out, kind|
         if $out.exit_code != 0 { [] } else {
-            $out.stdout | lines | split column "\t" ref description | insert kind $kind
+            $out.stdout | lines | where $it != "" | split column "\t" ref description | insert kind $kind
         }
     }
     (do $rows $branches branch) ++ (do $rows $commits commit) | select ref kind description
 }
 
-const CODEX_SANDBOX_MODES = [
-    [value description];
-    [read-only "Read files only"]
-    [workspace-write "Write inside the workspace"]
-    [danger-full-access "No sandbox"]
-]
+const CODEX_SANDBOX_MODES = {
+    read-only: "Read files only"
+    workspace-write: "Write inside the workspace"
+    danger-full-access: "No sandbox"
+}
 
-const CODEX_APPROVAL_POLICIES = [
-    [value description];
-    [untrusted "Ask for anything not trusted"]
-    [on-request "The model decides when to ask"]
-    [never "Never ask; failures return to the model"]
-]
+const CODEX_APPROVAL_POLICIES = {
+    on-request: "The model decides when to ask"
+    never: "Never ask; failures return to the model"
+    untrusted: "Ask for anything not trusted (legacy)"
+}
 
-const CODEX_EFFORTS = [[value description]; [minimal "Least reasoning"] [low "Light reasoning"] [medium "Balanced (default)"] [high "Deep reasoning"] [xhigh "Deepest reasoning"]]
+const CODEX_EFFORTS = {
+    minimal: "Least reasoning"
+    low: "Light reasoning"
+    medium: "Balanced (default)"
+    high: "Deep reasoning"
+    xhigh: "Deepest reasoning"
+}
 
 # config.toml keys `-c` overrides commonly set, beyond the typed ones below.
-const CODEX_CONFIG_KEYS = [
-    [key description];
-    [model_provider "Provider id from [model_providers]"]
-    [model_reasoning_summary "auto, concise, detailed or none"]
-    [model_verbosity "low, medium or high"]
-    [model_context_window "Context window size in tokens"]
-    [model_auto_compact_token_limit "Token count that triggers auto-compaction"]
-    [service_tier "fast or flex"]
-    [web_search "disabled, cached or live"]
-    [hide_agent_reasoning "Hide reasoning events (true/false)"]
-    [show_raw_agent_reasoning "Show raw reasoning (true/false)"]
-    [file_opener "vscode, cursor, windsurf, vscode-insiders or none"]
-    [notify "Command to run on notifications (TOML array)"]
-    [instructions "Extra instructions"]
-    [developer_instructions "Extra developer instructions"]
-    [project_doc_max_bytes "Maximum bytes read from AGENTS.md"]
-    [shell_environment_policy.inherit "all, core or none"]
-    [sandbox_workspace_write.network_access "Allow network in workspace-write (true/false)"]
-    [sandbox_workspace_write.writable_roots "Extra writable roots (TOML array)"]
-    [history.persistence "save-all or none"]
-    [tui.notifications "Desktop notifications (true/false)"]
-    [otel.exporter "OpenTelemetry exporter"]
-]
+const CODEX_CONFIG_KEYS = {
+    model_provider: "Provider id from [model_providers]"
+    model_reasoning_summary: "auto, concise, detailed or none"
+    model_verbosity: "low, medium or high"
+    model_context_window: "Context window size in tokens"
+    model_auto_compact_token_limit: "Token count that triggers auto-compaction"
+    service_tier: "fast or flex"
+    web_search: "disabled, cached or live"
+    hide_agent_reasoning: "Hide reasoning events (true/false)"
+    show_raw_agent_reasoning: "Show raw reasoning (true/false)"
+    file_opener: "vscode, cursor, windsurf, vscode-insiders or none"
+    notify: "Command to run on notifications (TOML array)"
+    instructions: "Extra instructions"
+    developer_instructions: "Extra developer instructions"
+    project_doc_max_bytes: "Maximum bytes read from AGENTS.md"
+    "shell_environment_policy.inherit": "all, core or none"
+    "sandbox_workspace_write.network_access": "Allow network in workspace-write (true/false)"
+    "sandbox_workspace_write.writable_roots": "Extra writable roots (TOML array)"
+    "history.persistence": "save-all or none"
+    "tui.notifications": "Desktop notifications (true/false)"
+    "otel.exporter": "OpenTelemetry exporter"
+}
 
 # `-c key=value`: typed values for the settings that have them, a feature toggle, or any
 # other dotted key with a TOML value.
@@ -201,741 +203,820 @@ type codex-config-override = ["model=" model: string@codex-models.model]
     | ["approval_policy=" string@$CODEX_APPROVAL_POLICIES]
     | ["sandbox_mode=" string@$CODEX_SANDBOX_MODES]
     | ["features." feature: string@codex-features.feature "=" string@["true" "false"]]
-    | [key: string@$CODEX_CONFIG_KEYS.key "=" text]
+    | [key: string@$CODEX_CONFIG_KEYS "=" text]
 
 # KEY=value for an MCP server's environment.
 type codex-env-assign = [name: string@env "=" text]
 
+# --- Shared Flag Types ----------------------------------------------------------------------------
+
+# Global config overrides and feature toggles (`CliConfigOverrides` + `FeatureToggles`).
+type codex-global-flags = (
+    --config(-c)*: codex-config-override                      # Override a config.toml value, key=value
+    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature flag (repeatable)
+    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature flag (repeatable)
+    --help(-h)                                                # Print help
+)
+
+# Remote app-server connection options (`InteractiveRemoteOptions`).
+type codex-remote-flags = (
+    --remote: string              # Remote app server endpoint (ws://, wss://, unix://)
+    --remote-auth-token-env: string@env  # Env var holding bearer token for remote websocket
+)
+
+# Shared execution options (`SharedCliOptions`).
+type codex-shared-options = (
+    --image(-i)*: list<path>                      # Attach image(s) to the prompt
+    --model(-m): string@codex-models.model        # Model the agent should use
+    --oss                                         # Use local open-source model provider
+    --local-provider: string@[lmstudio ollama]    # Local provider to use with --oss
+    --profile(-p): string@codex-profiles.profile  # Layer $CODEX_HOME/<name>.config.toml
+    (
+        --sandbox(-s): string@$CODEX_SANDBOX_MODES    # Sandbox policy for shell commands
+        | --approve-for-me(--not-so-yolo)             # Auto-review approvals in workspace-write sandbox
+        | --dangerously-bypass-approvals-and-sandbox(--yolo)  # Skip all approvals and sandboxing
+    )?
+    --dangerously-bypass-hook-trust               # Run hooks without persisted hook trust
+    --cd(-C): directory@cwd                       # Working directory root for the agent
+    --worktree                                    # Run the session in a new managed Git worktree
+    --add-dir*: directory                         # Additional writable directories
+)
+
+# Options of `codex exec resume`, `fork` and `review`
+type codex-exec-turn-options = (
+    --model(-m): string@codex-models.model        # Model the agent should use
+    --dangerously-bypass-approvals-and-sandbox(--yolo)  # Skip all approvals and sandboxing
+    --dangerously-bypass-hook-trust               # Run hooks without persisted hook trust
+    --worktree                                    # Run the session in a new managed Git worktree
+)
+
+# Non-interactive `codex exec` global options.
+type codex-exec-flags = (
+    ...codex-remote-flags
+    --strict-config                                                    # Fail on unrecognized config.toml fields
+    --thread-source: string                                       # Source classification for created/forked threads
+    --cyber-access-program: string@[standard daybreak_blue daybreak_red]  # Request Cyber access program
+    --skip-git-repo-check                                              # Allow running outside a Git repository
+    --trust                                                            # Save trust for this project and future chats
+    --ephemeral                                                        # Do not persist session rollout files to disk
+    --ignore-user-config                                               # Skip loading $CODEX_HOME/config.toml
+    --ignore-rules                                                     # Skip loading user or project `.rules` files
+    --output-schema: path                                              # JSON Schema file for final response shape
+    --json                                                             # Stream events to stdout as JSONL
+    --output-last-message(-o): path                                    # Write the agent's final message to file
+)
+
 # --- codex ----------------------------------------------------------------------------------------
 
-# Codex shared options
-type codex-flags-1 = [
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature (repeatable), like `-c features.<name>=true`
-    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature (repeatable), like `-c features.<name>=false`
-    --help(-h)  # Print help (see more with '--help')
-]
-
-# Codex shared options
-type codex-flags-2 = [
-    --remote: string@none  # Connect the TUI to a remote app server endpoint
-    --remote-auth-token-env: string@env  # Name of the environment variable containing the bearer token to send to a remote app server websocket
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    --image(-i): list<path>  # Optional image(s) to attach to the initial prompt
-    --model(-m): string@codex-models.model  # Model the agent should use
-    --oss  # Use open-source provider
-    --local-provider: string@[lmstudio ollama]  # Specify which local provider to use (lmstudio or ollama). If not specified with --oss, will use config default or show selection
-    --profile(-p): string@codex-profiles.profile  # Layer $CODEX_HOME/<name>.config.toml on top of the base user config
-    --sandbox(-s): string@$CODEX_SANDBOX_MODES  # Select the sandbox policy to use when executing model-generated shell commands
-    --dangerously-bypass-hook-trust  # Run enabled hooks without requiring persisted hook trust for this invocation. DANGEROUS. Intended only for automation that already vets hook sources
-    --cd(-C): directory@cwd  # Tell the agent to use the specified directory as its working root
-    --add-dir*: directory  # Additional directories that should be writable alongside the primary workspace
-    --dangerously-bypass-approvals-and-sandbox  # Skip all confirmation prompts and execute commands without sandboxing. EXTREMELY DANGEROUS. Intended solely for running in environments that are externally sandboxed
-    --approve-for-me  # Route approval requests through automatic review using the workspace-write sandbox
-]
-
-# Codex shared options
-type codex-flags-3 = [
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    --model(-m): string@codex-models.model  # Model the agent should use
-    --dangerously-bypass-approvals-and-sandbox  # Skip all confirmation prompts and execute commands without sandboxing. EXTREMELY DANGEROUS. Intended solely for running in environments that are externally sandboxed
-    --dangerously-bypass-hook-trust  # Run enabled hooks without requiring persisted hook trust for this invocation. DANGEROUS. Intended only for automation that already vets hook sources
-    --skip-git-repo-check  # Allow running Codex outside a Git repository
-    --ephemeral  # Run without persisting session files to disk
-    --ignore-user-config  # Do not load `$CODEX_HOME/config.toml`; auth still uses `CODEX_HOME`
-    --ignore-rules  # Do not load user or project execpolicy `.rules` files
-    --output-schema: path  # Path to a JSON Schema file describing the model's final response shape
-    --json  # Print events to stdout as JSONL
-    --output-last-message(-o): path  # Specifies file where the last message from the agent should be written
-]
-
-# --help / --version instead of the usual arguments.
+# Print help or version
+@example "Run a single Codex command using a prompt" 'codex "<prompt>"'
+@example "Run a prompt allowing Codex to edit files in the workspace" 'codex --sandbox workspace-write "<prompt>"'
+@example "Use a specific model" 'codex -m <model_name> "<prompt>"'
+@example "Use a local open source model provider" 'codex --oss --local-provider <lmstudio_ollama> "<prompt>"'
+@example "Display help" "codex -h"
 export extern codex [
-  (
-      --help(-h)  # Print help (see more with '--help')
-    | --version(-V)  # Print version
-  )
+    (
+        --help(-h)       # Print help
+        | --version(-V)  # Print version
+    )
 ]
 
-# Codex CLI
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --ask-for-approval]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
-@at-most-one [--approve-for-me --ask-for-approval]
+# OpenAI Codex CLI: starts an interactive session when no subcommand is given
+@global [-c --enable --disable]
+@at-most-one [--ask-for-approval --approve-for-me --not-so-yolo --dangerously-bypass-approvals-and-sandbox --yolo]
 export extern codex [
-    prompt?: string@none  # Optional user prompt to start the session
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature (repeatable), like `-c features.<name>=true`
-    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature (repeatable), like `-c features.<name>=false`
-    ...codex-flags-2
-    --ask-for-approval(-a): string@$CODEX_APPROVAL_POLICIES  # Configure when the model requires human approval before executing a command
-    --search  # Enable live web search. When enabled, the native Responses `web_search` tool is available to the model (no per‑call approval)
-    --no-alt-screen  # Disable alternate screen mode
-    --worktree  # Run the session in a new managed Git worktree
-    --no-daemon  # Run without the shared background server
+    prompt?: string                                      # Optional initial user prompt
+    ...codex-remote-flags
+    --strict-config                                           # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    --ask-for-approval(-a): string@$CODEX_APPROVAL_POLICIES   # When human approval is required
+    --search                                                  # Enable live native web_search tool
+    --no-alt-screen                                           # Run TUI inline, preserving scrollback
+    --no-daemon                                               # Run without the shared background server
+    ...codex-global-flags
 ]
 
-# Browse all agent sessions on the shared local app-server daemon
+# Open the agent command center to browse and switch sessions
 export extern "codex agents" [
-    --remote: string@none  # Connect the TUI to a remote app server endpoint
-    --remote-auth-token-env: string@env  # Name of the environment variable containing the bearer token to send to a remote app server websocket
-    --cd(-C): directory@cwd  # Use this directory for new tasks on a remote server
-    --no-alt-screen  # Disable alternate screen mode
-    ...codex-flags-1
-]
-
-# --help / --version instead of the usual arguments.
-export extern "codex exec" [
-  (
-      --help(-h)  # Print help (see more with '--help')
-    | --version(-V)  # Print version
-  )
+    ...codex-remote-flags
+    --no-daemon             # Run with an embedded app server
+    --cd(-C): directory@cwd # Working directory for new tasks on a remote server
+    --no-alt-screen         # Disable alternate screen mode
+    ...codex-global-flags
 ]
 
 # Run Codex non-interactively
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
 @at-most-one [--json --color]
-export extern "codex exec" [
-    prompt?: string@none  # Initial instructions for the agent. If not provided as an argument (or if `-` is used), instructions are read from stdin. If stdin is piped and a prompt is also provided, stdin is appended as a `<stdin>` block
-    ...codex-flags-3
-    --image(-i): list<path>  # Optional image(s) to attach to the initial prompt
-    --oss  # Use open-source provider
-    --local-provider: string@[lmstudio ollama]  # Specify which local provider to use (lmstudio or ollama). If not specified with --oss, will use config default or show selection
-    --profile(-p): string@codex-profiles.profile  # Layer $CODEX_HOME/<name>.config.toml on top of the base user config
-    --sandbox(-s): string@$CODEX_SANDBOX_MODES  # Select the sandbox policy to use when executing model-generated shell commands
-    --approve-for-me  # Route approval requests through automatic review using the workspace-write sandbox
-    --cd(-C): directory@cwd  # Tell the agent to use the specified directory as its working root
-    --add-dir*: directory  # Additional directories that should be writable alongside the primary workspace
-    --color: string@[always never auto]  # Specifies color settings for use in the output
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature (repeatable), like `-c features.<name>=true`
-    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature (repeatable), like `-c features.<name>=false`
+export extern "codex exec(e)" [
+    prompt?: string               # Instructions for the agent (`-` reads stdin)
+    ...codex-exec-flags
+    ...codex-shared-options
+    --color: string@[always never auto]  # ANSI color policy for human output
+    ...codex-global-flags
 ]
 
-# Resume a previous session by id or pick the most recent with --last
+# Print help or version for `codex exec`
+export extern "codex exec(e)" [
+    (
+        --help(-h)       # Print help
+        | --version(-V)  # Print version
+    )
+]
+
+# Resume a previous non-interactive session by id or `--last`
 @at-most-one [--last --all]
 export extern "codex exec resume" [
-    session_id?: string@codex-sessions-here.session  # Conversation/session id (UUID) or thread name. UUIDs take precedence if it parses. If omitted, use --last to pick the most recent recorded session
-    prompt?: string@none  # Prompt to send after resuming the session. If `-` is used, read from stdin
-    --last  # Resume the most recent recorded session (newest) without specifying an id
-    --all  # Show all sessions (disables cwd filtering)
-    --image(-i): list<path>  # Optional image(s) to attach to the prompt sent after resuming
-    ...codex-flags-3
-    ...codex-flags-1
+    session_id?: string@codex-sessions-here.session  # Session UUID or thread name
+    prompt?: string                             # Follow-up prompt (`-` reads stdin)
+    --last                                           # Resume the most recent recorded session
+    --all                                            # Disable cwd filtering when picking sessions
+    ...codex-exec-flags
+    --image(-i)*: list<path>                         # Attach image(s) to the prompt
+    ...codex-exec-turn-options
+    ...codex-global-flags
 ]
 
-# Fork a previous session by id into a new session
+# Fork a previous session by id into a new non-interactive session
 export extern "codex exec fork" [
-    session_id: string@codex-sessions.session  # Conversation/session id (UUID) or thread name to fork
-    prompt?: string@none  # Optional prompt to send after forking. If `-` is used, read from stdin
-    --image(-i): list<path>  # Optional image(s) to attach to the prompt sent after forking
-    ...codex-flags-3
-    ...codex-flags-1
+    session_id: string@codex-sessions.session  # Session UUID or thread name to fork
+    prompt?: string                       # Follow-up prompt (`-` reads stdin)
+    ...codex-exec-flags
+    --image(-i)*: list<path>                         # Attach image(s) to the prompt
+    ...codex-exec-turn-options
+    ...codex-global-flags
 ]
 
-# Run a code review against the current repository
+# Run a code review against the current repository via `codex exec`
+@requires [--title] [--commit]
 export extern "codex exec review" [
-    prompt?: string@none  # Custom review instructions. If `-` is used, read from stdin
-    --uncommitted  # Review staged, unstaged, and untracked changes
-    --base: string@codex-git-refs.ref(kind: branch)  # Review changes against the given base branch
-    --commit: string@codex-git-refs.ref(kind: commit)  # Review the changes introduced by a commit
-    --title: string@none  # Optional commit title to display in the review summary
-    ...codex-flags-3
-    ...codex-flags-1
+    prompt?: string                                # Custom review instructions (`-` reads stdin)
+    (
+        --uncommitted                                   # Review staged, unstaged, and untracked changes
+        | --base: string@codex-git-refs.ref(kind: branch)   # Review changes against base branch
+        | --commit: string@codex-git-refs.ref(kind: commit) # Review changes introduced by commit
+    )?
+    --title: string                                # Optional commit title for review summary
+    ...codex-exec-flags
+    ...codex-exec-turn-options
+    ...codex-global-flags
 ]
 
 # Run a code review non-interactively
+@requires [--title] [--commit]
 export extern "codex review" [
-    prompt?: string@none  # Custom review instructions. If `-` is used, read from stdin
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    --uncommitted  # Review staged, unstaged, and untracked changes
-    --base: string@codex-git-refs.ref(kind: branch)  # Review changes against the given base branch
-    --commit: string@codex-git-refs.ref(kind: commit)  # Review the changes introduced by a commit
-    --title: string@none  # Optional commit title to display in the review summary
-    ...codex-flags-1
+    prompt?: string                                # Custom review instructions (`-` reads stdin)
+    --strict-config                                     # Fail on unrecognized config.toml fields
+    --trust                                             # Save trust for this project and future chats
+    (
+        --uncommitted                                   # Review staged, unstaged, and untracked changes
+        | --base: string@codex-git-refs.ref(kind: branch)   # Review changes against base branch
+        | --commit: string@codex-git-refs.ref(kind: commit) # Review changes introduced by commit
+    )?
+    --title: string                                # Optional commit title for review summary
+    ...codex-global-flags
 ]
 
-# Manage login
+# Manage Codex authentication
+@at-most-one [--with-api-key --with-access-token --device-auth]
 export extern "codex login" [
-    --with-api-key  # Read the API key from stdin (e.g. `printenv OPENAI_API_KEY | codex login --with-api-key`)
-    --with-access-token  # Read the access token from stdin (e.g. `printenv CODEX_ACCESS_TOKEN | codex login --with-access-token`)
-    --api-key: string@none  # (deprecated) Previously accepted the API key directly; now exits with guidance to use --with-api-key
-    --device-auth  # Sign in with a device code (for machines without a browser)
-    --experimental_issuer: string@none  # EXPERIMENTAL: Use custom OAuth issuer base URL (advanced) Override the OAuth issuer base URL (advanced)
-    --experimental_client-id: string@none  # EXPERIMENTAL: Use custom OAuth client ID (advanced)
-    ...codex-flags-1
+    --with-api-key                      # Read OpenAI API key from stdin
+    --with-access-token                 # Read Codex access token from stdin
+    --api-key[=]: string           # Deprecated direct API key flag
+    --device-auth                       # Sign in with a device code (headless machines)
+    --experimental_issuer: string  # Custom OAuth issuer base URL
+    --experimental_client-id: string  # Custom OAuth client ID
+    ...codex-global-flags
 ]
 
-# Show login status
+# Show current login status
 export extern "codex login status" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Remove stored authentication credentials
 export extern "codex logout" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Manage external MCP servers for Codex
 export extern "codex mcp" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
+# List configured MCP servers
 export extern "codex mcp list" [
-    --json  # Output the configured servers as JSON
-    ...codex-flags-1
+    --json  # Output configured servers as JSON
+    ...codex-global-flags
 ]
 
+# Display configuration for a single MCP server
 export extern "codex mcp get" [
-    name: string@codex-mcp-servers.name  # Name of the MCP server to display
-    --json  # Output the server configuration as JSON
-    ...codex-flags-1
+    name: string@codex-mcp-servers.name  # Name of the MCP server
+    --json                               # Output server configuration as JSON
+    ...codex-global-flags
 ]
 
+# Register a stdio or streamable HTTP MCP server
+@requires [--bearer-token-env-var --oauth-client-id --oauth-client-secret --oauth-client-registration --oauth-resource] [--url]
+@requires [--oauth-client-secret] [--oauth-client-id]
 export extern "codex mcp add" [
-    name: string@none  # Name for the MCP server configuration
-    ...command: string@command  # Command to launch the MCP server. Use --url for a streamable HTTP server
-    --env*: codex-env-assign  # Environment variable for a stdio server, KEY=value (repeatable)
-    --url: string@none  # URL for a streamable HTTP MCP server
-    --bearer-token-env-var: string@env  # Optional environment variable to read for a bearer token. Only valid with streamable HTTP servers
-    --oauth-client-id: string@none  # Optional OAuth client identifier to use for this MCP server
-    --oauth-client-registration: string@[auto cimd dcr]  # OAuth client-registration strategy for the immediate login only
-    --oauth-resource: string@none  # Optional OAuth resource parameter to include during MCP login
-    ...codex-flags-1
+    name: string                                      # Name for the MCP server configuration
+    ...command: string@command                             # Command to launch a stdio MCP server
+    --env*: codex-env-assign                               # Environment variable for stdio server (KEY=VALUE)
+    --url: string                                     # URL for a streamable HTTP MCP server
+    --bearer-token-env-var: string@env                     # Env var holding bearer token for HTTP server
+    --oauth-client-id: string                         # Pre-registered OAuth client ID
+    --oauth-client-secret: string                     # Pre-registered OAuth client secret
+    --oauth-client-registration: string@[auto cimd dcr]    # OAuth client registration strategy
+    --oauth-resource: string                          # OAuth resource parameter during login
+    ...codex-global-flags
 ]
 
+# Remove a configured MCP server
 export extern "codex mcp remove" [
-    name: string@codex-mcp-servers.name  # Name of the MCP server configuration to remove
-    ...codex-flags-1
+    name: string@codex-mcp-servers.name  # Name of the MCP server to remove
+    ...codex-global-flags
 ]
 
+# Authenticate with an MCP server via OAuth
 export extern "codex mcp login" [
-    name: string@codex-mcp-servers.name  # Name of the MCP server to authenticate with oauth
-    --scopes: string@none  # Comma-separated list of OAuth scopes to request
-    --oauth-client-registration: string@[auto cimd dcr]  # OAuth client-registration strategy for this login only
-    ...codex-flags-1
+    name: string@codex-mcp-servers.name                  # Name of the MCP server
+    --no-browser                                         # Print authorization URL without opening a browser
+    --scopes: list<string>                          # Comma-separated OAuth scopes to request
+    --oauth-client-registration: string@[auto cimd dcr]  # OAuth client registration strategy
+    ...codex-global-flags
 ]
 
+# Remove stored OAuth credentials for an MCP server
 export extern "codex mcp logout" [
-    name: string@codex-mcp-servers.name  # Name of the MCP server to deauthenticate
-    ...codex-flags-1
+    name: string@codex-mcp-servers.name  # Name of the MCP server
+    ...codex-global-flags
 ]
 
 # Manage Codex plugins
 export extern "codex plugin" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Install a plugin from a configured marketplace snapshot
+# Install a plugin from a configured or remote marketplace
 export extern "codex plugin add" [
-    plugin: string@codex-marketplace-plugins.plugin  # Plugin selector to install: either PLUGIN@MARKETPLACE or PLUGIN with --marketplace
-    --marketplace(-m): string@codex-marketplaces.name  # Configured marketplace name to use when PLUGIN does not include @MARKETPLACE
-    --json  # Output install result as JSON
-    ...codex-flags-1
+    plugin: string@codex-marketplace-plugins.plugin    # PLUGIN@MARKETPLACE or PLUGIN with --marketplace
+    --marketplace(-m): string@codex-marketplaces.name  # Marketplace name when omitted from selector
+    --json                                             # Output install result as JSON
+    ...codex-global-flags
 ]
 
-# List plugins available from configured marketplace snapshots
+# List installed and available marketplace plugins
+@requires [--available] [--json]
 export extern "codex plugin list" [
-    --marketplace(-m): string@codex-marketplaces.name  # Only list plugins from this configured marketplace name
-    --json  # Output plugin list as JSON
-    --available  # Include uninstalled marketplace plugins in the JSON output
-    ...codex-flags-1
+    --marketplace(-m): string@codex-marketplaces.name  # Filter by marketplace name
+    --json                                             # Output plugin list as JSON
+    --available                                        # Include uninstalled marketplace plugins (with --json)
+    ...codex-global-flags
 ]
 
-# Add, list, upgrade, or remove configured plugin marketplaces
+# Manage configured plugin marketplaces
 export extern "codex plugin marketplace" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Add a local or Git marketplace to the configured marketplace sources
+# Add a local or Git plugin marketplace
 export extern "codex plugin marketplace add" [
-    source: string@none  # Marketplace source: a local path, owner/repo[@ref], HTTPS Git URL, or SSH Git URL
-    --ref: string@none  # Git ref to fetch for Git marketplace sources
-    --sparse*: string@none  # Sparse checkout path for Git marketplace sources. Can be repeated
-    --json  # Output add result as JSON
-    ...codex-flags-1
+    source: string     # Local path, owner/repo[@ref], or Git URL
+    --ref: string      # Git ref to fetch
+    --sparse*: string  # Sparse checkout path (repeatable)
+    --json                  # Output add result as JSON
+    ...codex-global-flags
 ]
 
-# List plugin marketplaces Codex is currently considering and their roots
+# List configured plugin marketplaces and their roots
 export extern "codex plugin marketplace list" [
     --json  # Output marketplace list as JSON
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Refresh configured Git marketplace snapshots
 export extern "codex plugin marketplace upgrade" [
-    marketplace_name?: string@codex-marketplaces.name  # Optional configured marketplace name to upgrade. Omit to upgrade all Git marketplaces
-    --json  # Output upgrade result as JSON
-    ...codex-flags-1
+    marketplace_name?: string@codex-marketplaces.name  # Marketplace to upgrade (omit for all)
+    --json                                             # Output upgrade result as JSON
+    ...codex-global-flags
 ]
 
-# Remove a configured marketplace source by name
+# Remove a configured plugin marketplace by name
 export extern "codex plugin marketplace remove" [
-    marketplace_name: string@codex-marketplaces.name  # Configured marketplace name to remove
-    --json  # Output remove result as JSON
-    ...codex-flags-1
+    marketplace_name: string@codex-marketplaces.name  # Configured marketplace to remove
+    --json                                            # Output remove result as JSON
+    ...codex-global-flags
 ]
 
-# Remove an installed plugin from local config and cache
+# Uninstall a plugin and clear its local cache
 export extern "codex plugin remove" [
-    plugin: string@codex-plugins.plugin  # Plugin selector to remove: either PLUGIN@MARKETPLACE or PLUGIN with --marketplace
-    --marketplace(-m): string@codex-marketplaces.name  # Marketplace name to use when PLUGIN does not include @MARKETPLACE
-    --json  # Output remove result as JSON
-    ...codex-flags-1
+    plugin: string@codex-plugins.plugin                # PLUGIN@MARKETPLACE or PLUGIN with --marketplace
+    --marketplace(-m): string@codex-marketplaces.name  # Marketplace name when omitted from selector
+    --json                                             # Output remove result as JSON
+    ...codex-global-flags
 ]
 
-# Start Codex as an MCP server (stdio)
+# Start Codex as an MCP server over stdio
 export extern "codex mcp-server" [
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    ...codex-flags-1
+    --strict-config  # Fail on unrecognized config.toml fields
+    ...codex-global-flags
 ]
 
-# [experimental] Run the app server or related tooling
+# Run the experimental Codex app server or protocol tooling
 export extern "codex app-server" [
-    --code-mode-host: string@none  # Connect to a remote code-mode host instead of starting a local host
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    --listen: string@none  # Transport endpoint URL. Supported values: `stdio://` (default), `unix://`, `unix://PATH`, `ws://IP:PORT`, `off`
-    --stdio  # Use stdio as the transport (equivalent to `--listen stdio://`)
-    --remote-control  # Enable remote control for this app-server process without changing persistence
-    --analytics-default-enabled  # Controls whether analytics are enabled by default
-    --ws-auth: string@[capability-token signed-bearer-token]  # Websocket auth mode for non-loopback listeners
-    --ws-token-file: path  # Absolute path to the capability-token file
-    --ws-token-sha256: string@none  # Hex-encoded SHA-256 digest of the capability token
-    --ws-shared-secret-file: path  # Absolute path to the shared secret file for signed JWT bearer tokens
-    --ws-issuer: string@none  # Expected issuer for signed JWT bearer tokens
-    --ws-audience: string@none  # Expected audience for signed JWT bearer tokens
-    --ws-max-clock-skew-seconds: int@none  # Maximum clock skew when validating signed JWT bearer tokens
-    ...codex-flags-1
+    --print-startup-config                                     # Validate the configuration and print the requirements as JSON
+    --startup-client-info: string                              # ClientInfo JSON for configuration and auth requests
+    --startup-sign-out                                         # Sign out before loading fresh startup requirements
+    --cloud-skills-snapshot: path                              # Load frozen cloud skills from JSON snapshot
+    --code-mode-host: string                              # Connect to a remote code-mode host
+    --strict-config                                            # Fail on unrecognized config.toml fields
+    (
+        --listen: string                                  # Transport URL (stdio://, unix://, ws://IP:PORT, off)
+        | --stdio                                              # Use stdio transport (same as --listen stdio://)
+    )?
+    --remote-control                                           # Enable remote control for this process
+    --analytics-default-enabled                                # Enable analytics by default
+    --ws-auth: string@[capability-token signed-bearer-token]   # WebSocket auth mode for non-loopback listeners
+    --ws-token-file: path                                      # Path to capability-token file
+    --ws-token-sha256: string                             # Hex SHA-256 digest of capability token
+    --ws-shared-secret-file: path                              # Path to JWT shared secret file
+    --ws-issuer: string                                   # Expected JWT issuer
+    --ws-audience: string                                 # Expected JWT audience
+    --ws-max-clock-skew-seconds: int                      # Maximum JWT clock skew in seconds
+    ...codex-global-flags
 ]
 
-# Manage the local app-server daemon
+# Manage the local app-server background daemon
 export extern "codex app-server daemon" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Install durable local app-server management for SSH-driven use
 export extern "codex app-server daemon bootstrap" [
-    --remote-control  # Launch the managed app-server with remote control enabled
-    ...codex-flags-1
+    --remote-control  # Launch managed app-server with remote control enabled
+    ...codex-global-flags
 ]
 
-# Start the local app server daemon if it is not already running
+# Start the local app-server daemon if not running
 export extern "codex app-server daemon start" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Restart the local app server daemon
+# Restart the local app-server daemon
 export extern "codex app-server daemon restart" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Enable remote control for future starts and a currently running managed daemon
+# Update the managed app-server daemon package
+@requires [--yes] [--from-cli]
+export extern "codex app-server daemon update" [
+    --from-cli  # Copy and pin this CLI binary package
+    --yes(-y)   # Replace daemon package without interactive confirmation
+    ...codex-global-flags
+]
+
+# Enable remote control for future starts and running daemon
 export extern "codex app-server daemon enable-remote-control" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Disable remote control for future starts and a currently running managed daemon
+# Disable remote control for future starts and running daemon
 export extern "codex app-server daemon disable-remote-control" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Stop the local app server daemon
+# Stop the local app-server daemon
 export extern "codex app-server daemon stop" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Print local CLI and running app-server versions as JSON
 export extern "codex app-server daemon version" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# [internal] Run the detached pid-backed standalone updater loop
+# Internal detached pid-backed updater loop
 export extern "codex app-server daemon pid-update-loop" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Proxy stdio bytes to the running app-server control socket
+# Proxy stdio bytes to the running app-server Unix domain control socket
 export extern "codex app-server proxy" [
-    --sock: path  # Path to the app-server Unix domain socket to connect to
-    ...codex-flags-1
+    --sock: path  # Unix domain socket path
+    ...codex-global-flags
 ]
 
-# [experimental] Generate TypeScript bindings for the app server protocol
+# Generate TypeScript bindings for the app-server protocol
 export extern "codex app-server generate-ts" [
-    --out(-o): path  # Output directory where .ts files will be written
-    --prettier(-p): path  # Optional path to the Prettier executable to format generated files
-    --experimental  # Include experimental methods and fields in the generated output
-    ...codex-flags-1
+    --out(-o): directory  # Output directory for generated .ts files
+    --prettier(-p): path  # Optional Prettier binary to format output
+    --experimental        # Include experimental protocol methods and fields
+    ...codex-global-flags
 ]
 
-# [experimental] Generate JSON Schema for the app server protocol
+# Generate JSON Schema bundle for the app-server protocol
 export extern "codex app-server generate-json-schema" [
-    --out(-o): path  # Output directory where the schema bundle will be written
-    --experimental  # Include experimental methods and fields in the generated output
-    ...codex-flags-1
+    --out(-o): directory  # Output directory for generated JSON Schema bundle
+    --experimental        # Include experimental protocol methods and fields
+    ...codex-global-flags
 ]
 
-# [internal] Generate internal JSON Schema artifacts for Codex tooling
+# Generate internal JSON Schema artifacts for Codex tooling
 export extern "codex app-server generate-internal-json-schema" [
-    --out(-o): path  # Output directory where internal JSON Schema artifacts will be written
-    ...codex-flags-1
+    --out(-o): directory  # Output directory for internal JSON Schema artifacts
+    ...codex-global-flags
 ]
 
-# [experimental] Manage the app-server daemon with remote control enabled
+# Manage the app-server daemon with remote control enabled
 export extern "codex remote-control" [
-    --json  # Emit machine-readable JSON
-    ...codex-flags-1
+    --json       # Emit machine-readable JSON
+    --no-daemon  # Run an embedded app-server in the foreground
+    ...codex-global-flags
 ]
 
 # Start the app-server daemon with remote control enabled
 export extern "codex remote-control start" [
     --json  # Emit machine-readable JSON
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Stop the app-server daemon
+# Stop the remote-control app-server daemon
 export extern "codex remote-control stop" [
     --json  # Emit machine-readable JSON
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Create and print a short-lived manual pairing code
 export extern "codex remote-control pair" [
     --json  # Emit machine-readable JSON
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
 # Generate shell completion scripts
 export extern "codex completion" [
-    shell?: string@[bash elvish fish powershell zsh nushell]  # Shell to generate completions for
-    ...codex-flags-1
+    shell?: string@[bash elvish fish powershell zsh nushell]  # Target shell (default bash)
+    ...codex-global-flags
 ]
 
 # Update Codex to the latest version
 export extern "codex update" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Diagnose local Codex installation, config, auth, and runtime health
+# Diagnose local Codex installation, config, auth, network, and runtime health
 export extern "codex doctor" [
-    --json  # Emit a redacted machine-readable report
-    --summary  # Only show grouped check rows and the final count summary
-    --all  # Expand long lists in detailed human output
-    --no-color  # Disable ANSI color in human output
-    --ascii  # Use ASCII status labels and separators in human output
-    ...codex-flags-1
+    --json          # Emit redacted machine-readable JSON report
+    --network-only  # Run only config, network, provider HTTP, and WebSocket checks
+    --summary       # Show grouped check rows and final summary counts only
+    --all           # Expand long lists in human-readable output
+    --no-color      # Disable ANSI color in human-readable output
+    --ascii         # Use ASCII status labels and separators
+    ...codex-global-flags
 ]
 
-# Run commands within a Codex-provided sandbox
+# Run commands within a Codex-provided OS sandbox
 export extern "codex sandbox" [
-    ...command: string@command  # Full command args to run under the Linux sandbox
-    --sandbox-state-json: string@none  # JSON value from `codex/sandbox-state-meta` to apply directly
-    --sandbox-state-readable-root*: directory  # Add a readable root to the supplied sandbox state. Repeat for multiple roots
-    --sandbox-state-disable-network  # Disable direct network access in the supplied sandbox state
-    --permission-profile(-P): string@none  # Named permissions profile to apply from the active configuration stack
-    --profile(-p): string@codex-profiles.profile  # Layer $CODEX_HOME/<name>.config.toml on top of the base user config
-    --cd(-C): directory@cwd  # Working directory used for profile resolution and command execution
-    --include-managed-config  # Include managed requirements while resolving an explicit permissions profile
-    ...codex-flags-1
+    ...command: string@command                 # Command and arguments to execute inside sandbox
+    --sandbox-state-json: string          # Direct `codex/sandbox-state-meta` JSON payload
+    --sandbox-state-readable-root*: directory  # Additional readable root directory (repeatable)
+    --sandbox-state-disable-network            # Disable direct network access in sandbox
+    --permission-profile(-P): string      # Named permissions profile from configuration
+    --profile(-p): string@codex-profiles.profile  # Layer $CODEX_HOME/<name>.config.toml
+    --cd(-C): directory@cwd                    # Working directory for profile resolution and execution
+    --include-managed-config                   # Include managed requirements when resolving profile
+    --allow-unix-socket*: path                 # Let the command bind and connect Unix sockets under this path
+    --log-denials                              # Print the sandbox denials after the command exits (macOS)
+    ...codex-global-flags
 ]
 
-# Debugging tools
+# Uninstall local Codex sandbox helper artifacts
+export extern "codex sandbox uninstall" [
+    ...codex-global-flags
+]
+
+# Debugging and inspection utilities
 export extern "codex debug" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Render the raw model catalog as JSON
+# Render the model catalog as JSON
 export extern "codex debug models" [
-    --bundled  # Skip refresh and dump only the bundled catalog shipped with this binary
-    ...codex-flags-1
+    --bundled  # Dump only the bundled catalog without refreshing
+    ...codex-global-flags
 ]
 
-# Tooling: helps debug the app server
+# Debug utilities for the app server
 export extern "codex debug app-server" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
+# Send a V2 user message directly to the app server
 export extern "codex debug app-server send-message-v2" [
-    user_message: string@none  # The message to send
-    ...codex-flags-1
+    user_message: string  # Message text to send
+    ...codex-global-flags
 ]
 
 # Render the model-visible prompt input list as JSON
 export extern "codex debug prompt-input" [
-    prompt?: string@none  # Optional user prompt to append after session context
-    --image(-i): list<path>  # Optional image(s) to attach to the user prompt
-    ...codex-flags-1
+    prompt?: string      # Optional user prompt appended after session context
+    --image(-i)*: list<path>  # Attach image(s) to the prompt
+    ...codex-global-flags
 ]
 
 # Replay a rollout trace bundle and write reduced state JSON
 export extern "codex debug trace-reduce" [
-    trace_bundle: path  # Trace bundle directory containing manifest.json and trace.jsonl
-    --output(-o): path  # Output path for reduced RolloutTrace JSON. Defaults to TRACE_BUNDLE/state.json
-    ...codex-flags-1
+    trace_bundle: directory  # Trace bundle directory with manifest.json and trace.jsonl
+    --output(-o): path       # Output path for reduced state JSON
+    ...codex-global-flags
 ]
 
-# Internal: reset local memory state for a fresh start
+# Reset local memory state for a fresh start
 export extern "codex debug clear-memories" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Execpolicy tooling
+# Execpolicy evaluation utilities
 export extern "codex execpolicy" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Check execpolicy files against a command
+# Check execpolicy `.rules` files against a command invocation
 export extern "codex execpolicy check" [
-    ...command: string@command  # Command tokens to check against the policy
-    --rules(-r)*: path  # Paths to execpolicy rule files to evaluate (repeatable)
-    --pretty  # Pretty-print the JSON output
-    --resolve-host-executables  # Resolve absolute program paths against basename rules, gated by any `host_executable()` definitions in the loaded policy files
-    ...codex-flags-1
+    ...command: string@command  # Command tokens to evaluate against policy
+    --rules(-r)*: path          # Execpolicy `.rules` file paths (repeatable)
+    --pretty                    # Pretty-print JSON output
+    --resolve-host-executables  # Match absolute program paths against basename rules
+    ...codex-global-flags
 ]
 
-# Apply the latest diff produced by Codex agent as a `git apply` to your local working tree
+# Apply the latest diff produced by a Codex task via `git apply`
 export extern "codex apply" [
-    task_id: string@none  # The Codex task whose diff to apply
-    ...codex-flags-1
+    task_id: string  # Codex task identifier
+    ...codex-global-flags
 ]
 
-# --help / --version instead of the usual arguments.
+# Print help or version for `codex resume`
 export extern "codex resume" [
-  (
-      --help(-h)  # Print help (see more with '--help')
-    | --version(-V)  # Print version
-  )
+    (
+        --help(-h)       # Print help
+        | --version(-V)  # Print version
+    )
 ]
 
-# Resume a previous interactive session (picker by default; use --last to continue the most recent)
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --ask-for-approval]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
-@at-most-one [--approve-for-me --ask-for-approval]
+# Resume a previous interactive session (picker by default, or `--last`)
+@at-most-one [--ask-for-approval --approve-for-me --not-so-yolo --dangerously-bypass-approvals-and-sandbox --yolo]
 @at-most-one [--last --all]
 export extern "codex resume" [
-    session_id?: string@codex-sessions-here.session  # Session id (UUID) or session name. UUIDs take precedence if it parses. If omitted, use --last to pick the most recent recorded session
-    prompt?: string@none  # Optional user prompt to start the session
-    --last  # Continue the most recent session without showing the picker
-    --all  # Show all sessions (disables cwd filtering and shows CWD column)
-    --include-non-interactive  # Include non-interactive sessions in the resume picker and --last selection
-    ...codex-flags-2
-    --ask-for-approval(-a): string@$CODEX_APPROVAL_POLICIES  # Configure when the model requires human approval before executing a command
-    --search  # Enable live web search. When enabled, the native Responses `web_search` tool is available to the model (no per‑call approval)
-    --no-alt-screen  # Disable alternate screen mode
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature (repeatable), like `-c features.<name>=true`
-    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature (repeatable), like `-c features.<name>=false`
+    session_id?: string@codex-sessions-here.session          # Session UUID or name
+    prompt?: string                                     # Optional prompt to send on resume
+    --last                                                   # Continue the most recent session directly
+    --all                                                    # Show sessions across all directories
+    --include-non-interactive                                # Include non-interactive threads
+    ...codex-remote-flags
+    --strict-config                                          # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    --ask-for-approval(-a): string@$CODEX_APPROVAL_POLICIES  # When human approval is required
+    --search                                                 # Enable live native web_search tool
+    --no-alt-screen                                          # Run TUI inline, preserving scrollback
+    --no-daemon                                              # Run without the shared background server
+    ...codex-global-flags
 ]
 
-# Queue a message for an existing session
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
+# Queue a message for an existing session thread
 export extern "codex queue" [
-    --thread*: string@codex-sessions.session  # Session UUID or exact session name
-    --message: string@none  # Message text to queue
-    ...codex-flags-2
-    ...codex-flags-1
+    --thread: string@codex-sessions.session  # Session UUID or exact session name
+    --message: string                   # Non-empty message text to queue
+    --resume                                 # Try resuming the thread after queueing
+    ...codex-remote-flags
+    --strict-config                          # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    ...codex-global-flags
 ]
 
 # Archive a saved session by id or session name
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
 export extern "codex archive" [
-    target: string@codex-sessions.session(archived: "0")  # Session id (UUID) or session name. UUIDs take precedence if it parses
-    ...codex-flags-2
-    ...codex-flags-1
+    target: string@codex-sessions.session(archived: "0")  # Unarchived session UUID or name
+    ...codex-remote-flags
+    --strict-config                                       # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    ...codex-global-flags
 ]
 
 # Permanently delete a saved session by id or session name
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
 export extern "codex delete" [
-    target: string@codex-sessions.session  # Session id (UUID) or session name. UUIDs take precedence if it parses
-    ...codex-flags-2
-    ...codex-flags-1
-    --force  # Delete without prompting. SESSION must be a UUID
+    target: string@codex-sessions.session  # Session UUID or name
+    --force                                # Delete without prompting (target must be a UUID)
+    ...codex-remote-flags
+    --strict-config                        # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    ...codex-global-flags
 ]
 
-# Inspect or migrate legacy local sessions to paginated thread history
+# Inspect or migrate legacy local session rollouts to paginated thread history
 export extern "codex migrate-rollouts" [
-    --apply  # Publish the migration. Without this flag the command only reports eligible sessions
-    --thread*: string@codex-sessions.session  # Restrict inspection or migration to one or more thread IDs
-    --max-mib-per-second: int@none  # Limit aggregate rollout read and write throughput, in MiB per second
-    --json  # Emit the complete per-thread report as JSON
-    --verbose  # Print one line for every inspected rollout
-    ...codex-flags-1
+    --apply                          # Publish the migration (default is dry-run report)
+    --thread*: string@codex-sessions.session  # Restrict to specific thread IDs
+    --max-mib-per-second: int   # Throughput cap in MiB/s
+    --json                           # Emit complete per-thread report as JSON
+    --verbose                        # Print one line per inspected rollout
+    ...codex-global-flags
 ]
 
 # Unarchive a saved session by id or session name
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
 export extern "codex unarchive" [
-    target: string@codex-sessions.session(archived: "1")  # Session id (UUID) or session name. UUIDs take precedence if it parses
-    ...codex-flags-2
-    ...codex-flags-1
+    target: string@codex-sessions.session(archived: "1")  # Archived session UUID or name
+    ...codex-remote-flags
+    --strict-config                                       # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    ...codex-global-flags
 ]
 
-# --help / --version instead of the usual arguments.
+# Print help or version for `codex fork`
 export extern "codex fork" [
-  (
-      --help(-h)  # Print help (see more with '--help')
-    | --version(-V)  # Print version
-  )
+    (
+        --help(-h)       # Print help
+        | --version(-V)  # Print version
+    )
 ]
 
-# Fork a previous interactive session (picker by default; use --last to fork the most recent)
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --sandbox]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --ask-for-approval]
-@at-most-one [--dangerously-bypass-approvals-and-sandbox --approve-for-me]
-@at-most-one [--approve-for-me --ask-for-approval]
+# Fork a previous interactive session into a new thread
+@at-most-one [--ask-for-approval --approve-for-me --not-so-yolo --dangerously-bypass-approvals-and-sandbox --yolo]
 @at-most-one [--last --all]
 export extern "codex fork" [
-    session_id?: string@codex-sessions-here.session  # Conversation/session id (UUID). When provided, forks this session. If omitted, use --last to pick the most recent recorded session
-    prompt?: string@none  # Optional user prompt to start the session
-    --last  # Fork the most recent session without showing the picker
-    --all  # Show all sessions (disables cwd filtering and shows CWD column)
-    ...codex-flags-2
-    --ask-for-approval(-a): string@$CODEX_APPROVAL_POLICIES  # Configure when the model requires human approval before executing a command
-    --search  # Enable live web search. When enabled, the native Responses `web_search` tool is available to the model (no per‑call approval)
-    --no-alt-screen  # Disable alternate screen mode
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature (repeatable), like `-c features.<name>=true`
-    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature (repeatable), like `-c features.<name>=false`
+    session_id?: string@codex-sessions-here.session          # Session UUID to fork
+    prompt?: string                                     # Optional prompt to send on fork
+    --last                                                   # Fork the most recent session directly
+    --all                                                    # Show sessions across all directories
+    ...codex-remote-flags
+    --strict-config                                          # Fail on unrecognized config.toml fields
+    ...codex-shared-options
+    --ask-for-approval(-a): string@$CODEX_APPROVAL_POLICIES  # When human approval is required
+    --search                                                 # Enable live native web_search tool
+    --no-alt-screen                                          # Run TUI inline, preserving scrollback
+    --no-daemon                                              # Run without the shared background server
+    ...codex-global-flags
 ]
 
-# --help / --version instead of the usual arguments.
+# Browse and apply tasks from Codex Cloud
 export extern "codex cloud" [
-  (
-      --help(-h)  # Print help (see more with '--help')
-    | --version(-V)  # Print version
-  )
-]
-
-# [EXPERIMENTAL] Browse tasks from Codex Cloud and apply changes locally
-export extern "codex cloud" [
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --enable*: string@codex-features.feature(enabled: false)  # Enable a feature (repeatable), like `-c features.<name>=true`
-    --disable*: string@codex-features.feature(enabled: true)  # Disable a feature (repeatable), like `-c features.<name>=false`
+    --version(-V)  # Print version
+    ...codex-global-flags
 ]
 
 # Submit a new Codex Cloud task without launching the TUI
 export extern "codex cloud exec" [
-    query?: string@none  # Task prompt to run in Codex Cloud
-    --env: string@none  # Target environment identifier (see `codex cloud` to browse)
-    --attempts: int@none  # Number of assistant attempts (best-of-N)
-    --branch: string@none  # Git branch to run in Codex Cloud (defaults to current branch)
-    ...codex-flags-1
+    query?: string                              # Task prompt to run in Codex Cloud
+    --env: string                               # Target Cloud environment ID
+    --attempts: int                             # Best-of-N assistant attempts
+    --branch: string@codex-git-refs.ref(kind: branch)  # Git branch to run in Codex Cloud
+    ...codex-global-flags
 ]
 
 # Show the status of a Codex Cloud task
 export extern "codex cloud status" [
-    task_id: string@none  # Codex Cloud task identifier to inspect
-    ...codex-flags-1
+    task_id: string  # Codex Cloud task identifier
+    ...codex-global-flags
 ]
 
 # List Codex Cloud tasks
 export extern "codex cloud list" [
-    --env: string@none  # Filter tasks by environment identifier
-    --limit: int@none  # Maximum number of tasks to return (1-20)
-    --cursor: string@none  # Pagination cursor returned by a previous call
-    --json  # Emit JSON instead of plain text
-    ...codex-flags-1
+    --env: string     # Filter tasks by environment ID
+    --limit: int      # Maximum tasks to return (1-20)
+    --cursor: string  # Pagination cursor
+    --json                 # Emit JSON instead of plain text
+    ...codex-global-flags
 ]
 
 # Apply the diff for a Codex Cloud task locally
 export extern "codex cloud apply" [
-    task_id: string@none  # Codex Cloud task identifier to apply
-    --attempt: int@none  # Attempt number to apply (1-based)
-    ...codex-flags-1
+    task_id: string  # Codex Cloud task identifier
+    --attempt: int   # 1-based attempt number to apply
+    ...codex-global-flags
 ]
 
 # Show the unified diff for a Codex Cloud task
 export extern "codex cloud diff" [
-    task_id: string@none  # Codex Cloud task identifier to display
-    --attempt: int@none  # Attempt number to display (1-based)
-    ...codex-flags-1
+    task_id: string  # Codex Cloud task identifier
+    --attempt: int   # 1-based attempt number to display
+    ...codex-global-flags
 ]
 
-# Internal: run the responses API proxy
+# Internal responses API HTTP proxy
 export extern "codex responses-api-proxy" [
-    --port: int@none  # Port to listen on. If not set, an ephemeral port is used
-    --server-info: path  # Path to a JSON file to write startup info (single line). Includes {"port": <u16>}
-    --http-shutdown  # Enable HTTP shutdown endpoint at GET /shutdown
-    --upstream-url: string@none  # Absolute URL the proxy should forward requests to (defaults to OpenAI)
-    --dump-dir: path  # Directory where request/response dumps should be written as JSON
-    ...codex-flags-1
+    --port: int           # Port to listen on (ephemeral when omitted)
+    --server-info: path        # Path to write single-line startup JSON
+    --http-shutdown            # Enable `GET /shutdown` endpoint
+    --upstream-url: string  # Upstream base URL to forward requests to
+    --dump-dir: directory      # Directory for JSON request/response dumps
+    --github-oidc              # Authenticate with GitHub Actions workload identity (token on stdin)
+    --github-oidc-request-url: string  # ACTIONS_ID_TOKEN_REQUEST_URL of the runner
+    --oidc-audience: string    # Audience of the OpenAI workload identity provider
+    --identity-provider-id: string  # OpenAI workload identity provider id
+    --service-account-id: string    # OpenAI service account id
+    ...codex-global-flags
 ]
 
-# Internal: relay stdio to a Unix domain socket
+# Internal stdio-to-Unix-domain-socket relay
 export extern "codex stdio-to-uds" [
-    socket_path: path  # Path to the Unix domain socket to connect to
-    ...codex-flags-1
+    socket_path: path  # Unix domain socket to connect to
+    ...codex-global-flags
 ]
 
-# [EXPERIMENTAL] Run the standalone exec-server service
+# Run the standalone exec-server service
 export extern "codex exec-server" [
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    --concurrent-requests: int@none  # Maximum number of requests to process concurrently on each connection
-    --listen: string@none  # Transport endpoint URL. Supported values: `ws://IP:PORT` (default), `stdio`, `stdio://`
-    --remote: string@none  # Register this exec-server as a remote environment using the given base URL
-    --environment-id: string@none  # Environment id to attach to when registering remotely
-    --name: string@none  # Human-readable environment name
-    --use-agent-identity-auth  # Use Agent Identity auth from CODEX_ACCESS_TOKEN for remote registration
-    --exit-on-stdin-close  # Exit when the parent-owned standard-input pipe closes
-    ...codex-flags-1
+    --strict-config                 # Fail on unrecognized config.toml fields
+    --concurrent-requests: int # Max concurrent requests per connection
+    --listen: string           # Transport URL (`ws://IP:PORT`, `stdio`, `stdio://`)
+    --remote: string           # Base URL to register as a remote environment
+    --environment-id: string   # Environment ID when registering remotely
+    --name: string             # Human-readable environment name
+    --use-agent-identity-auth       # Authenticate with CODEX_ACCESS_TOKEN Agent Identity
+    --remote-transport: string@[noise direct]  # Transport of the remote executor connection (default noise)
+    --registration-bearer-stdin     # Read one registration bearer from stdin
+    --executor-credential-stdin     # Read rotating executor credentials from stdin
+    --aws-sigv4                     # Sign registration and handshake requests with AWS SigV4
+    --aws-profile: string           # AWS profile for SigV4
+    --aws-region: string            # AWS signing region
+    --aws-service: string           # AWS signing service (default execute-api)
+    --linux-sandbox-pid-namespace: string@[isolate inherit]  # Linux PID namespace (default isolate)
+    --linux-sandbox-transparent-tcp # Route sandboxed TCP through the SOCKS proxy (Linux)
+    --tcp-upstream-proxy: string    # HTTP CONNECT proxy for raw TCP, host:port
+    --proxy-private-ips-via-upstream  # Let private IP destinations use the upstream proxy
+    --chatgpt-token-stdin           # Read a ChatGPT access token from stdin
+    --chatgpt-account-id: string    # ChatGPT account id
+    --ws-auth: string@[capability-token signed-bearer-token]  # WebSocket auth mode
+    --ws-token-file: path           # Capability-token file
+    --ws-token-sha256: string       # Hex SHA-256 digest of the capability token
+    --ws-shared-secret-file: path   # Shared secret file for signed JWT bearer tokens
+    --ws-issuer: string             # Expected JWT issuer
+    --ws-audience: string           # Expected JWT audience
+    --ws-max-clock-skew-seconds: int  # Maximum JWT clock skew in seconds
+    --exit-on-stdin-close           # Exit when parent stdin pipe closes
+    ...codex-global-flags
 ]
 
 # Register an existing WebSocket exec-server as a remote environment
 export extern "codex exec-server forward" [
-    --connect: string@none  # Destination exec-server WebSocket URL
-    --strict-config  # Error out when config.toml contains fields that are not recognized by this version of Codex
-    --remote: string@none  # Register this exec-server as a remote environment using the given base URL
-    --environment-id: string@none  # Environment id to attach to when registering remotely
-    --name: string@none  # Human-readable environment name
-    --use-agent-identity-auth  # Use Agent Identity auth from CODEX_ACCESS_TOKEN for remote registration
-    --exit-on-stdin-close  # Exit when the parent-owned standard-input pipe closes
-    ...codex-flags-1
+    --connect: string          # Destination exec-server WebSocket URL
+    --strict-config                 # Fail on unrecognized config.toml fields
+    --remote: string           # Base URL to register as a remote environment
+    --environment-id: string   # Environment ID when registering remotely
+    --name: string             # Human-readable environment name
+    --use-agent-identity-auth       # Authenticate with CODEX_ACCESS_TOKEN Agent Identity
+    --remote-transport: string@[noise direct]  # Transport of the remote executor connection (default noise)
+    --registration-bearer-stdin     # Read one registration bearer from stdin
+    --executor-credential-stdin     # Read rotating executor credentials from stdin
+    --aws-sigv4                     # Sign registration and handshake requests with AWS SigV4
+    --aws-profile: string           # AWS profile for SigV4
+    --aws-region: string            # AWS signing region
+    --aws-service: string           # AWS signing service (default execute-api)
+    --linux-sandbox-pid-namespace: string@[isolate inherit]  # Linux PID namespace (default isolate)
+    --linux-sandbox-transparent-tcp # Route sandboxed TCP through the SOCKS proxy (Linux)
+    --tcp-upstream-proxy: string    # HTTP CONNECT proxy for raw TCP, host:port
+    --proxy-private-ips-via-upstream  # Let private IP destinations use the upstream proxy
+    --exit-on-stdin-close           # Exit when parent stdin pipe closes
+    ...codex-global-flags
 ]
 
-# Inspect feature flags
+# Inspect and toggle feature flags in `config.toml`
 export extern "codex features" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# List known features with their stage and effective state
+# List known feature flags with their stage and effective state
 export extern "codex features list" [
-    ...codex-flags-1
+    ...codex-global-flags
 ]
 
-# Enable a feature in config.toml
+# Enable a feature flag in `config.toml`
 export extern "codex features enable" [
-    feature: string@codex-features.feature(enabled: false)  # Feature key to update (for example: unified_exec)
-    ...codex-flags-1
+    feature: string@codex-features.feature(enabled: false)  # Feature key to enable
+    ...codex-global-flags
 ]
 
-# Disable a feature in config.toml
+# Disable a feature flag in `config.toml`
 export extern "codex features disable" [
-    feature: string@codex-features.feature(enabled: true)  # Feature key to update (for example: unified_exec)
-    ...codex-flags-1
+    feature: string@codex-features.feature(enabled: true)  # Feature key to disable
+    ...codex-global-flags
 ]
 
-# Print this message or the help of the given subcommand(s)
+# Show help for Codex or a subcommand
 export extern "codex help" [
-    ...command: string@[agents exec review login logout mcp plugin app-server remote-control app completion update doctor sandbox debug apply resume queue archive delete migrate-rollouts migrate-nfs-db unarchive fork cloud exec-server features mcp-server execpolicy responses-api-proxy stdio-to-uds]  # Subcommand to show help for
+    ...command: string@[agents exec review login logout mcp plugin app-server remote-control app completion update doctor sandbox debug apply resume queue archive delete migrate-rollouts migrate-nfs-db unarchive fork cloud exec-server features mcp-server execpolicy responses-api-proxy stdio-to-uds]  # Subcommand path
 ]
 
-# Launch the Desktop app (opens the app installer if missing)
+# Launch the Codex Desktop app (macOS and Windows)
 export extern "codex app" [
-    path?: path  # Workspace path to open
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --help(-h)  # Print help
+    workspace?: path  # Workspace directory or file to open
+    --download-url: string  # Use this installer download URL
+    ...codex-global-flags
 ]
 
-# [experimental] Migrate configured SQLite databases to DELETE mode in place
+# Migrate configured SQLite databases from WAL to DELETE mode in place
 export extern "codex migrate-nfs-db" [
-    --config(-c)*: codex-config-override  # Override a config.toml value, key=value (dotted keys reach nested tables; the value is parsed as TOML)
-    --staging-dir: path  # Directory with room for the database and WAL files
-    --help(-h)  # Print help
+    --staging-dir: directory  # Local staging directory for database and WAL files
+    ...codex-global-flags
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

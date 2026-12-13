@@ -1,53 +1,80 @@
-# Completions for loco, the Loco app generator, written in the completion language.
-#
-# Everything is static: the options of `loco new` and their values follow `loco --help`.
+# Completions for loco, the Loco app generator, in the completion language.
+# Load with `use loco-completions.nu *`.
 
-const loco_log_levels = [
-    [value description];
-    [off "No logging"]
-    [error "Errors only (the default)"]
-    [warn "Warnings and errors"]
-    [info "Informational messages"]
-    [debug "Debugging messages"]
-    [trace "Everything"]
-]
+# --- Sources --------------------------------------------------------------------------------------
 
-const loco_commands = [
-    [value description];
-    [new "Create a new Loco app"]
-    [help "Print the help of loco or a subcommand"]
+const LOCO_LOG_LEVELS = {
+    off: "No logging"
+    error: "Errors only (default)"
+    warn: "Warnings and errors"
+    info: "Informational messages"
+    debug: "Debugging messages"
+    trace: "Everything"
+}
+
+const LOCO_DB_OPTIONS = {
+    sqlite: "SQLite"
+    postgres: "PostgreSQL"
+    none: "No database"
+}
+
+const LOCO_BG_OPTIONS = {
+    async: "In-process async tasks (default)"
+    queue: "Standalone workers, through a queue"
+    blocking: "Run tasks in the foreground"
+    none: "No background jobs"
+}
+
+const LOCO_ASSETS_OPTIONS = {
+    serverside: "Server-side rendered views and static assets"
+    clientside: "A client-side frontend app"
+    none: "No assets"
+}
+
+const LOCO_OS_OPTIONS = {
+    linux: "Linux (default)"
+    macos: "macOS"
+    windows: "Windows"
+}
+
+const LOCO_COMMANDS = {
+    new: "Create a new Loco app"
+    help: "Print help for loco or a subcommand"
+}
+
+# --- loco -----------------------------------------------------------------------------------------
+
+# Print help or version information.
+export extern loco [
+    (
+        --help(-h)  # Print help
+        | --version(-V)  # Print version
+    )
 ]
 
 # Generate Loco apps.
+@global [--log]
 export extern loco [
-    --log(-l): string@$loco_log_levels  # Verbosity level
-]
-
-# Print help or the version.
-export extern loco [
-    (
-        --help(-h)       # Print help
-        | --version(-V)  # Print the version
-    )
+    --log(-l): string@$LOCO_LOG_LEVELS  # Verbosity level (default: error)
 ]
 
 # Create a new Loco app.
 export extern "loco new" [
-    --log(-l): string@$loco_log_levels             # Verbosity level
-    --path(-p): directory                          # Directory to generate the app in (default .)
-    --name(-n): string@none                        # Name of the app
-    --db: string@[sqlite postgres none]            # Database provider
-    --bg: string@[async queue blocking none]       # Background worker configuration
-    --assets: string@[serverside clientside none]  # How assets are served
-    --allow-in-git-repo(-a)                        # Create the app inside a git repository
-    --os: string@[windows linux macos]             # Optimize the app for this OS (default linux)
+    --path(-p): directory  # Directory to generate the app in (default: .)
+    --name(-n): string  # Name of the app
+    --db: string@$LOCO_DB_OPTIONS  # Database provider
+    --bg: string@$LOCO_BG_OPTIONS  # Background worker configuration
+    --assets: string@$LOCO_ASSETS_OPTIONS  # How assets are served
+    --embedded-assets  # Embed static assets into the binary (serverside apps only)
+    --allow-in-git-repo(-a)  # Create the app inside a git repository
+    --os: string@$LOCO_OS_OPTIONS  # Optimize the app for this OS (default: linux)
     (
-        --help(-h)                                 # Print help
-        | --version(-V)                            # Print the version
+        --help(-h)  # Print help
+        | --version(-V)  # Print version
     )?
 ]
 
-# Print the help of loco or of a subcommand.
+# Print help for loco or a subcommand.
 export extern "loco help" [
-    command?: string@$loco_commands  # Subcommand to describe
+    command?: string@$LOCO_COMMANDS  # Subcommand to describe
 ]

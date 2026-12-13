@@ -36,6 +36,11 @@ def offered [line: string]: nothing -> list<string> {
     $line | commandline complete --detailed | each {|row| $row.display_override? | default $row.value }
 }
 
+# The refs offered where a refspec goes, without the `+`, `^` and `:` a refspec may begin with.
+def refs-offered [line: string]: nothing -> list<string> {
+    offered $line | where $it not-in ['+' '^' ':']
+}
+
 # The word `line` ends with once a completion is accepted. The engine replaces only the part of
 # a word it completes (the value after `--opt=`, one item of a comma list), so compare whole words.
 def completed [line: string]: nothing -> list<string> {
@@ -159,7 +164,7 @@ def "push strips a slash-containing remote name exactly" [] {
             ^git update-ref $ref HEAD
         }
         assert equal (offered 'git push --delete team/upstream ' | sort) ['feature/a' 'main']
-        assert equal (offered 'git pull team/upstream ' | sort) ['feature/a' 'main']
+        assert equal (refs-offered 'git pull team/upstream ' | sort) ['feature/a' 'main']
     }
 }
 
@@ -207,9 +212,11 @@ def "revisions complete in the right slots" [] {
         ^git tag v1.0
         ^git remote add origin https://example.invalid/repo.git
         for ref in [refs/remotes/origin/main refs/remotes/origin/topic] { ^git update-ref $ref HEAD }
-        assert equal (offered 'git pull origin ' | sort) [main topic]
-        assert equal (offered 'git fetch origin ' | sort) [main topic]
-        assert equal (offered 'git switch ' | sort) [feature main]
+        assert equal (refs-offered 'git pull origin ' | sort) [main topic]
+        assert equal (refs-offered 'git fetch origin ' | sort) [main topic]
+        # The local branches, and `topic`, which `git switch` creates from origin/topic (`--guess`).
+        assert equal (offered 'git switch ' | sort) [feature main topic]
+        assert ('origin/topic' in (offered 'git switch -d '))
         assert equal (offered 'git tag -d ') [v1.0]
         for line in ['git log ' 'git show ' 'git merge ' 'git rebase ' 'git reset '] {
             let rows = offered $line
@@ -227,8 +234,10 @@ def "revisions complete in the right slots" [] {
 }
 
 def "subcommands are commands, not concept guides" [] {
-    let rows = offered 'git '
+    # The values: `add` is displayed as `add (stage)`, with its other name.
+    let rows = 'git ' | commandline complete --detailed | get value
     assert ('add' in $rows)
+    assert ('add (stage)' in (offered 'git '))
     assert ('worktree' in $rows)
     assert ('attributes' not-in $rows)
     assert ('gitignore' not-in $rows)

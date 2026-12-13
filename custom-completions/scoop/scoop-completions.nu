@@ -131,43 +131,43 @@ def scoop-addable-buckets []: nothing -> table<value: string, description: strin
 
 const scoop_arches = [32bit 64bit arm64]
 
-const scoop_settings = [
-    [value description];
-    [use_external_7zip "Extract archives with an external 7zip from PATH"]
-    [use_lessmsi "Prefer lessmsi over msiexec"]
-    [use_sqlite_cache "Cache manifests in an SQLite database"]
-    [no_junction "Don't use the 'current' version alias"]
-    [scoop_repo "Git repository of scoop's source"]
-    [scoop_branch "Branch of scoop's repository to use"]
-    [proxy "Proxy: [username:password@]host:port"]
-    [autostash_on_conflict "Stash uncommitted changes when updating conflicts"]
-    [default_architecture "Architecture to install apps for"]
-    [debug "Show additional, detailed output"]
-    [force_update "Force updating apps to the bucket's version"]
-    [show_update_log "Show the changed commits on scoop update"]
-    [show_manifest "Show each manifest before installing and ask to proceed"]
-    [shim "The shim build to use"]
-    [root_path "Scoop's root directory"]
-    [global_path "Scoop's root directory for global apps"]
-    [cache_path "Directory for downloads"]
-    [gh_token "GitHub API token for authenticated requests"]
-    [virustotal_api_key "VirusTotal API key for uploads and scans"]
-    [cat_style "bat style of scoop cat"]
-    [ignore_running_processes "Don't warn about running processes on reset, uninstall or update"]
-    [private_hosts "Private hosts that need extra authentication"]
-    [hold_update_until "Hold scoop's self-updates until this date"]
-    [update_nightly "Update nightly versions after a day"]
-    [use_isolated_path "Keep apps' PATH entries in SCOOP_PATH"]
-    [aria2-enabled "Download with aria2c"]
-    [aria2-warning-enabled "Show aria2c's warning while downloading"]
-    [aria2-retry-wait "Seconds to wait between retries"]
-    [aria2-split "Connections per download"]
-    [aria2-max-connection-per-server "Most connections to one server per download"]
-    [aria2-min-split-size "Size each download is split by"]
-    [aria2-options "Additional aria2 options"]
-]
+const scoop_settings = {
+    use_external_7zip: "Extract archives with an external 7zip from PATH"
+    use_lessmsi: "Prefer lessmsi over msiexec"
+    use_sqlite_cache: "Cache manifests in an SQLite database"
+    no_junction: "Don't use the 'current' version alias"
+    scoop_repo: "Git repository of scoop's source"
+    scoop_branch: "Branch of scoop's repository to use"
+    proxy: "Proxy: [username:password@]host:port"
+    autostash_on_conflict: "Stash uncommitted changes when updating conflicts"
+    default_architecture: "Architecture to install apps for"
+    debug: "Show additional, detailed output"
+    force_update: "Force updating apps to the bucket's version"
+    show_update_log: "Show the changed commits on scoop update"
+    show_manifest: "Show each manifest before installing and ask to proceed"
+    shim: "The shim build to use"
+    root_path: "Scoop's root directory"
+    global_path: "Scoop's root directory for global apps"
+    cache_path: "Directory for downloads"
+    gh_token: "GitHub API token for authenticated requests"
+    virustotal_api_key: "VirusTotal API key for uploads and scans"
+    cat_style: "bat style of scoop cat"
+    ignore_running_processes: "Don't warn about running processes on reset, uninstall or update"
+    private_hosts: "Private hosts that need extra authentication"
+    hold_update_until: "Hold scoop's self-updates until this date"
+    update_nightly: "Update nightly versions after a day"
+    use_isolated_path: "Keep apps' PATH entries in SCOOP_PATH"
+    aria2-enabled: "Download with aria2c"
+    aria2-warning-enabled: "Show aria2c's warning while downloading"
+    aria2-retry-wait: "Seconds to wait between retries"
+    aria2-split: "Connections per download"
+    aria2-max-connection-per-server: "Most connections to one server per download"
+    aria2-min-split-size: "Size each download is split by"
+    aria2-options: "Additional aria2 options"
+}
 
 # Windows command-line installer.
+@example "Search for a package" "scoop search <package>"
 export extern scoop [
     command?: string@scoop-other-commands  # A command or alias
     ...command_arguments: string           # Arguments of the command
@@ -189,9 +189,9 @@ export extern "scoop alias" [
 # Add an alias.
 export extern "scoop alias add" [
     --help(-h)                 # Print help
-    name: string@none          # Name of the alias
-    command: string@none       # The scoop command it runs
-    description?: string@none  # Description of the alias
+    name: string          # Name of the alias
+    command: string       # The scoop command it runs
+    description?: string  # Description of the alias
 ]
 
 # List the aliases.
@@ -212,10 +212,12 @@ export extern "scoop bucket" [
 ]
 
 # Add a bucket.
+@example "Add a known bucket by its name" "scoop bucket add <name>"
+@example "Add an unknown bucket by its name and Git repository URL" "scoop bucket add <name> <https_example_com_repository_git>"
 export extern "scoop bucket add" [
     --help(-h)                          # Print help
     name: string@scoop-addable-buckets  # A known bucket, or the name of a new one
-    repo?: string@none                  # URL of its git repository (known buckets need none)
+    repo?: string                  # URL of its git repository (known buckets need none)
 ]
 
 # List the added buckets.
@@ -229,6 +231,7 @@ export extern "scoop bucket known" [
 ]
 
 # Remove a bucket.
+@example "Remove a bucket by its name" "scoop bucket rm <name>"
 export extern "scoop bucket rm" [
     --help(-h)                  # Print help
     name: string@scoop-buckets  # The bucket
@@ -265,6 +268,7 @@ export extern "scoop checkup" [
 ]
 
 # Remove the old versions of installed apps.
+@example "Remove old versions of all packages and clear the download cache" "scoop cleanup --cache --all"
 export extern "scoop cleanup" [
     --all(-a)                               # Clean up every app (like *)
     --global(-g)                            # Clean up global apps (included with *)
@@ -276,8 +280,8 @@ export extern "scoop cleanup" [
 # Print, get or set configuration values.
 export extern "scoop config" [
     --help(-h)            # Print help
-    setting?: string@none  # A setting not listed below, to print
-    value?: string@none   # Its new value
+    setting?: string  # A setting not listed below, to print
+    value?: string   # Its new value
 ]
 
 # Remove a configuration setting.
@@ -305,7 +309,7 @@ export extern "scoop config scoop_repo" [value?: string@[https://github.com/Scoo
 export extern "scoop config scoop_branch" [value?: string@[master develop]]
 
 # Proxy: [username:password@]host:port.
-export extern "scoop config proxy" [value?: string@none]
+export extern "scoop config proxy" [value?: string]
 
 # Stash uncommitted changes when updating conflicts.
 export extern "scoop config autostash_on_conflict" [value?: bool]
@@ -338,10 +342,10 @@ export extern "scoop config global_path" [value?: directory]
 export extern "scoop config cache_path" [value?: directory]
 
 # GitHub API token for authenticated requests.
-export extern "scoop config gh_token" [value?: string@none]
+export extern "scoop config gh_token" [value?: string]
 
 # VirusTotal API key for uploads and scans.
-export extern "scoop config virustotal_api_key" [value?: string@none]
+export extern "scoop config virustotal_api_key" [value?: string]
 
 # bat style of scoop cat (needs bat).
 export extern "scoop config cat_style" [value?: string@[default auto full plain changes header header-filename header-filesize grid rule numbers snip]]
@@ -350,10 +354,10 @@ export extern "scoop config cat_style" [value?: string@[default auto full plain 
 export extern "scoop config ignore_running_processes" [value?: bool]
 
 # Private hosts that need extra authentication.
-export extern "scoop config private_hosts" [value?: string@none]
+export extern "scoop config private_hosts" [value?: string]
 
 # Hold scoop's self-updates until this date.
-export extern "scoop config hold_update_until" [value?: string@none]
+export extern "scoop config hold_update_until" [value?: string]
 
 # Update nightly versions after a day.
 export extern "scoop config update_nightly" [value?: bool]
@@ -377,15 +381,15 @@ export extern "scoop config aria2-split" [value?: int]
 export extern "scoop config aria2-max-connection-per-server" [value?: int]
 
 # Size each download is split by, such as 5M.
-export extern "scoop config aria2-min-split-size" [value?: string@none]
+export extern "scoop config aria2-min-split-size" [value?: string]
 
 # Additional aria2 options.
-export extern "scoop config aria2-options" [value?: string@none]
+export extern "scoop config aria2-options" [value?: string]
 
 # Make a manifest for an app.
 export extern "scoop create" [
     --help(-h)        # Print help
-    url: string@none  # URL of the app's download
+    url: string  # URL of the app's download
 ]
 
 # List an app's dependencies, in the order they will be installed.
@@ -437,6 +441,7 @@ export extern "scoop import" [
 ]
 
 # Show information about an app.
+@example "Display information about a package" "scoop info <package>"
 export extern "scoop info" [
     --verbose(-v)                # Show full paths and URLs
     --help(-h)                   # Print help
@@ -444,6 +449,7 @@ export extern "scoop info" [
 ]
 
 # Install apps.
+@example "Install a package" "scoop install <package>"
 export extern "scoop install" [
     --arch(-a): string@$scoop_arches  # Use this architecture, if the app supports it
     --global(-g)                      # Install the apps globally
@@ -517,7 +523,7 @@ export extern "scoop shim" [
 export extern "scoop shim add" [
     --global(-g)            # Add a global shim
     --help(-h)              # Print help
-    shim_name: string@none  # Name of the shim
+    shim_name: string  # Name of the shim
     command_path: path      # The executable it runs
     ...cmd_args: string     # Arguments the executable always gets
 ]
@@ -533,7 +539,7 @@ export extern "scoop shim rm" [
 export extern "scoop shim list" [
     --global(-g)           # List the global shims
     --help(-h)             # Print help
-    pattern?: string@none  # Only list shims matching this regex
+    pattern?: string  # Only list shims matching this regex
 ]
 
 # Show a shim's information.
@@ -564,6 +570,7 @@ export extern "scoop unhold" [
 ]
 
 # Uninstall apps.
+@example "Remove a package" "scoop uninstall <package>"
 export extern "scoop uninstall" [
     --global(-g)                     # Uninstall global apps
     --purge(-p)                      # Also remove the persisted data
@@ -572,6 +579,7 @@ export extern "scoop uninstall" [
 ]
 
 # Update apps, or scoop itself.
+@example "Update all installed packages" "scoop update --all"
 export extern "scoop update" [
     --all(-a)                               # Update every app (like *)
     --force(-f)                             # Update even when there is no newer version
@@ -600,3 +608,5 @@ export extern "scoop which" [
     --help(-h)                   # Print help
     command: string@scoop-shims  # The command
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

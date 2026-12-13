@@ -120,40 +120,32 @@ export def adb-programs [
 }
 
 # The protocols of a socket spec, for `adb forward` and `adb reverse`.
-const ADB_SOCKET_PROTOCOLS = [[value description];
-    [tcp "TCP port (tcp:8080)"]
-    [localabstract "Unix abstract socket name"]
-    [localreserved "Unix reserved socket name"]
-    [localfilesystem "Unix filesystem socket name"]
-    [dev "Character device name"]
-    [jdwp "Process id of a JDWP debuggee (remote side only)"]
-    [vsock "VM socket CID:port"]
-    [acceptfd "Listening socket fd (forward only)"]
-]
+const ADB_SOCKET_PROTOCOLS = {
+    tcp: "TCP port (tcp:8080)"
+    localabstract: "Unix abstract socket name"
+    localreserved: "Unix reserved socket name"
+    localfilesystem: "Unix filesystem socket name"
+    dev: "Character device name"
+    jdwp: "Process id of a JDWP debuggee (remote side only)"
+    vsock: "VM socket CID:port"
+    acceptfd: "Listening socket fd (forward only)"
+}
 
 # A socket spec of `adb forward` / `adb reverse`: `tcp:8080`, `localabstract:name`, `jdwp:1234`, ...
-type adb-socket = [proto: string@$ADB_SOCKET_PROTOCOLS ":" addr: string@none]
+type adb-socket = [proto: string@$ADB_SOCKET_PROTOCOLS ":" addr: string]
 
 # A remote command line for `adb shell`: a program on the device, then its arguments (device paths).
-type adb-shell-command = [program: string@adb-programs.program (arg: string@adb-device-paths)*]
+type adb-shell-command = (program: string@adb-programs.program (arg: string@adb-device-paths)*)
 
 # The priorities of a logcat filter spec.
-const ADB_LOGCAT_PRIORITIES = [[value description];
-    [V Verbose] [D Debug] [I Info] [W Warning] [E Error] [F Fatal] [S "Silent (suppress all output)"]
-]
-
-# Logcat filter specs `TAG:PRIORITY` for the word being typed: the priorities once a tag and `:`
-# are written. (A `type` would say this as `[tag: string@none ":" priority: ...]`, but a rest slot
-# reads a type's sequence by words, not by the characters of each word.)
-@refresh once
-def adb-logcat-filters [token?: record]: nothing -> table<value: string, description: string> {
-    let typed = $token.text? | default ""
-    if ($typed | str contains ":") {
-        let tag = $typed | split row ":" | first
-        $ADB_LOGCAT_PRIORITIES | update value {|p| $"($tag):($p.value)" } | where value starts-with $typed
-    } else {
-        [{value: "*:S", description: "Silence every tag not named"}]
-    }
+const ADB_LOGCAT_PRIORITIES = {
+    V: "Verbose"
+    D: "Debug"
+    I: "Info"
+    W: "Warning"
+    E: "Error"
+    F: "Fatal"
+    S: "Silent (suppress all output)"
 }
 
 const ADB_COMPRESSION = [any none brotli lz4 zstd]
@@ -162,6 +154,19 @@ const ADB_ABIS = [arm64-v8a armeabi-v7a x86 x86_64]
 # --- adb ------------------------------------------------------------------------------------------
 
 # Print help or the version instead of running a command.
+@example "Forward a TCP port to a specific emulator or device (by device ID / serial number)" "adb -s <device_id> forward tcp:<local_port> tcp:<remote_port>"
+@example "Push an Android application to a specific emulator/device (overrides `$ANDROID_SERIAL`)" "adb -s <serial_number> install <path_to_file>.apk"
+@example "Reverse a TCP port from a specific emulator or device (by device ID / serial number) to localhost" "adb -s <device_id> reverse tcp:<remote_port> tcp:<local_port>"
+@example "Specify which device to send commands to if there are multiple devices" "adb -s <device_id> <shell>"
+@example "Logcat" "adb -s <device> logcat -v time"
+@example "Get property" "adb -s <device> shell getprop <property>"
+@example "Install APK" "adb -s <device> install -r <path>"
+@example "Uninstall package" "adb -s <device> uninstall -r <package>"
+@example "Clear user data for package" "adb -s <device> shell pm clear <package>"
+@example "Dispatch a deep-link / open URI" "adb -s <device> shell am start <uri>"
+@example "Enable debug logging on your device" "adb -s <device> shell setprop log.tag.CrashlyticsCore DEBUG"
+@example "View the logs in the device logs" "adb -s <device> logcat -s Fabric CrashlyticsCore"
+@example "Disable debug mode" "adb -s <device> shell setprop log.tag.CrashlyticsCore INFO"
 export extern adb [
     (
         --help(-h)  # Show help
@@ -179,8 +184,8 @@ export extern adb [
     )?
     -a  # Listen on all network interfaces, not just localhost
     -H: string@hosts  # Host of the adb server [default: localhost]
-    -P: int@none  # Port of the adb server [default: 5037]
-    -L: string@none  # Socket the adb server listens on [default: tcp:localhost:5037]
+    -P: int  # Port of the adb server [default: 5037]
+    -L: string  # Socket the adb server listens on [default: tcp:localhost:5037]
     --one-device: string@adb-devices.serial(transport: usb)  # Have the server connect only to this USB device
     --exit-on-write-error  # Exit if stdout is closed
 ]
@@ -197,22 +202,29 @@ export extern "adb devices" [
 ]
 
 # Connect to a device over TCP/IP [default PORT=5555]
+@example "Connect to an Android device (port will be different from pairing)" "adb connect <ip_address>:<port>"
 export extern "adb connect" [
     host: string@hosts  # HOST[:PORT]
 ]
 
 # Disconnect from a TCP/IP device, or from all of them
+@example "Disconnect a device" "adb disconnect <ip_address>:<port>"
 export extern "adb disconnect" [
     host?: string@adb-devices.serial(transport: tcp)  # HOST[:PORT] (all devices if omitted)
 ]
 
 # Pair with a device for secure TCP/IP communication
+@example "Pair with an Android device (address and pairing code can be found in developer options)" "adb pair <ip_address>:<port>"
 export extern "adb pair" [
     host: string@hosts  # HOST[:PORT] shown by the device's wireless debugging screen
-    code?: string@none  # Pairing code
+    code?: string  # Pairing code
 ]
 
 # Forward socket connections from the host to the device
+@example "Forward a TCP port to the only connected emulator or device" "adb forward tcp:<local_port> tcp:<remote_port>"
+@example "List all forwardings" "adb forward --list"
+@example "Remove a forwarding rule" "adb forward --remove tcp:<local_port>"
+@example "Remove all forwarding rules" "adb forward --remove-all"
 export extern "adb forward" [
     local?: adb-socket  # Host side, e.g. tcp:8080
     remote?: adb-socket  # Device side, e.g. tcp:8080 or jdwp:PID
@@ -225,6 +237,10 @@ export extern "adb forward" [
 ]
 
 # Reverse socket connections from the device to the host
+@example "List all reverse socket connections from emulators and devices" "adb reverse --list"
+@example "Reverse a TCP port from the only connected emulator or device to localhost" "adb reverse tcp:<remote_port> tcp:<local_port>"
+@example "Remove a reverse socket connection from an emulator or device" "adb reverse --remove tcp:<remote_port>"
+@example "Remove all reverse socket connections from all emulators and devices" "adb reverse --remove-all"
 export extern "adb reverse" [
     remote?: adb-socket  # Device side, e.g. tcp:8080
     local?: adb-socket  # Host side, e.g. tcp:8080
@@ -242,6 +258,11 @@ export extern "adb mdns" [
 ]
 
 # Push a single package to the device and install it
+@example "Push an Android application to an emulator/device" "adb install <path_to_file>.apk"
+@example "Reinstall an existing app, keeping its data" "adb install -r <path_to_file>.apk"
+@example "Push an Android application allowing version code downgrade (debuggable packages only)" "adb install -d <path_to_file>.apk"
+@example "Grant all permissions listed in the app manifest" "adb install -g <path_to_file>.apk"
+@example "Quickly update an installed package by only updating the parts of the APK that changed" "adb install --fastdeploy <path_to_file>.apk"
 export extern "adb install" [
     package: path  # The APK to install
     -r  # Replace the existing application
@@ -251,6 +272,8 @@ export extern "adb install" [
     --abi: string@$ADB_ABIS  # Override the platform's default ABI
     --instant  # Install as an ephemeral instant app
     --[no-]streaming  # Stream the APK directly into the package manager
+    --[no-]incremental  # Install through the incremental file system
+    --wait  # With --incremental, wait for the whole APK before returning
     --[no-]fastdeploy  # Use fast deploy
     (
         --force-agent  # Always update the fast deploy agent
@@ -258,9 +281,13 @@ export extern "adb install" [
         | --version-check-agent  # Update the agent when its version code differs
     )?
     --local-agent  # Use the agent built from a local source tree
+    --apex  # Install an APEX module
+    --staged  # Stage the install, for the next reboot
+    --staged-ready-timeout: int  # Milliseconds to wait for the staged session to be ready
 ]
 
 # Push one or more packages to the device and install them atomically
+@example "Install a split package" "adb install-multiple <path_to_app1_apk> <path_to_app2_apk>"
 export extern "adb install-multiple" [
     ...packages: path  # The APK and its splits
     -r  # Replace the existing application
@@ -271,6 +298,10 @@ export extern "adb install-multiple" [
     --abi: string@$ADB_ABIS  # Override the platform's default ABI
     --instant  # Install as an ephemeral instant app
     --[no-]streaming  # Stream the APKs directly into the package manager
+    --[no-]incremental  # Install through the incremental file system
+    --wait  # With --incremental, wait for the whole APKs before returning
+    --staged  # Stage the install, for the next reboot
+    --staged-ready-timeout: int  # Milliseconds to wait for the staged session to be ready
 ]
 
 # Push several packages to the device and install them atomically, as separate apps
@@ -283,9 +314,15 @@ export extern "adb install-multi-package" [
     -g  # Grant all runtime permissions
     --abi: string@$ADB_ABIS  # Override the platform's default ABI
     --instant  # Install as an ephemeral instant app
+    --[no-]streaming  # Stream the packages directly into the package manager
+    --apex  # The packages include APEX modules
+    --staged  # Stage the install, for the next reboot
+    --staged-ready-timeout: int  # Milliseconds to wait for the staged session to be ready
 ]
 
 # Remove an application from the device
+@example "Uninstall a package" "adb uninstall <com_example_app>"
+@example "Uninstall a package, but keep user data" "adb uninstall -k <com_example_app>"
 export extern "adb uninstall" [
     package: string@adb-packages  # The application id to remove
     -k  # Keep the data and cache directories
@@ -294,7 +331,7 @@ export extern "adb uninstall" [
 # Run a remote shell command (an interactive shell if none is given)
 export extern "adb shell" [
     ...command: adb-shell-command  # The program to run on the device and its arguments
-    -e: string@none  # Escape character, or "none" [default: ~]
+    -e: string  # Escape character, or "none" [default: ~]
     -n  # Don't read from stdin
     (
         -T  # Disable pty allocation
@@ -309,10 +346,12 @@ export extern "adb exec-out" [
 ]
 
 # Copy local files or directories to the device
+@example "Copy a file/directory to the target device" "adb push <path_to_local_file_or_directory> <path_to_device_destination_directory>"
 export extern "adb push" [
     ...paths: path  # LOCAL... REMOTE
     --sync  # Only push files that are newer on the host than on the device
     -n  # Dry run: push to the device without storing to the filesystem
+    -q  # Don't show the progress
     (
         -z: string@$ADB_COMPRESSION  # Compression algorithm
         | -Z  # Disable compression
@@ -320,9 +359,11 @@ export extern "adb push" [
 ]
 
 # Copy files or directories from the device
+@example "Copy a file/directory from the target device" "adb pull <path_to_device_file_or_directory> <path_to_local_destination_directory>"
 export extern "adb pull" [
     ...paths: string@adb-device-paths  # REMOTE... [LOCAL]
     -a  # Preserve the file timestamp and mode
+    -q  # Don't show the progress
     (
         -z: string@$ADB_COMPRESSION  # Compression algorithm
         | -Z  # Disable compression
@@ -334,6 +375,7 @@ export extern "adb sync" [
     partition?: string@[all data odm oem product system system_ext vendor]  # Partition to sync
     -n  # Dry run
     -l  # List the files that would be copied, without copying them
+    -q  # Don't show the progress
     (
         -z: string@$ADB_COMPRESSION  # Compression algorithm
         | -Z  # Disable compression
@@ -341,23 +383,39 @@ export extern "adb sync" [
 ]
 
 # Show the device log
+@example "Display lines that match a `regex`" "adb logcat -e <regex>"
+@example "Display logs for a tag in a specific mode (Verbose, Debug, Info, Warning, Error, Fatal, Silent), filtering other tags" "adb logcat <tag>:<mode> *:S"
+@example "Display logs for React Native applications in Verbose mode Silencing other tags" "adb logcat ReactNative:V ReactNativeJS:V *:S"
+@example "Display logs for all tags with priority level Warning and higher" "adb logcat *:W"
+@example "Display logs for a specific PID" "adb logcat --pid <process_id>"
+@example "Color the log (usually use with filters)" "adb logcat -v color"
 export extern "adb logcat" [
-    ...filters: string@adb-logcat-filters  # TAG:PRIORITY filter specs, e.g. ActivityManager:I *:S
+    ...filters: [("*" | tag: string) ":" priority: string@$ADB_LOGCAT_PRIORITIES]  # TAG:PRIORITY filter specs, e.g. ActivityManager:I *:S
     (
         --clear(-c)  # Clear the log and exit
         | --dump(-d)  # Dump the log and exit
-        | -g  # Print the size of the log buffers and exit
+        | --buffer-size(-g)  # Print the size of the log buffers and exit
+        | --statistics(-S)  # Print statistics and exit
+        | --prune(-p)  # Print the prune list and exit
     )?
+    -G: string  # Set the size of the log buffers, as 16M
+    -P: string  # Set the prune list
+    --last(-L)  # Dump the logs from before the last reboot
+    --dividers(-D)  # Print a divider between buffers
+    --binary(-B)  # Print the log in binary
+    --rotate-kbytes(-r): int  # With -f, rotate the file every this many KiB
+    --rotate-count(-n): int  # With -f, keep at most this many rotated files
+    --wrap  # Sleep until the buffer wraps (at most 2 hours), then dump
     --buffer(-b)*: list<string@[main system radio events crash default all kernel security stats]>  # Buffers to show
-    --regex(-e): string@none  # Only print lines matching this regex
+    --regex(-e): string  # Only print lines matching this regex
     --file(-f): path  # Log to this file instead of stdout
     -s  # Set the default filter to silent
-    -t: string@none  # Print only the most recent lines (a count or a time), then exit
-    -T: string@none  # Print the most recent lines (a count or a time) and keep going
+    -t: string  # Print only the most recent lines (a count or a time), then exit
+    -T: string  # Print the most recent lines (a count or a time) and keep going
     --format(-v)*: string@[brief long process raw tag thread threadtime time color epoch monotonic uid usec UTC year zone]  # Output format and modifiers
     --pid: int@adb-processes.pid  # Only print the logs of this process
-    --uid: list<string@none>  # Only print the logs of these uids
-    --max-count(-m): int@none  # Quit after printing this many lines
+    --uid: list<string>  # Only print the logs of these uids
+    --max-count(-m): int  # Quit after printing this many lines
 ]
 
 # Ensure that there is a server running
@@ -429,6 +487,9 @@ export extern "adb remount" [
 ]
 
 # Reboot the device [default: system]
+@example "Reboot the device into bootloader mode" "adb reboot bootloader"
+@example "Reboot the device into recovery mode" "adb reboot recovery"
+@example "Reboot the device into fastboot mode" "adb reboot fastboot"
 export extern "adb reboot" [
     target?: string@[[value description]; [bootloader "Boot into the bootloader"] [recovery "Boot into recovery"] [sideload "Recovery, then start sideload mode"] [sideload-auto-reboot "Sideload, then reboot"] [fastboot "Boot into fastbootd"] [edl "Emergency download mode"]]  # What to boot into
 ]
@@ -454,5 +515,7 @@ export extern "adb tcpip" [
 
 # Run an emulator console command
 export extern "adb emu" [
-    ...command: string@none  # The emulator console command
+    ...command: string  # The emulator console command
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

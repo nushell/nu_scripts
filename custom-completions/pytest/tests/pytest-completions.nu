@@ -10,6 +10,23 @@ assert equal (offers 'pytest --log-file-mode ') [a w]
 assert equal (offers 'pytest --assert ') [plain rewrite]
 assert equal (offers 'pytest -m sk') [skip skipif]
 
+# Warning filter sequence: action -> message -> category -> module -> lineno.
+assert equal (offers 'pytest -W ') [always default error ignore module once]
+assert ('DeprecationWarning' in (offers 'pytest -W ignore::'))
+assert ('PytestWarning' in (offers 'pytest -W error:deprecated:'))
+
+# Ini override sequence (`option=value`) with value narrowing by key.
+assert ('junit_family' in (offers 'pytest -o '))
+assert equal (offers 'pytest -o junit_family=') [xunit1 xunit2]
+assert equal (offers 'pytest -o tmp_path_retention_policy=') [all failed none]
+
+# Plugin disabling via `-p no:<plugin>`.
+assert ('doctest' in (offers 'pytest -p no:'))
+
+# `-r` takes outcome letters, any number of them.
+assert ('E' in (offers 'pytest -r '))
+assert ('s' in (offers 'pytest -r fE'))
+
 # Node ids complete the tests written in the file before `::`.
 let dir = mktemp --directory
 mkdir ($dir | path join tests)

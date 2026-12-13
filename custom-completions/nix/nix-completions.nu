@@ -106,192 +106,69 @@ export def nix-registry-entries []: nothing -> list<string> {
 type nix-installable = [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]
 
 # Nix shared options
-type nix-flags-1 = [
-    --arg: string@none  # Pass the value expr as the argument name to Nix functions
-    --argstr: string@none  # Pass the string string as the argument name to Nix functions
-    --eval-store: string@none  # The Nix store to use for evaluations
+type nix-flags-1 = (
+    --arg*: (name: string, expr: string)  # Pass a Nix expression as the argument NAME of Nix functions
+    --argstr*: (name: string, value: string)  # Pass a string as the argument NAME of Nix functions
+    --eval-store: string  # The Nix store to use for evaluations
     --impure  # Allow access to mutable paths and repositories
-    --include(-I): path  # Path
-    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    --include(-I): path  # Add a directory to the Nix search path
+    --override-flake*: (from: string@nix-flakes, to: string@nix-flakes)  # Redirect a registry entry to another flake
     (
         --commit-lock-file  # Commit changes to the flake's lock file
         | --no-write-lock-file  # Do not write the flake's newly generated lock file
     )?
-    --no-registries  # Don't allow lookups in the flake registries. This option is deprecated; use
+    --no-registries  # Don't look flakes up in the registries (deprecated)
     (
         --no-update-lock-file  # Do not allow any updates to the flake's lock file
         | --recreate-lock-file  # Recreate the flake's lock file from scratch
     )?
-    --override-input: string@none  # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
-    --update-input: string@none  # Update a specific flake input (ignoring its previous entry in the lock file)
+    --override-input*: (input: string, flake: string@nix-flakes)  # Use another flake for an input (implies --no-write-lock-file)
+    --update-input: string  # Update a specific flake input (ignoring its previous entry in the lock file)
     --derivation  # Operate on the store derivation rather than its outputs
     (
-        --expr: string@none  # Interpret installables as attribute paths relative to the Nix expression expr
-        | --file(-f): path  # File
+        --expr: string  # Interpret installables as attribute paths relative to the Nix expression expr
+        | --file(-f): path  # Read installables as attributes of the Nix expression in this file
     )?
-]
+)
 
 # Nix shared options
-type nix-flags-2 = [
-    --arg: string@none  # Pass the value expr as the argument name to Nix functions
-    --argstr: string@none  # Pass the string string as the argument name to Nix functions
-    --eval-store: string@none  # The Nix store to use for evaluations
+type nix-flags-2 = (
+    --arg*: (name: string, expr: string)  # Pass a Nix expression as the argument NAME of Nix functions
+    --argstr*: (name: string, value: string)  # Pass a string as the argument NAME of Nix functions
+    --eval-store: string  # The Nix store to use for evaluations
     --impure  # Allow access to mutable paths and repositories
-    --include(-I): path  # Path
-    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
+    --include(-I): path  # Add a directory to the Nix search path
+    --override-flake*: (from: string@nix-flakes, to: string@nix-flakes)  # Redirect a registry entry to another flake
     (
         --commit-lock-file  # Commit changes to the flake's lock file
         | --no-write-lock-file  # Do not write the flake's newly generated lock file
     )?
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
-    --no-registries  # Don't allow lookups in the flake registries. This option is deprecated; use
+    --no-registries  # Don't look flakes up in the registries (deprecated)
     (
         --no-update-lock-file  # Do not allow any updates to the flake's lock file
         | --recreate-lock-file  # Recreate the flake's lock file from scratch
     )?
-    --override-input: string@none  # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
-    --update-input: string@none  # Update a specific flake input (ignoring its previous entry in the lock file)
-]
+    --override-input*: (input: string, flake: string@nix-flakes)  # Use another flake for an input (implies --no-write-lock-file)
+    --update-input: string  # Update a specific flake input (ignoring its previous entry in the lock file)
+)
 
 # Nix shared options
-type nix-flags-3 = [
-    --arg: string@none  # Pass the value expr as the argument name to Nix functions
-    --argstr: string@none  # Pass the string string as the argument name to Nix functions
-    --eval-store: string@none  # The Nix store to use for evaluations
+type nix-flags-3 = (
+    --arg*: (name: string, expr: string)  # Pass a Nix expression as the argument NAME of Nix functions
+    --argstr*: (name: string, value: string)  # Pass a string as the argument NAME of Nix functions
+    --eval-store: string  # The Nix store to use for evaluations
     --impure  # Allow access to mutable paths and repositories
-    --include(-I): path  # Path
-    --override-flake: string@none  # Override the flake registries, redirecting original-ref to resolved-ref
-]
+    --include(-I): path  # Add a directory to the Nix search path
+    --override-flake*: (from: string@nix-flakes, to: string@nix-flakes)  # Redirect a registry entry to another flake
+)
 
 # Nix shared options
-type nix-flags-4 = [
+type nix-flags-4 = (
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     --all  # Apply the operation to every store path
     --recursive(-r)  # Apply operation to closure of the specified paths
-]
-
-# Build, run and manage software with Nix.
-export extern nix [
-    --offline                                          # Disable substituters and consider all previously downloaded files up-to-date
-    --option*: [name: string@nix-settings.name, value: string@nix-settings.value]  # Set a nix.conf setting: --option NAME VALUE
-    --refresh                                          # Consider all previously downloaded files out-of-date
-    --debug                                            # Set the logging verbosity level to 'debug'
-    --log-format: string@[raw internal-json bar bar-with-logs]  # Set the format of log output; one of raw, internal-json, bar or bar-with-logs
-    --print-build-logs(-L)                             # Print full build logs on standard error
-    (
-        --quiet                                        # Decrease the logging verbosity level
-        | --verbose(-v)                                # Increase the logging verbosity level
-    )?
-    --[no-]accept-flake-config                         # Enable the accept-flake-config setting
-    --access-tokens: string@none                       # Set the access-tokens setting
-    --[no-]allow-dirty                                 # Enable the allow-dirty setting
-    --[no-]allow-import-from-derivation                # Enable the allow-import-from-derivation setting
-    --[no-]allow-new-privileges                        # Enable the allow-new-privileges setting
-    --[no-]allow-symlinked-store                       # Enable the allow-symlinked-store setting
-    --[no-]allow-unsafe-native-code-during-evaluation  # Enable the allow-unsafe-native-code-during-evaluation setting
-    --allowed-impure-host-deps: string@none            # Set the allowed-impure-host-deps setting
-    --allowed-uris: string@none                        # Set the allowed-uris setting
-    --allowed-users: string@none                       # Set the allowed-users setting
-    --[no-]auto-optimise-store                         # Enable the auto-optimise-store setting
-    --bash-prompt: string@none                         # Set the bash-prompt setting
-    --bash-prompt-suffix: string@none                  # Set the bash-prompt-suffix setting
-    --build-hook: string@none                          # Set the build-hook setting
-    --build-poll-interval: string@none                 # Set the build-poll-interval setting
-    --build-users-group: string@none                   # Set the build-users-group setting
-    --builders: string@none                            # Set the builders setting
-    --[no-]builders-use-substitutes                    # Enable the builders-use-substitutes setting
-    --commit-lockfile-summary: string@none             # Set the commit-lockfile-summary setting
-    --[no-]compress-build-log                          # Enable the compress-build-log setting
-    --connect-timeout: string@none                     # Set the connect-timeout setting
-    --cores: string@none                               # Set the cores setting
-    --diff-hook: string@none                           # Set the diff-hook setting
-    --download-attempts: string@none                   # Set the download-attempts setting
-    --[no-]enforce-determinism                         # Enable the enforce-determinism setting
-    --[no-]eval-cache                                  # Enable the eval-cache setting
-    --experimental-features: string@none               # Set the experimental-features setting
-    --extra-access-tokens: string@none                 # Append to the access-tokens setting
-    --extra-allowed-impure-host-deps: string@none      # Append to the allowed-impure-host-deps setting
-    --extra-allowed-uris: string@none                  # Append to the allowed-uris setting
-    --extra-allowed-users: string@none                 # Append to the allowed-users setting
-    --extra-experimental-features: string@none         # Append to the experimental-features setting
-    --extra-extra-platforms: string@none               # Append to the extra-platforms setting
-    --extra-hashed-mirrors: string@none                # Append to the hashed-mirrors setting
-    --extra-ignored-acls: string@none                  # Append to the ignored-acls setting
-    --extra-nix-path: string@none                      # Append to the nix-path setting
-    --extra-platforms: string@none                     # Set the extra-platforms setting
-    --extra-plugin-files: string@none                  # Append to the plugin-files setting
-    --extra-sandbox-paths: string@none                 # Append to the sandbox-paths setting
-    --extra-secret-key-files: string@none              # Append to the secret-key-files setting
-    --extra-substituters: string@none                  # Append to the substituters setting
-    --extra-system-features: string@none               # Append to the system-features setting
-    --extra-trusted-public-keys: string@none           # Append to the trusted-public-keys setting
-    --extra-trusted-substituters: string@none          # Append to the trusted-substituters setting
-    --extra-trusted-users: string@none                 # Append to the trusted-users setting
-    --[no-]fallback                                    # Enable the fallback setting
-    --[no-]filter-syscalls                             # Enable the filter-syscalls setting
-    --flake-registry: string@none                      # Set the flake-registry setting
-    --[no-]fsync-metadata                              # Enable the fsync-metadata setting
-    --gc-reserved-space: string@none                   # Set the gc-reserved-space setting
-    --hashed-mirrors: string@none                      # Set the hashed-mirrors setting
-    --http-connections: string@none                    # Set the http-connections setting
-    --[no-]http2                                       # Enable the http2 setting
-    --ignored-acls: string@none                        # Set the ignored-acls setting
-    --[no-]impersonate-linux-26                        # Enable the impersonate-linux-26 setting
-    --[no-]keep-build-log                              # Enable the keep-build-log setting
-    --[no-]keep-derivations                            # Enable the keep-derivations setting
-    --[no-]keep-env-derivations                        # Enable the keep-env-derivations setting
-    --[no-]keep-failed                                 # Enable the keep-failed setting
-    --[no-]keep-going                                  # Enable the keep-going setting
-    --[no-]keep-outputs                                # Enable the keep-outputs setting
-    --log-lines: string@none                           # Set the log-lines setting
-    --max-build-log-size: string@none                  # Set the max-build-log-size setting
-    --max-free: string@none                            # Set the max-free setting
-    --max-jobs: string@none                            # Set the max-jobs setting
-    --max-silent-time: string@none                     # Set the max-silent-time setting
-    --min-free: string@none                            # Set the min-free setting
-    --min-free-check-interval: string@none             # Set the min-free-check-interval setting
-    --nar-buffer-size: string@none                     # Set the nar-buffer-size setting
-    --narinfo-cache-negative-ttl: string@none          # Set the narinfo-cache-negative-ttl setting
-    --narinfo-cache-positive-ttl: string@none          # Set the narinfo-cache-positive-ttl setting
-    --netrc-file: string@none                          # Set the netrc-file setting
-    --nix-path: string@none                            # Set the nix-path setting
-    --plugin-files: string@none                        # Set the plugin-files setting
-    --post-build-hook: string@none                     # Set the post-build-hook setting
-    --pre-build-hook: string@none                      # Set the pre-build-hook setting
-    --[no-]preallocate-contents                        # Enable the preallocate-contents setting
-    --[no-]print-missing                               # Enable the print-missing setting
-    --[no-]pure-eval                                   # Enable the pure-eval setting
-    --relaxed-sandbox                                  # Enable sandboxing, but allow builds to disable it
-    --repeat: string@none                              # Set the repeat setting
-    --[no-]require-sigs                                # Enable the require-sigs setting
-    --[no-]restrict-eval                               # Enable the restrict-eval setting
-    --[no-]run-diff-hook                               # Enable the run-diff-hook setting
-    --[no-]sandbox                                     # Enable sandboxing
-    --sandbox-build-dir: string@none                   # Set the sandbox-build-dir setting
-    --sandbox-dev-shm-size: string@none                # Set the sandbox-dev-shm-size setting
-    --[no-]sandbox-fallback                            # Enable the sandbox-fallback setting
-    --sandbox-paths: string@none                       # Set the sandbox-paths setting
-    --secret-key-files: string@none                    # Set the secret-key-files setting
-    --[no-]show-trace                                  # Enable the show-trace setting
-    --stalled-download-timeout: string@none            # Set the stalled-download-timeout setting
-    --store: string@none                               # Set the store setting
-    --[no-]substitute                                  # Enable the substitute setting
-    --substituters: string@none                        # Set the substituters setting
-    --[no-]sync-before-registering                     # Enable the sync-before-registering setting
-    --system: string@none                              # Set the system setting
-    --system-features: string@none                     # Set the system-features setting
-    --tarball-ttl: string@none                         # Set the tarball-ttl setting
-    --timeout: string@none                             # Set the timeout setting
-    --[no-]trace-function-calls                        # Enable the trace-function-calls setting
-    --trusted-public-keys: string@none                 # Set the trusted-public-keys setting
-    --trusted-substituters: string@none                # Set the trusted-substituters setting
-    --trusted-users: string@none                       # Set the trusted-users setting
-    --[no-]use-case-hack                               # Enable the use-case-hack setting
-    --[no-]use-registries                              # Enable the use-registries setting
-    --[no-]use-sqlite-wal                              # Enable the use-sqlite-wal setting
-    --user-agent-suffix: string@none                   # Set the user-agent-suffix setting
-    --[no-]warn-dirty                                  # Enable the warn-dirty setting
-]
+)
 
 # Print help or the version.
 export extern nix [
@@ -301,7 +178,136 @@ export extern nix [
     )
 ]
 
+# Build, run and manage software with Nix.
+@global
+export extern nix [
+    --help                                             # Show usage information
+    --offline                                          # Disable substituters and consider all previously downloaded files up-to-date
+    --option*: (name: string@nix-settings.name, value: string@nix-settings.value)  # Set a nix.conf setting: --option NAME VALUE
+    --refresh                                          # Consider all previously downloaded files out-of-date
+    --debug                                            # Set the logging verbosity level to 'debug'
+    --log-format: string@[raw internal-json bar bar-with-logs]  # Format of the log output
+    --print-build-logs(-L)                             # Print full build logs on standard error
+    (
+        --quiet                                        # Decrease the logging verbosity level
+        | --verbose(-v)                                # Increase the logging verbosity level
+    )*
+    --[no-]accept-flake-config                         # Enable the accept-flake-config setting
+    --access-tokens: string                       # Set the access-tokens setting
+    --[no-]allow-dirty                                 # Enable the allow-dirty setting
+    --[no-]allow-import-from-derivation                # Enable the allow-import-from-derivation setting
+    --[no-]allow-new-privileges                        # Enable the allow-new-privileges setting
+    --[no-]allow-symlinked-store                       # Enable the allow-symlinked-store setting
+    --[no-]allow-unsafe-native-code-during-evaluation  # Enable the allow-unsafe-native-code-during-evaluation setting
+    --allowed-impure-host-deps: string            # Set the allowed-impure-host-deps setting
+    --allowed-uris: string                        # Set the allowed-uris setting
+    --allowed-users: string                       # Set the allowed-users setting
+    --[no-]auto-optimise-store                         # Enable the auto-optimise-store setting
+    --bash-prompt: string                         # Set the bash-prompt setting
+    --bash-prompt-suffix: string                  # Set the bash-prompt-suffix setting
+    --build-hook: string                          # Set the build-hook setting
+    --build-poll-interval: string                 # Set the build-poll-interval setting
+    --build-users-group: string                   # Set the build-users-group setting
+    --builders: string                            # Set the builders setting
+    --[no-]builders-use-substitutes                    # Enable the builders-use-substitutes setting
+    --commit-lockfile-summary: string             # Set the commit-lockfile-summary setting
+    --[no-]compress-build-log                          # Enable the compress-build-log setting
+    --connect-timeout: string                     # Set the connect-timeout setting
+    --cores: string                               # Set the cores setting
+    --diff-hook: string                           # Set the diff-hook setting
+    --download-attempts: string                   # Set the download-attempts setting
+    --[no-]enforce-determinism                         # Enable the enforce-determinism setting
+    --[no-]eval-cache                                  # Enable the eval-cache setting
+    --experimental-features: string               # Set the experimental-features setting
+    --extra-access-tokens: string                 # Append to the access-tokens setting
+    --extra-allowed-impure-host-deps: string      # Append to the allowed-impure-host-deps setting
+    --extra-allowed-uris: string                  # Append to the allowed-uris setting
+    --extra-allowed-users: string                 # Append to the allowed-users setting
+    --extra-experimental-features: string         # Append to the experimental-features setting
+    --extra-extra-platforms: string               # Append to the extra-platforms setting
+    --extra-hashed-mirrors: string                # Append to the hashed-mirrors setting
+    --extra-ignored-acls: string                  # Append to the ignored-acls setting
+    --extra-nix-path: string                      # Append to the nix-path setting
+    --extra-platforms: string                     # Set the extra-platforms setting
+    --extra-plugin-files: string                  # Append to the plugin-files setting
+    --extra-sandbox-paths: string                 # Append to the sandbox-paths setting
+    --extra-secret-key-files: string              # Append to the secret-key-files setting
+    --extra-substituters: string                  # Append to the substituters setting
+    --extra-system-features: string               # Append to the system-features setting
+    --extra-trusted-public-keys: string           # Append to the trusted-public-keys setting
+    --extra-trusted-substituters: string          # Append to the trusted-substituters setting
+    --extra-trusted-users: string                 # Append to the trusted-users setting
+    --[no-]fallback                                    # Enable the fallback setting
+    --[no-]filter-syscalls                             # Enable the filter-syscalls setting
+    --flake-registry: string                      # Set the flake-registry setting
+    --[no-]fsync-metadata                              # Enable the fsync-metadata setting
+    --gc-reserved-space: string                   # Set the gc-reserved-space setting
+    --hashed-mirrors: string                      # Set the hashed-mirrors setting
+    --http-connections: string                    # Set the http-connections setting
+    --[no-]http2                                       # Enable the http2 setting
+    --ignored-acls: string                        # Set the ignored-acls setting
+    --[no-]impersonate-linux-26                        # Enable the impersonate-linux-26 setting
+    --[no-]keep-build-log                              # Enable the keep-build-log setting
+    --[no-]keep-derivations                            # Enable the keep-derivations setting
+    --[no-]keep-env-derivations                        # Enable the keep-env-derivations setting
+    --[no-]keep-failed                                 # Enable the keep-failed setting
+    --[no-]keep-going                                  # Enable the keep-going setting
+    --[no-]keep-outputs                                # Enable the keep-outputs setting
+    --log-lines: string                           # Set the log-lines setting
+    --max-build-log-size: string                  # Set the max-build-log-size setting
+    --max-free: string                            # Set the max-free setting
+    --max-jobs: string                            # Set the max-jobs setting
+    --max-silent-time: string                     # Set the max-silent-time setting
+    --min-free: string                            # Set the min-free setting
+    --min-free-check-interval: string             # Set the min-free-check-interval setting
+    --nar-buffer-size: string                     # Set the nar-buffer-size setting
+    --narinfo-cache-negative-ttl: string          # Set the narinfo-cache-negative-ttl setting
+    --narinfo-cache-positive-ttl: string          # Set the narinfo-cache-positive-ttl setting
+    --netrc-file: string                          # Set the netrc-file setting
+    --nix-path: string                            # Set the nix-path setting
+    --plugin-files: string                        # Set the plugin-files setting
+    --post-build-hook: string                     # Set the post-build-hook setting
+    --pre-build-hook: string                      # Set the pre-build-hook setting
+    --[no-]preallocate-contents                        # Enable the preallocate-contents setting
+    --[no-]print-missing                               # Enable the print-missing setting
+    --[no-]pure-eval                                   # Enable the pure-eval setting
+    --relaxed-sandbox                                  # Enable sandboxing, but allow builds to disable it
+    --repeat: string                              # Set the repeat setting
+    --[no-]require-sigs                                # Enable the require-sigs setting
+    --[no-]restrict-eval                               # Enable the restrict-eval setting
+    --[no-]run-diff-hook                               # Enable the run-diff-hook setting
+    --[no-]sandbox                                     # Enable sandboxing
+    --sandbox-build-dir: string                   # Set the sandbox-build-dir setting
+    --sandbox-dev-shm-size: string                # Set the sandbox-dev-shm-size setting
+    --[no-]sandbox-fallback                            # Enable the sandbox-fallback setting
+    --sandbox-paths: string                       # Set the sandbox-paths setting
+    --secret-key-files: string                    # Set the secret-key-files setting
+    --[no-]show-trace                                  # Enable the show-trace setting
+    --stalled-download-timeout: string            # Set the stalled-download-timeout setting
+    --store: string                               # Set the store setting
+    --[no-]substitute                                  # Enable the substitute setting
+    --substituters: string                        # Set the substituters setting
+    --[no-]sync-before-registering                     # Enable the sync-before-registering setting
+    --system: string                              # Set the system setting
+    --system-features: string                     # Set the system-features setting
+    --tarball-ttl: string                         # Set the tarball-ttl setting
+    --timeout: string                             # Set the timeout setting
+    --[no-]trace-function-calls                        # Enable the trace-function-calls setting
+    --trusted-public-keys: string                 # Set the trusted-public-keys setting
+    --trusted-substituters: string                # Set the trusted-substituters setting
+    --trusted-users: string                       # Set the trusted-users setting
+    --[no-]use-case-hack                               # Enable the use-case-hack setting
+    --[no-]use-registries                              # Enable the use-registries setting
+    --[no-]use-sqlite-wal                              # Enable the use-sqlite-wal setting
+    --user-agent-suffix: string                   # Set the user-agent-suffix setting
+    --[no-]warn-dirty                                  # Enable the warn-dirty setting
+]
+
 # Build derivations and link their results.
+@example "Build a package from nixpkgs, symlinking the result to `./result`" "nix build <nixpkgs_pkg>"
+@example "Build a package from a flake in the current directory, showing the build logs in the process" "nix build -L <pkg>"
+@example "Build the default package from a flake in some directory" "nix build <path_to_directory>"
+@example "Build a package without making the `result` symlink, instead printing the store path to the `stdout`" "nix build --no-link --print-out-paths"
 export extern "nix build" [
     (
         --dry-run                   # Show what this command would do without doing it
@@ -310,7 +316,7 @@ export extern "nix build" [
     --json                          # Produce output in JSON format, suitable for consumption by another program
     (
         --no-link                   # Do not create symlinks to the build results
-        | --out-link(-o): path      # Path
+        | --out-link(-o): path      # Name of the result symlink (default: result)
     )?
     --print-out-paths               # Print the resulting output paths
     --stdin                         # Read installables from standard input
@@ -321,35 +327,37 @@ export extern "nix build" [
 ]
 
 # Start a shell with the build environment of a derivation.
+@example "Start a shell with all dependencies of a package from nixpkgs available" "nix develop <nixpkgs_pkg>"
 export extern "nix develop" [
     (
         --build                          # Run the build phase
         | --check                        # Run the check phase
-        | --command(-c): string@command  # Command to run in the environment
+        | --command(-c): ...string@command  # Command to run in the environment, with its arguments
         | --configure                    # Run the configure phase
         | --install                      # Run the install phase
         | --installcheck                 # Run the installcheck phase
-        | --phase                        # The stdenv phase to run (e.g. build or configure)
+        | --phase: string@[unpack patch configure build check install installcheck fixup dist]  # The stdenv phase to run
         | --unpack                       # Run the unpack phase
     )?
     --ignore-environment(-i)             # Clear the entire environment (except those specified with --keep)
-    --keep(-k): string@none              # Name
+    --keep(-k): string@env          # Keep this environment variable
     --profile: path                      # The profile to update
     --redirect                           # Redirect a store path to a mutable location
-    --unset(-u)                          # Name
+    --unset(-u): string@env              # Unset this environment variable
     ...nix-flags-1
     --inputs-from: nix-installable       # Use the inputs of the specified flake as registry entries
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
 # Manage flakes.
+@example "Display help" "nix flake --help"
 export extern "nix flake" []
 
 # Copy a flake and its inputs to a store.
 export extern "nix flake archive" [
     --dry-run                       # Show what this command would do without doing it
     --json                          # Produce output in JSON format, suitable for consumption by another program
-    --to: string@none               # URI of the destination Nix store
+    --to: string               # URI of the destination Nix store
     ...nix-flags-2
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
@@ -362,13 +370,16 @@ export extern "nix flake check" [
 ]
 
 # Clone a flake's repository.
+@example "Clone a GitHub repository containing a flake" "nix flake clone <github_owner_repo_attributes>"
 export extern "nix flake clone" [
-    --dest(-f): path                # Path
+    --dest(-f): path                # Directory to clone into
     ...nix-flags-2
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
 # Show a flake's metadata (deprecated alias of metadata).
+@example "Show flake metadata from GitHub as a JSON on a single line" "nix flake info <github_owner_repo> --json --no-pretty"
+@example "Show flake metadata from GitHub as a multi-line indented JSON" "nix flake info <github_owner_repo> --json --pretty"
 export extern "nix flake info" [
     --json                          # Produce output in JSON format, suitable for consumption by another program
     ...nix-flags-2
@@ -376,23 +387,25 @@ export extern "nix flake info" [
 ]
 
 # Create a flake in the working directory from a template.
+@example "Create a new flake with a specified template (see `nix flake show` for information about templates)" "nix flake init -t templates#<your_template>"
 export extern "nix flake init" [
-    --template(-t): nix-installable  # Template
+    --template(-t): nix-installable  # The template to use
     ...nix-flags-3
 ]
 
 # Create missing lock file entries.
+@example "Create missing lock file entries for a flake in a specified directory" "nix flake lock <path_to_flake>"
 export extern "nix flake lock" [
     ...nix-flags-3
     --commit-lock-file              # Commit changes to the flake's lock file
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
-    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
+    --no-registries                 # Don't look flakes up in the registries (deprecated)
     (
         --no-update-lock-file       # Do not allow any updates to the flake's lock file
         | --recreate-lock-file      # Recreate the flake's lock file from scratch
     )?
-    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
-    --update-input: string@none     # Update a specific flake input (ignoring its previous entry in the lock file)
+    --override-input*: (input: string, flake: string@nix-flakes)  # Use another flake for an input (implies --no-write-lock-file)
+    --update-input: string     # Update a specific flake input (ignoring its previous entry in the lock file)
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
@@ -405,7 +418,7 @@ export extern "nix flake metadata" [
 
 # Create a flake in a new directory from a template.
 export extern "nix flake new" [
-    --template(-t): nix-installable  # Template
+    --template(-t): nix-installable  # The template to use
     ...nix-flags-3
     dest_dir: path                   # The directory to create the flake in
 ]
@@ -418,6 +431,9 @@ export extern "nix flake prefetch" [
 ]
 
 # Show a flake's outputs.
+@example "Show all the outputs of a flake on GitHub and print the output as a JSON on a single line" "nix flake show <github_owner_repo> --json --no-pretty"
+@example "Show all the `legacyPackages` outputs of a flake on GitHub and print the output as a multi-line indented JSON" "nix flake show <github_owner_repo> --json --pretty --legacy"
+@example "List all available flake templates for `nix flake init`" "nix flake show templates"
 export extern "nix flake show" [
     --json                          # Produce output in JSON format, suitable for consumption by another program
     --legacy                        # Show the contents of the legacyPackages output
@@ -427,12 +443,13 @@ export extern "nix flake show" [
 ]
 
 # Update a flake's lock file.
+@example "Update a specific input (dependency) of the flake in the current directory" "nix flake update <input>"
 export extern "nix flake update" [
     ...nix-flags-3
     --commit-lock-file              # Commit changes to the flake's lock file
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
-    --no-registries                 # Don't allow lookups in the flake registries. This option is deprecated; use
-    --override-input: string@none   # Override a specific flake input (e.g. dwarffs/nixpkgs). This implies --no-write-lock-file
+    --no-registries                 # Don't look flakes up in the registries (deprecated)
+    --override-input*: (input: string, flake: string@nix-flakes)  # Use another flake for an input (implies --no-write-lock-file)
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
@@ -445,12 +462,18 @@ export extern "nix config show" [
     name?: string@nix-settings.name  # Only show the value of this setting
 ]
 
+# Check the system for problems with the Nix configuration.
+export extern "nix config check" []
+
 # Show help about nix or a subcommand.
+@example "Display help for a specific subcommand" "nix help <subcommand>"
 export extern "nix help" [
-    ...subcommand: string@none  # The command to show help for, like flake show
+    ...subcommand: string  # The command to show help for, like flake show
 ]
 
 # Manage profiles.
+@example "Install packages from nixpkgs into the default profile" "nix profile add <nixpkgs_pkg1> <nixpkgs_pkg2>"
+@example "Install a package from a flake on GitHub into a custom profile" "nix profile add <github_owner_repo_pkg> --profile <path_to_directory>"
 export extern "nix profile" []
 
 # Show the closure differences between profile versions.
@@ -465,9 +488,10 @@ export extern "nix profile history" [
 ]
 
 # Install packages into a profile.
+@example "Install some packages from nixpkgs permanently" "nix profile install <nixpkgs_pkg1> <nixpkgs_pkg2> <nixpkgs_pkg3>"
 export extern "nix profile install" [
     --profile: path                 # The profile to update
-    --priority: string@none         # The priority of the package in the profile
+    --priority: string         # The priority of the package in the profile
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -481,6 +505,7 @@ export extern "nix profile list" [
 ]
 
 # Remove packages from a profile.
+@example "Remove a package installed from nixpkgs from the default profile, by name" "nix profile remove <legacyPackages_x86_64-linux_pkg>"
 export extern "nix profile remove" [
     --profile: path                       # The profile to update
     ...nix-flags-3
@@ -491,21 +516,22 @@ export extern "nix profile remove" [
 export extern "nix profile rollback" [
     --dry-run             # Show what this command would do without doing it
     --profile: path       # The profile to update
-    --to: string@none     # The profile version to roll back to
+    --to: string     # The profile version to roll back to
 ]
 
 # Upgrade packages of a profile to their latest versions.
+@example "Upgrade packages in the default profile to the latest available versions" "nix profile upgrade --all"
 export extern "nix profile upgrade" [
     --profile: path                       # The profile to update
     ...nix-flags-1
-    --inputs-from: string@none            # Use the inputs of the specified flake as registry entries
+    --inputs-from: string            # Use the inputs of the specified flake as registry entries
     ...elements: string@nix-profile-elements  # Packages to upgrade, by name or index
 ]
 
 # Delete the old versions of a profile.
 export extern "nix profile wipe-history" [
     --dry-run                  # Show what this command would do without doing it
-    --older-than: string@none  # Delete versions older than the specified age. age must be in the format Nd, where N denotes
+    --older-than: string  # Delete versions older than this age, as 30d
     --profile: path            # The profile to update
 ]
 
@@ -516,14 +542,24 @@ export extern "nix repl" [
 ]
 
 # Run an app or package.
+@example "Run a command whose name matches the package name from nixpkgs (if you want a different command from that package, see `tldr nix shell`)" "nix run nixpkgs#<pkg>"
+@example "Run a command with provided arguments" "nix run nixpkgs#<vim> -- <path_to_file>"
+@example "Run from a remote repository" "nix run <remote_name>:<owner>/<repository>"
+@example "Run from a remote repository using a specific tag, revision, or branch" "nix run <remote_name>:<owner>/<repository>/<reference>"
+@example "Run from a remote repository specifying a subdirectory and a program" 'nix run "<remote_name>:<owner>/<repository>?dir=<dir_name>#<app>"'
+@example "Run the flake of a GitHub pull request" "nix run github:<owner>/<repository>/pull/<number>/head"
 export extern "nix run" [
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     installable?: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # The app or package to run
-    ...program_arguments: string@none  # Arguments for the program (put -- before options)
+    ...program_arguments: string  # Arguments for the program (put -- before options)
 ]
 
 # Search for packages.
+@example "Search `nixpkgs` for a package based on its name or description" "nix search <nixpkgs> <search_term>"
+@example "Show description of a package from nixpkgs" "nix search <nixpkgs_pkg>"
+@example "Show all packages available from a flake on github" "nix search <github_owner_repo>"
+@example "Search for a package in nixpkgs via its name or description" "nix search nixpkgs <search_term>"
 export extern "nix search" [
     --json                          # Produce output in JSON format, suitable for consumption by another program
     ...nix-flags-1
@@ -532,11 +568,17 @@ export extern "nix search" [
 ]
 
 # Start a shell with some packages available.
+@example "Start an interactive shell with some packages from `nixpkgs`" "nix shell <nixpkgs_pkg1> <nixpkgs_packageSet_pkg2>"
+@example "Start a shell providing a package from an older version of `nixpkgs` (21.05)" "nix shell <nixpkgs_nixos-21_05_pkg>"
+@example 'Start a shell with the "default package" from a flake in the current directory, printing build logs if any builds happen' "nix shell -L"
+@example "Start a shell with a package from a flake on GitHub" "nix shell <github_owner_repo_pkg>"
+@example "Run a command in a shell with a package" "nix shell <nixpkgs_pkg> -c <some-cmd_--someflag_Some_other_arguments>"
+@example "Start a shell with the specified packages from nixpkgs available" "nix shell <nixpkgs_pkg1> <nixpkgs_pkg2> <nixpkgs_pkg3>"
 export extern "nix shell" [
-    --command(-c): string@command   # Command to run in the shell, with its arguments
+    --command(-c): ...string@command   # Command to run in the shell, with its arguments
     --ignore-environment(-i)        # Clear the entire environment (except those specified with --keep)
-    --keep(-k): string@none         # Name
-    --unset(-u)                     # Name
+    --keep(-k): string@env     # Keep this environment variable
+    --unset(-u): string@env         # Unset this environment variable
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -544,8 +586,8 @@ export extern "nix shell" [
 
 # Bundle an application into a self-contained file.
 export extern "nix bundle" [
-    --bundler                       # Use a custom bundler instead of the default (github:NixOS/bundlers)
-    --out-link(-o): path            # Path
+    --bundler: nix-installable     # The bundler to use (default: github:NixOS/bundlers)
+    --out-link(-o): path            # Name of the result symlink
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -554,8 +596,8 @@ export extern "nix bundle" [
 # Copy paths between stores.
 export extern "nix copy" [
     (
-        --from: string@none          # URL of the source Nix store
-        | --to: string@none          # URL of the destination Nix store
+        --from: string          # URL of the source Nix store
+        | --to: string          # URL of the destination Nix store
     )?
     --no-check-sigs                  # Do not require that paths are signed by trusted keys
     --substitute-on-destination(-s)  # Whether to try substitutes on the destination store (only supported by SSH stores)
@@ -567,6 +609,7 @@ export extern "nix copy" [
 ]
 
 # Open the Nix expression of a package in $EDITOR.
+@example "Open the source of the Nix expression of a package from nixpkgs in your `$EDITOR`" "nix edit <nixpkgs_pkg>"
 export extern "nix edit" [
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
@@ -576,12 +619,18 @@ export extern "nix edit" [
 # Evaluate a Nix expression.
 @at-most-one [--json --raw --write-to]
 @at-most-one [--json --raw]
+@example "Evaluate Nix flake attributes in the current directory" "nix eval .#<attributes>"
+@example "Evaluate a given Nix expression" "nix eval --expr '<your_expression>'"
+@example "Evaluate a Nix expression from a specified file" "nix eval --file <path_to_file>"
+@example "Print the store path of the specified package from nixpkgs" "nix eval <nixpkgs_pkg> --raw"
+@example "Evaluate attributes from a flake directly from GitHub" "nix eval <github_owner_repo_attributes>"
+@example "Evaluate a given lambda function passing the specified package as argument" "nix eval <nixpkgs_pkg> --apply '<lambda_function>'"
 export extern "nix eval" [
-    --apply                         # Apply the function expr to each argument
+    --apply: string                 # Apply this function to each result
     --json                          # Produce output in JSON format, suitable for consumption by another program
     --raw                           # Print strings without quotes or escaping
-    --read-only                     # Do not instantiate each evaluated derivation. This improves performance, but can cause
-    --write-to                      # Write a string or attrset of strings to path
+    --read-only                     # Don't instantiate the derivations evaluated
+    --write-to: path                # Write a string, or an attrset of strings, to this path
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -614,11 +663,13 @@ export extern "nix path-info" [
 ]
 
 # Manage the flake registry.
+@example "See documentation about what Nix flake registries are" "nix registry --help"
 export extern "nix registry" []
 
 # Add a flake registry entry.
+@example "Add a new entry that always points to the latest version of a GitHub repository, updating automatically" "nix registry add <entry> <github_owner_repo>"
 export extern "nix registry add" [
-    --registry                     # The registry to operate on
+    --registry: path               # The registry file to change
     ...nix-flags-3
     from_url: string@nix-flakes    # The flake reference to redirect, like nixpkgs
     to_url: string@nix-flakes      # The flake reference it should resolve to
@@ -628,22 +679,27 @@ export extern "nix registry add" [
 export extern "nix registry list" []
 
 # Pin a flake to its current version in the user registry.
+@example "Pin the `nixpkgs` revision to the current version of the upstream repository" "nix registry pin <nixpkgs>"
+@example "Pin an entry to the latest version of the branch, or a particular revision of a GitHub repository" "nix registry pin <entry> <github_owner_repo_branch_or_revision>"
 export extern "nix registry pin" [
-    --registry                     # The registry to operate on
+    --registry: path               # The registry file to change
     ...nix-flags-3
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
 # Remove a flake registry entry.
+@example "Remove a registry entry" "nix registry remove <entry>"
 export extern "nix registry remove" [
-    --registry                            # The registry to operate on
+    --registry: path                      # The registry file to change
     url: string@nix-registry-entries      # The registry entry to remove
 ]
 
 # Show why a package depends on another.
+@example "Show why the currently running NixOS system requires a certain store path" "nix why-depends <run_current-system> /nix/store/<checksum-package-version_ext>"
+@example "Show why a package from nixpkgs requires another package as a build-time dependency" "nix why-depends --derivation <nixpkgs_dependent> <nixpkgs_dependency>"
 export extern "nix why-depends" [
-    --all(-a)                       # Show all edges in the dependency graph leading from package to dependency, rather than just
-    --precise                       # For each edge in the dependency graph, show the files in the parent that cause the
+    --all(-a)                       # Show every path to the dependency, not only the shortest
+    --precise                       # Show the files of each package that cause the dependency
     ...nix-flags-1
     --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -661,6 +717,14 @@ export extern "nix describe-stores" [
 
 # Compute and convert cryptographic hashes.
 export extern "nix hash" []
+
+# Convert hashes between encodings.
+export extern "nix hash convert" [
+    --hash-algo: string@[blake3 md5 sha1 sha256 sha512]  # Hash algorithm, for hashes that do not name one
+    --from: string@[base16 nix32 base64 sri]             # Encoding of the hashes given (default: guessed)
+    --to: string@[base16 nix32 base64 sri]               # Encoding to convert to
+    ...hashes: string                                    # Hashes to convert
+]
 
 # Print the hash of files.
 export extern "nix hash file" [
@@ -684,26 +748,26 @@ export extern "nix hash path" [
 
 # Convert hashes to base-16.
 export extern "nix hash to-base16" [
-    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-    ...hashes: string@none                   # Hashes to convert
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm, for hashes that do not name one
+    ...hashes: string                   # Hashes to convert
 ]
 
 # Convert hashes to the Nix base-32 encoding.
 export extern "nix hash to-base32" [
-    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-    ...hashes: string@none                   # Hashes to convert
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm, for hashes that do not name one
+    ...hashes: string                   # Hashes to convert
 ]
 
 # Convert hashes to base-64.
 export extern "nix hash to-base64" [
-    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-    ...hashes: string@none                   # Hashes to convert
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm, for hashes that do not name one
+    ...hashes: string                   # Hashes to convert
 ]
 
 # Convert hashes to SRI.
 export extern "nix hash to-sri" [
-    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512'). Optional as can also be gotten from
-    ...hashes: string@none                   # Hashes to convert
+    --type: string@[md5 sha1 sha256 sha512]  # Hash algorithm, for hashes that do not name one
+    ...hashes: string                   # Hashes to convert
 ]
 
 # Generate and convert Nix signing keys.
@@ -714,7 +778,7 @@ export extern "nix key convert-secret-to-public" []
 
 # Generate a secret key for signing store paths.
 export extern "nix key generate-secret" [
-    --key-name            # Identifier of the key (e.g. cache.example.org-1)
+    --key-name: string    # Name of the key, as cache.example.org-1
 ]
 
 # Create or inspect NAR files.
@@ -723,11 +787,16 @@ export extern "nix nar" []
 # Print the contents of a file inside a NAR file.
 export extern "nix nar cat" [
     nar: path             # The NAR file
-    path: string@none     # The file inside the NAR to print, like /share/man/man1/hello.1.gz
+    path: string     # The file inside the NAR to print, like /share/man/man1/hello.1.gz
 ]
 
 # Serialise a path to stdout in NAR format.
 export extern "nix nar dump-path" [
+    path: path            # The path to serialise
+]
+
+# Serialise a path to stdout in NAR format.
+export extern "nix nar pack" [
     path: path            # The path to serialise
 ]
 
@@ -738,7 +807,7 @@ export extern "nix nar ls" [
     --long(-l)            # Show detailed file information
     --recursive(-R)       # List subdirectories recursively
     nar: path             # The NAR file
-    path: string@none     # The directory inside the NAR to list, like /
+    path: string     # The directory inside the NAR to list, like /
 ]
 
 # Print shell code for the build environment of a derivation.
@@ -768,7 +837,7 @@ export extern "nix show-config" [
     name?: string@nix-settings.name  # Only show the value of this setting
 ]
 
-# Show the contents of store derivations.
+# Show the contents of store derivations (deprecated alias of derivation show).
 export extern "nix show-derivation" [
     --recursive(-r)                 # Include the dependencies of the specified derivations
     ...nix-flags-1
@@ -776,20 +845,35 @@ export extern "nix show-derivation" [
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
+# Work with store derivations.
+export extern "nix derivation" []
+
+# Add a store derivation, read as JSON from stdin.
+export extern "nix derivation add" []
+
+# Show the contents of store derivations.
+export extern "nix derivation show" [
+    --recursive(-r)                 # Include the dependencies of the specified derivations
+    ...nix-flags-1
+    --inputs-from: nix-installable  # Use the inputs of the specified flake as registry entries
+    ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
+]
+
 # Manipulate a Nix store.
+@example "List a contents of the store path, on a remote store" "nix store --store <https_cache_nixos_org> ls /nix/store/<checksum-package-version_ext>"
 export extern "nix store" []
 
 # Add a file to the store.
 export extern "nix store add-file" [
     --dry-run                # Show what this command would do without doing it
-    --name(-n): string@none  # Name
+    --name(-n): string  # Name of the store path
     path: path               # The file to add
 ]
 
 # Add a path to the store.
 export extern "nix store add-path" [
     --dry-run                # Show what this command would do without doing it
-    --name(-n): string@none  # Name
+    --name(-n): string  # Name of the store path
     path: path               # The path to add
 ]
 
@@ -800,13 +884,14 @@ export extern "nix store cat" [
 
 # Copy signatures between stores.
 export extern "nix store copy-sigs" [
-    --substituter(-s): string@none  # Store-uri
+    --substituter(-s): string  # Store to read signatures from
     ...nix-flags-1
     ...nix-flags-4
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
 ]
 
 # Delete paths from the store.
+@example "Delete a specific store path (must be unused)" "nix store delete /nix/store/<checksum-package-version_ext>"
 export extern "nix store delete" [
     --ignore-liveness               # Do not check whether the paths are reachable from a root
     ...nix-flags-1
@@ -815,9 +900,10 @@ export extern "nix store delete" [
 ]
 
 # Show the differences between two closures.
+@example "Show the differences in versions between two store paths, with their respective dependencies" "nix store diff-closures /nix/store/<checksum-package-version_ext> /nix/store/<checksum-package-version_ext>"
 export extern "nix store diff-closures" [
     ...nix-flags-1
-    --inputs-from: string@none     # Use the inputs of the specified flake as registry entries
+    --inputs-from: string     # Use the inputs of the specified flake as registry entries
     before: nix-installable        # The closure to compare from
     after: nix-installable         # The closure to compare to
 ]
@@ -832,7 +918,7 @@ export extern "nix store dump-path" [
 # Collect garbage in the store.
 export extern "nix store gc" [
     --dry-run             # Show what this command would do without doing it
-    --max: string@none    # Stop after freeing n bytes of disk space
+    --max: string    # Stop after freeing n bytes of disk space
 ]
 
 # List the contents of a store path.
@@ -847,8 +933,8 @@ export extern "nix store ls" [
 # Rewrite paths to be content-addressed.
 export extern "nix store make-content-addressed" [
     (
-        --from: string@none         # URL of the source Nix store
-        | --to: string@none         # URL of the destination Nix store
+        --from: string         # URL of the source Nix store
+        | --to: string         # URL of the destination Nix store
     )?
     --json                          # Produce output in JSON format, suitable for consumption by another program
     ...nix-flags-1
@@ -866,19 +952,19 @@ export extern "nix store ping" [
 
 # Print the store path with a hash part.
 export extern "nix store path-from-hash-part" [
-    hash_part: string@none  # The hash part of the store path
-    --store: string@none    # The store to query
+    hash_part: string  # The hash part of the store path
+    --store: string    # The store to query
 ]
 
 # Download a file into the store.
 export extern "nix store prefetch-file" [
-    --executable                                  # Make the resulting file executable. Note that this causes the resulting hash to be a NAR
-    --expected-hash                               # The expected hash of the file
+    --executable                                  # Make the file executable (hashes it as a NAR)
+    --expected-hash: string                       # The expected hash of the file
     --hash-type: string@[md5 sha1 sha256 sha512]  # Hash algorithm ('md5', 'sha1', 'sha256', or 'sha512')
     --json                                        # Produce output in JSON format, suitable for consumption by another program
-    --name: string@none                           # Override the name component of the resulting store path. It defaults to the base name of the file
+    --name: string                           # Name of the store path (default: the file's name)
     --unpack                                      # Unpack the archive into the store
-    url: string@none                              # The URL to download
+    url: string                              # The URL to download
 ]
 
 # Repair store paths.
@@ -890,7 +976,7 @@ export extern "nix store repair" [
 
 # Sign store paths.
 export extern "nix store sign" [
-    --key-file(-k): path            # File
+    --key-file(-k): path            # File holding the secret key
     ...nix-flags-1
     ...nix-flags-4
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -900,8 +986,8 @@ export extern "nix store sign" [
 export extern "nix store verify" [
     --no-contents                   # Do not verify the contents of each store path
     --no-trust                      # Do not verify whether each store path is trusted
-    --sigs-needed(-n)               # N
-    --substituter(-s): string@none  # Store-uri
+    --sigs-needed(-n): int          # Signatures each path needs
+    --substituter(-s): string  # Store to read signatures from
     ...nix-flags-1
     ...nix-flags-4
     ...installables: [flake: string@nix-flakes ("#" attr: string@nix-flake-attrs)?]  # Installables: FLAKE#ATTR
@@ -910,11 +996,11 @@ export extern "nix store verify" [
 # Copy build logs between stores.
 export extern "nix store copy-log" [
     (
-        --from: string@none        # URL of the source Nix store
-        | --to: string@none        # URL of the destination Nix store
+        --from: string        # URL of the source Nix store
+        | --to: string        # URL of the destination Nix store
     )?
     ...nix-flags-1
-    --inputs-from: string@none     # Use the inputs of the specified flake as registry entries
+    --inputs-from: string     # Use the inputs of the specified flake as registry entries
     ...installables: nix-installable  # Packages whose build logs to copy
 ]
 
@@ -924,6 +1010,8 @@ export extern "nix doctor" []
 # Upgrade Nix to the latest stable version.
 export extern "nix upgrade-nix" [
     --dry-run                   # Show what this command would do without doing it
-    --nix-store-paths-url       # The URL of the file that contains the store paths of the latest Nix release
-    --profile(-p): string@none  # Profile-dir
+    --nix-store-paths-url: string  # URL of the file containing store paths of the latest Nix release
+    --profile(-p): path    # The profile Nix is installed in
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

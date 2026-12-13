@@ -100,40 +100,40 @@ export def aerospace-bindings [
 }
 
 # The variables of a `--format` string, `%{name}`.
-const AEROSPACE_FORMAT_VARS = [[value description];
-    [window-id "Window id"]
-    [window-title "Window title"]
-    [window-is-fullscreen "Whether the window is fullscreen"]
-    [window-layout "Layout of the window's parent container"]
-    [app-bundle-id "Application bundle id"]
-    [app-name "Application name"]
-    [app-pid "Application process id"]
-    [app-exec-path "Application executable path"]
-    [app-bundle-path "Application bundle path"]
-    [workspace "Workspace name"]
-    [workspace-is-focused "Whether the workspace is focused"]
-    [workspace-is-visible "Whether the workspace is visible"]
-    [workspace-root-container-layout "Layout of the workspace's root container"]
-    [monitor-id "Monitor sequence number"]
-    [monitor-appkit-nsscreen-screens-id "Monitor index in NSScreen.screens"]
-    [monitor-name "Monitor name"]
-    [monitor-is-main "Whether the monitor is the main one"]
-    [right-padding "Pad the line so columns align"]
-    [newline "A newline"]
-    [tab "A tab"]
-]
+const AEROSPACE_FORMAT_VARS = {
+    window-id: "Window id"
+    window-title: "Window title"
+    window-is-fullscreen: "Whether the window is fullscreen"
+    window-layout: "Layout of the window's parent container"
+    app-bundle-id: "Application bundle id"
+    app-name: "Application name"
+    app-pid: "Application process id"
+    app-exec-path: "Application executable path"
+    app-bundle-path: "Application bundle path"
+    workspace: "Workspace name"
+    workspace-is-focused: "Whether the workspace is focused"
+    workspace-is-visible: "Whether the workspace is visible"
+    workspace-root-container-layout: "Layout of the workspace's root container"
+    monitor-id: "Monitor sequence number"
+    monitor-appkit-nsscreen-screens-id: "Monitor index in NSScreen.screens"
+    monitor-name: "Monitor name"
+    monitor-is-main: "Whether the monitor is the main one"
+    right-padding: "Pad the line so columns align"
+    newline: "A newline"
+    tab: "A tab"
+}
 
 # A `--format` string such as `%{window-id} | %{app-name}`.
 type aerospace-format = [(text | "%{" var: string@$AEROSPACE_FORMAT_VARS "}")*]
 
 const AEROSPACE_DIRECTIONS = [left down up right]
 
-const AEROSPACE_MOUSE_POSITIONS = [[value description];
-    [monitor-lazy-center "Center of the focused monitor, unless the mouse is already on it"]
-    [monitor-force-center "Center of the focused monitor"]
-    [window-lazy-center "Center of the focused window, unless the mouse is already on it"]
-    [window-force-center "Center of the focused window"]
-]
+const AEROSPACE_MOUSE_POSITIONS = {
+    monitor-lazy-center: "Center of the focused monitor, unless the mouse is already on it"
+    monitor-force-center: "Center of the focused monitor"
+    window-lazy-center: "Center of the focused window, unless the mouse is already on it"
+    window-force-center: "Center of the focused window"
+}
 
 # --- aerospace ------------------------------------------------------------------------------------
 
@@ -207,13 +207,14 @@ export extern "aerospace flatten-workspace-tree" [
 ]
 
 # Focus a window: the nearest one in a direction, or one by id or tree index
+@example "Focus a window in a direction" "aerospace focus <left_down_up_right>"
 export extern "aerospace focus" [
     --ignore-floating  # Don't consider floating windows when looking for the nearest one
     --boundaries: string@[workspace all-monitors-outer-frame]  # Where the search for a window in the direction stops
     --boundaries-action: string@[stop fail wrap-around-the-workspace wrap-around-all-monitors]  # What to do at the boundary
     (
         --window-id: string@aerospace-windows.window_id  # Focus this window
-        | --dfs-index: int@none  # Focus the window at this depth-first index of the workspace tree
+        | --dfs-index: int  # Focus the window at this depth-first index of the workspace tree
         | direction: string@$AEROSPACE_DIRECTIONS  # Focus the nearest window in this direction
     )
     --help(-h)  # Print help
@@ -248,6 +249,7 @@ export extern "aerospace join-with" [
 ]
 
 # Change the layout of the focused window (cycle through several to toggle)
+@example "Change the focused window's layout" "aerospace layout <tiling_floating>"
 export extern "aerospace layout" [
     ...layouts: string@[h_tiles v_tiles h_accordion v_accordion tiles accordion horizontal vertical tiling floating]  # Layouts to switch between
     --window-id: string@aerospace-windows.window_id  # Act on this window instead of the focused one
@@ -293,6 +295,7 @@ export extern "aerospace list-monitors" [
 # Print the windows that satisfy the conditions
 @at-most-one [--count --format]
 @at-most-one [--count --json]
+@example "List all windows" "aerospace list-windows --all"
 export extern "aerospace list-windows" [
     (
         --all  # All windows (alias for --monitor all)
@@ -311,6 +314,7 @@ export extern "aerospace list-windows" [
 # Print the workspaces that satisfy the conditions
 @at-most-one [--count --format]
 @at-most-one [--count --json]
+@example "List all workspaces" "aerospace list-workspaces --all"
 export extern "aerospace list-workspaces" [
     (
         --all  # All workspaces (alias for --monitor all)
@@ -346,6 +350,7 @@ export extern "aerospace mode" [
 ]
 
 # Move the focused window in a direction
+@example "Move the focused window in a direction" "aerospace move <left_down_up_right>"
 export extern "aerospace move" [
     direction: string@$AEROSPACE_DIRECTIONS  # Where to move the window
     --window-id: string@aerospace-windows.window_id  # Act on this window instead of the focused one
@@ -370,6 +375,7 @@ export extern "aerospace move-node-to-monitor" [
 ]
 
 # Move the focused window to a workspace
+@example "Move the focused window to a workspace" "aerospace move-node-to-workspace <workspace>"
 export extern "aerospace move-node-to-workspace" [
     workspace: string@aerospace-workspace-targets  # The workspace to move the window to
     --wrap-around  # Jump between the first and last workspaces with next/prev
@@ -397,7 +403,7 @@ export extern "aerospace reload-config" [
 # Resize the focused window
 export extern "aerospace resize" [
     dimension: string@[smart smart-opposite width height]  # Which dimension to resize
-    amount: string@none  # A size, or +N / -N to grow or shrink by
+    amount: string  # A size, or +N / -N to grow or shrink by
     --window-id: string@aerospace-windows.window_id  # Act on this window instead of the focused one
     --help(-h)  # Print help
 ]
@@ -426,11 +432,12 @@ export extern "aerospace trigger-binding" [
 # Change the volume
 export extern "aerospace volume" [
     action: string@[up down mute-toggle mute-off mute-on set]  # What to do
-    level?: int@none  # The level for `set`, 0 to 100
+    level?: int  # The level for `set`, 0 to 100
     --help(-h)  # Print help
 ]
 
 # Focus a workspace, or the next or previous workspace in the list
+@example "Switch to a workspace" "aerospace workspace <workspace>"
 export extern "aerospace workspace" [
     workspace: string@aerospace-workspace-targets  # The workspace to focus
     --wrap-around  # Jump between the first and last workspaces with next/prev
@@ -445,3 +452,5 @@ export extern "aerospace workspace" [
 export extern "aerospace workspace-back-and-forth" [
     --help(-h)  # Print help
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

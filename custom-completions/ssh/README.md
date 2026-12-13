@@ -8,8 +8,8 @@ use path/to/scp/scp-completions.nu *      # scp and sftp
 use path/to/rsync/rsync-completions.nu *
 ```
 
-`ssh-hosts.nu` holds what they share (the providers and the `ssh-target`, `ssh-remote-path` and
-`ssh-option` types); it is loaded by them and is not meant to be used on its own. `ssh-hosts` (from
+`ssh-hosts.nu` holds what they share (the providers and the `ssh-destination`, `ssh-target`,
+`ssh-remote-path` and `ssh-option` types); it is loaded by them and is not meant to be used on its own. `ssh-hosts` (from
 `ssh-completions.nu`) lists the hosts ssh knows with their address.
 
 ## Hosts, users, ports and keys
@@ -29,16 +29,18 @@ only when one of them changes. `ssh -Q` is asked once per session.
 
 ## Typed values
 
-- A destination is `[user@]host[:port]` (`ssh-target`): users and hosts complete in place, and after
-  the colon the port of that host. `-J` takes a comma-separated list of them, each narrowing on its
-  own.
+- A destination is `[user@]host`, or `ssh://[user@]host[:port]` (`ssh-destination`): users and
+  hosts complete in place, and after the colon of the URI the port of that host. `-J` takes a
+  comma-separated list of `[user@]host[:port]` hops (`ssh-target`), each narrowing on its own.
 - `-o` reads `Keyword=value` (`ssh-option`): every `ssh_config` keyword, with its own values: yes/no
   choices, `ProxyJump=` targets, `IdentityFile=` keys, `User=` logins, `Ciphers=`, `MACs=`,
   `KexAlgorithms=` and the key algorithms as comma lists of what this ssh supports.
-- `-L`/`-R` read `[bind_address:]port:host:hostport`, `-D` `[bind_address:]port`, `-W` `host:port`.
+- `-L` reads `[bind_address:]port:host:hostport`, `-R` the same or `[bind_address:]port` alone,
+  `-D` `[bind_address:]port`, `-W` `host:port`, and `-w` `local_tun[:remote_tun]`.
 - `-c` and `-m` are comma lists of this ssh's ciphers and MACs; `-O` and `-Q` offer their commands.
-- scp, sftp and rsync read `[user@]host:path` (`ssh-remote-path`), and list the path on the host over
-  ssh; a word without a colon completes local files and hosts.
+- scp, sftp and rsync read `[user@]host:[path]` (`ssh-remote-path`), and list the path on the host
+  over ssh; scp and sftp also read their `scp://` and `sftp://` URIs, and rsync a daemon's
+  `host::module` and `rsync://` URIs. A word without a colon completes local files and hosts.
 
 ## The remote command
 

@@ -89,11 +89,24 @@ def just-groups [--justfile(-f): string]: nothing -> list<string> {
 const just_colors = [black blue cyan green purple red yellow]
 const just_shells = [bash elvish fish nushell powershell zsh]
 
-# Run a recipe of the justfile.
+# Run a recipe of the justfile. The words after the recipe are its arguments.
+@at-most-one [--global-justfile --justfile]
+@at-most-one [--global-justfile --working-directory]
+@at-most-one [--dotenv-filename --dotenv-path]
+@at-most-one [--dry-run --quiet]
+@options-first
+@example "Run a recipe specified in the justfile" "just <recipe>"
+@example "Initialize new justfile in project root" "just --init"
+@example "Edit justfile in the default editor" "just -e"
+@example "List available recipes in the justfile" "just -l"
+@example "Run a JavaScript file" "just <path_to_file_js>"
+@example "Evaluate JavaScript code by passing it as an argument" 'just eval "<code>"'
+@example "Initialize a new project in a directory of the same name" "just init <project_name>"
+@example "Build a JavaScript application into an executable" "just build <path_to_file_js> --static"
 export extern just [
     --justfile(-f): path                         # Use this justfile
     --working-directory(-d): directory           # Working directory (needs --justfile)
-    --justfile-name: string@none                 # Look for justfiles of this name
+    --justfile-name*: list<string>               # Look for justfiles of these names
     --ceiling: directory                         # Don't look for justfiles above this directory
     --global-justfile(-g)                        # Use the global justfile
     (
@@ -105,12 +118,13 @@ export extern just [
     --[no-]highlight                             # Echo recipe lines in bold
     --alias-style: string@[left right separate]  # How --list shows aliases
     --allow-missing                              # Ignore missing recipes and modules
-    --chooser: string@command                    # Program --choose runs
+    --chooser: string@(script sh)                # Command --choose runs to pick recipes
+    --complete-aliases                           # Complete the aliases of recipes too
     --clear-shell-args                           # Clear the shell arguments
     --cygpath: path                              # cygpath binary to convert paths on Windows
     --default-list                               # List the recipes when none is given
-    --dotenv-command: string@none                # Run this command to load the environment
-    --dotenv-filename(-F): string@none           # Look for an environment file of this name
+    --dotenv-command: string                # Run this command to load the environment
+    --dotenv-filename(-F): string           # Look for an environment file of this name
     --dotenv-path(-E): path                      # Load this environment file
     --no-dotenv                                  # Don't load the .env file
     --dry-run(-n)                                # Print what would run without running it
@@ -118,30 +132,30 @@ export extern just [
     --evaluate-format: string@[just shell]       # Format of --evaluate
     --explain                                    # Print each recipe's doc comment before running it
     --group*: string@just-groups                 # List only the recipes of this group
-    --indentation: string@none                   # Indentation of --fmt
+    --indentation: string                   # Indentation of --fmt
     --jobs: int                                  # Run up to this many recipes in parallel
-    --list-heading: string@none                  # Text printed before the list
-    --list-prefix: string@none                   # Text printed before each list item
+    --list-heading: string                  # Text printed before the list
+    --list-prefix: string                   # Text printed before each list item
     --list-submodules                            # List the recipes of modules too
     --no-aliases                                 # Don't list aliases
     --no-cache                                   # Don't use the recipe cache
     --no-deps                                    # Don't run recipe dependencies
     --one                                        # Allow only one recipe on the command line
-    --set*: [variable: string@just-variables.variable, value: string@just-variables.value]  # Override a variable: --set VARIABLE VALUE
-    --shell: string@command                      # Shell to run recipes with
-    --shell-arg*: string@none                    # Argument for the shell
+    --set*: (variable: string@just-variables.variable, value: string@just-variables.value)  # Override a variable: --set VARIABLE VALUE
+    --shell: string@command                  # Shell to run recipes with
+    --shell-arg*: string                    # Argument for the shell
     --shell-command                              # Run --command with the recipe shell
     --tempdir: directory                         # Directory for temporary files
     --time                                       # Print how long each recipe took
     --timestamp                                  # Print a timestamp with each recipe line
-    --timestamp-format: string@none              # strftime format of --timestamp
+    --timestamp-format: string              # strftime format of --timestamp
     --unsorted(-u)                               # List recipes in source order
     --unstable                                   # Enable unstable features
     --yes                                        # Confirm every recipe
     (
         --choose                                 # Pick recipes to run with a chooser
         | --clean                                # Clear the recipe cache
-        | --command(-c): string@command          # Run a command with the justfile's environment
+        | --command(-c): ...string@command          # Run a command with the justfile's environment
         | --dump                                 # Print the justfile
         | --edit(-e)                             # Edit the justfile with $VISUAL or $EDITOR
         | --evaluate                             # Evaluate and print the variables
@@ -149,8 +163,8 @@ export extern just [
         | --groups                               # List the recipe groups
         | --json                                 # Print the justfile as JSON
         | --list(-l)                             # List the recipes
-        | --show(-s): string@just-recipe-list    # Print a recipe
-        | --usage: string@just-recipe-list       # Print a recipe's usage
+        | --show(-s): string@just-recipe-list.recipe  # Print a recipe
+        | --usage: string@just-recipe-list.recipe  # Print a recipe's usage
     )?
     --check                                      # With --fmt, only check the formatting
     recipe?: string@just-recipe-list             # Recipe to run (mod::recipe in modules)
@@ -170,3 +184,5 @@ export extern just [
         | --variables                         # List the variable names
     )
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

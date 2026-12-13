@@ -22,7 +22,7 @@ export def pass-files []: nothing -> table<value: string, description: string> {
 export def pass-directories []: nothing -> table<value: string, description: string> {
     let dir = store
     try {
-        glob ($dir | path join '**') --no-file --exclude ['**/.git/**' '**/.git' '**/.extensions/**']
+        glob ($dir | path join '**') --no-file --exclude ['**/.git/**' '**/.git' '**/.extensions/**' '**/.extensions']
         | where $it != $dir
         | each {|d| {value: $"($d | path relative-to $dir)/", description: 'Folder'} }
         | sort-by value

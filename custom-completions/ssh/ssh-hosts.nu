@@ -134,7 +134,7 @@ def configured-hosts [blocks: list<record>]: nothing -> list<record> {
 
 # The `known_hosts` files ssh reads: the defaults and those the configuration names.
 def known-hosts-files [blocks: list<record>]: nothing -> list<string> {
-    let named = $blocks | each {|block| [($block.set.userknownhostsfile? | default ''), ($block.set.globalknownhostsfile? | default '')] } | flatten | each { words } | flatten
+    let named = $blocks | each {|block| [($block.set.userknownhostsfile? | default ''), ($block.set.globalknownhostsfile? | default '')] } | flatten | each { words } | flatten | where $it != 'none'
     ['~/.ssh/known_hosts' '~/.ssh/known_hosts2' '/etc/ssh/ssh_known_hosts' '/etc/ssh/ssh_known_hosts2'] ++ $named
     | each {|file| $file | path expand --no-symlink }
     | uniq
@@ -146,7 +146,7 @@ def known-hosts [files: list<string>]: nothing -> list<record> {
     $files
     | each {|file|
         if not ($file | path exists) { return [] }
-        try { open --raw $file | into string | parse --regex '(?m)^(?:@cert-authority[ \t]+)?(?<hosts>[^\s|#@!*?][^\s]*)[ \t]' } catch { [] }
+        try { open --raw $file | into string | parse --regex '(?m)^(?:@(?:cert-authority|revoked)[ \t]+)?(?<hosts>[^\s|#@!*?][^\s]*)[ \t]' } catch { [] }
     }
     | flatten
     | get --optional hosts
@@ -224,6 +224,7 @@ export def ssh-identities [
     let configured = read-configs $config
     | each {|block| $block.set.identityfile? | default [] }
     | flatten
+    | where $it != 'none'
     | each {|file| $file | str replace --all '%d' '~' | path expand --no-symlink }
     let names = try { glob --no-dir ($dir | path join '*') | path basename } catch { [] }
     let keys = $names
@@ -278,9 +279,8 @@ export def ssh-key-types []: nothing -> table<value: string, description: string
 # The kinds `ssh -Q` lists.
 @refresh once
 export def ssh-queries []: nothing -> table<value: string, description: string> {
-    let kinds = ssh-query help
-    let kinds = if ($kinds | is-empty) { [cipher cipher-auth compression kex key key-cert key-plain key-sig mac protocol-version sig] } else { $kinds }
-    $kinds | each {|k| {value: $k, description: $"List the supported ($k) algorithms"} }
+    let known = [cipher cipher-auth compression kex key key-ca-sign key-cert key-plain key-sig mac protocol-version sig]
+    (ssh-query help) ++ $known | uniq | each {|k| {value: $k, description: $"List the supported ($k) algorithms"} }
 }
 
 # `text` as one word of a POSIX shell: in single quotes, a quote in it written `'\''`.
@@ -321,105 +321,166 @@ export def ssh-remote-paths [
     } catch { [] }
 }
 
-# Where ssh connects: `[user@]host[:port]`. The port narrows to the host written before it.
-export type ssh-target = [(user: string@ssh-logins.user "@")? host: string@ssh-known-hosts.host (":" port: int@ssh-ports.port)?]
+# Where ssh connects, as `-J` and `ProxyJump` write a hop: `[user@]host[:port]`, or the same as an
+# `ssh://` URI. The port narrows to the host written before it.
+export type ssh-target = [("ssh://")? (user: string@ssh-logins.user "@")? host: string@ssh-known-hosts.host (":" port: int@ssh-ports.port)?]
 
-# A remote path of scp, sftp and rsync: `[user@]host:path`, the path listed on that host.
-export type ssh-remote-path = [(user: string@ssh-logins.user "@")? host: string@ssh-known-hosts.host ":" path: string@ssh-remote-paths.path]
+# The destination of ssh: `[user@]host`, or `ssh://[user@]host[:port]`; a port is written only in
+# the URI (or with `-p`).
+export type ssh-destination = [(user: string@ssh-logins.user "@")? host: string@ssh-known-hosts.host]
+    | ["ssh://" (user: string@ssh-logins.user "@")? host: string@ssh-known-hosts.host (":" port: int@ssh-ports.port)?]
 
-# An `ssh_config` keyword and its value, `Keyword=value` (`ssh -o`, `scp -o`, `sftp -o`).
-export type ssh-option = [record<
-    AddKeysToAgent: string@[yes no ask confirm],
-    AddressFamily: string@[any inet inet6],
-    BatchMode: string@[yes no],
-    BindAddress: string,
-    BindInterface: string,
-    CanonicalDomains: string,
-    CanonicalizeFallbackLocal: string@[yes no],
-    CanonicalizeHostname: string@[yes no always],
-    CanonicalizeMaxDots: int,
-    CanonicalizePermittedCNAMEs: string,
-    CASignatureAlgorithms: list<string@ssh-key-types>,
-    CertificateFile: path,
-    ChannelTimeout: string,
-    CheckHostIP: string@[yes no],
-    Ciphers: list<string@ssh-ciphers>,
-    ClearAllForwardings: string@[yes no],
-    Compression: string@[yes no],
-    ConnectionAttempts: int,
-    ConnectTimeout: int,
-    ControlMaster: string@[yes no ask auto autoask],
-    ControlPath: path,
-    ControlPersist: string@[yes no 10m 1h],
-    DynamicForward: string,
-    EnableEscapeCommandline: string@[yes no],
-    EnableSSHKeysign: string@[yes no],
-    EscapeChar: string@[none "~"],
-    ExitOnForwardFailure: string@[yes no],
-    FingerprintHash: string@[md5 sha256],
-    ForkAfterAuthentication: string@[yes no],
-    ForwardAgent: string@[yes no],
-    ForwardX11: string@[yes no],
-    ForwardX11Timeout: string,
-    ForwardX11Trusted: string@[yes no],
-    GatewayPorts: string@[yes no],
-    GlobalKnownHostsFile: path,
-    GSSAPIAuthentication: string@[yes no],
-    GSSAPIDelegateCredentials: string@[yes no],
-    HashKnownHosts: string@[yes no],
-    HostbasedAcceptedAlgorithms: list<string@ssh-key-types>,
-    HostbasedAuthentication: string@[yes no],
-    HostKeyAlgorithms: list<string@ssh-key-types>,
-    HostKeyAlias: string,
-    Hostname: string@ssh-known-hosts.host,
-    IdentitiesOnly: string@[yes no],
-    IdentityAgent: path,
-    IdentityFile: string@ssh-identities.file,
-    IgnoreUnknown: string,
-    IPQoS: string@[af11 af12 af13 af21 af22 af23 af31 af32 af33 af41 af42 af43 cs0 cs1 cs2 cs3 cs4 cs5 cs6 cs7 ef le lowdelay throughput reliability none],
-    KbdInteractiveAuthentication: string@[yes no],
-    KexAlgorithms: list<string@ssh-kex>,
-    KnownHostsCommand: string,
-    LocalCommand: string,
-    LocalForward: string,
-    LogLevel: string@[QUIET FATAL ERROR INFO VERBOSE DEBUG DEBUG1 DEBUG2 DEBUG3],
-    MACs: list<string@ssh-macs>,
-    NoHostAuthenticationForLocalhost: string@[yes no],
-    NumberOfPasswordPrompts: int,
-    PasswordAuthentication: string@[yes no],
-    PermitLocalCommand: string@[yes no],
-    PKCS11Provider: path,
-    Port: int,
-    PreferredAuthentications: list<string@[gssapi-with-mic hostbased publickey keyboard-interactive password]>,
-    ProxyCommand: string,
-    ProxyJump: list<ssh-target>,
-    ProxyUseFdpass: string@[yes no],
-    PubkeyAcceptedAlgorithms: list<string@ssh-key-types>,
-    PubkeyAuthentication: string@[yes no unbound host-bound],
-    RekeyLimit: string,
-    RemoteCommand: string,
-    RemoteForward: string,
-    RequestTTY: string@[no yes force auto],
-    RevokedHostKeys: path,
-    SecurityKeyProvider: path,
-    SendEnv: string@env,
-    ServerAliveCountMax: int,
-    ServerAliveInterval: int,
-    SessionType: string@[none subsystem default],
-    SetEnv: string,
-    StdinNull: string@[yes no],
-    StreamLocalBindMask: string,
-    StreamLocalBindUnlink: string@[yes no],
-    StrictHostKeyChecking: string@[yes no ask accept-new off],
-    SyslogFacility: string@[DAEMON USER AUTH LOCAL0 LOCAL1 LOCAL2 LOCAL3 LOCAL4 LOCAL5 LOCAL6 LOCAL7],
-    Tag: string,
-    TCPKeepAlive: string@[yes no],
-    Tunnel: string@[yes no point-to-point ethernet],
-    TunnelDevice: string,
-    UpdateHostKeys: string@[yes no ask],
-    User: string@ssh-logins.user,
-    UserKnownHostsFile: path,
-    VerifyHostKeyDNS: string@[yes no ask],
-    VisualHostKey: string@[yes no],
-    XAuthLocation: path
->]
+# A remote path of scp, sftp and rsync: `[user@]host:[path]`, the path listed on that host.
+export type ssh-remote-path = [(user: string@ssh-logins.user "@")? host: string@ssh-known-hosts.host ":" (path: string@ssh-remote-paths.path)?]
+
+# A private key: one ssh knows of, or any file.
+export type ssh-identity = string@ssh-identities.file | path
+
+# A forwarding of `-L`: `[bind_address:]port:host:hostport`.
+export type ssh-forward = [(bind: string ":")? port: int ":" host: string@ssh-known-hosts.host ":" hostport: int]
+
+# A forwarding of `-R`: `[bind_address:]port:host:hostport`, or `[bind_address:]port` alone to
+# forward dynamically, as a SOCKS proxy on the remote side.
+export type ssh-remote-forward = [(bind: string ":")? port: int (":" host: string@ssh-known-hosts.host ":" hostport: int)?]
+
+# A dynamic (SOCKS) forwarding: `[bind_address:]port`.
+export type ssh-dynamic-forward = [(bind: string ":")? port: int]
+
+# Where `-W` forwards stdin and stdout: `host:port`.
+export type ssh-stdio-forward = [host: string@ssh-known-hosts.host ":" port: int]
+
+# A tun device: its number, or `any`.
+type ssh-tun-id = int | string@[any]
+
+# The tun devices of `-w` and `TunnelDevice`: `local_tun[:remote_tun]`.
+export type ssh-tun = [local: ssh-tun-id (":" remote: ssh-tun-id)?]
+
+# A file setting that `none` turns off.
+type ssh-file-or-none = path | string@[none]
+
+# A command run by the local shell, or `none`.
+type ssh-command-or-none = string@[none] | string@(script sh)
+
+# The socket of an authentication agent, `SSH_AUTH_SOCK` to read it from there, or `none`.
+type ssh-agent-socket = path | string@[none SSH_AUTH_SOCK]
+
+# A private key, or `none`.
+type ssh-identity-or-none = string@ssh-identities.file | path | string@[none]
+
+# Whether to obscure keystroke timing, or at what interval: `interval:80`.
+type ssh-keystroke-timing = string@[yes no] | ["interval:" milliseconds: int]
+
+# What remote forwardings may connect to: `host:port` pairs, `any` or `none`.
+type ssh-permit-open = string@[any none] | string
+
+# Jump hosts, or `none`.
+type ssh-jumps = list<ssh-target> | string@[none]
+
+# A security key provider library, or `internal`.
+type ssh-key-provider = path | string@[internal]
+
+# An `ssh_config` keyword and its value, `Keyword=value` (`ssh -o`, `scp -o`, `sftp -o`). `Host`,
+# `Match` and `Include` are not options of the command line.
+export type ssh-option = [
+      "AddKeysToAgent=" AddKeysToAgent: string@[yes no ask confirm]
+    | "AddressFamily=" AddressFamily: string@[any inet inet6]
+    | "BatchMode=" BatchMode: string@[yes no]
+    | "BindAddress=" BindAddress: string
+    | "BindInterface=" BindInterface: string
+    | "CanonicalDomains=" CanonicalDomains: string
+    | "CanonicalizeFallbackLocal=" CanonicalizeFallbackLocal: string@[yes no]
+    | "CanonicalizeHostname=" CanonicalizeHostname: string@[yes no always]
+    | "CanonicalizeMaxDots=" CanonicalizeMaxDots: int
+    | "CanonicalizePermittedCNAMEs=" CanonicalizePermittedCNAMEs: string
+    | "CASignatureAlgorithms=" CASignatureAlgorithms: list<string@ssh-key-types>
+    | "CertificateFile=" CertificateFile: ssh-file-or-none
+    | "ChannelTimeout=" ChannelTimeout: string
+    | "CheckHostIP=" CheckHostIP: string@[yes no]
+    | "Ciphers=" Ciphers: list<string@ssh-ciphers>
+    | "ClearAllForwardings=" ClearAllForwardings: string@[yes no]
+    | "Compression=" Compression: string@[yes no]
+    | "ConnectionAttempts=" ConnectionAttempts: int
+    | "ConnectTimeout=" ConnectTimeout: int
+    | "ControlMaster=" ControlMaster: string@[yes no ask auto autoask]
+    | "ControlPath=" ControlPath: ssh-file-or-none
+    | "ControlPersist=" ControlPersist: string@[yes no 10m 1h]
+    | "DynamicForward=" DynamicForward: ssh-dynamic-forward
+    | "EnableEscapeCommandline=" EnableEscapeCommandline: string@[yes no]
+    | "EnableSSHKeysign=" EnableSSHKeysign: string@[yes no]
+    | "EscapeChar=" EscapeChar: string@[none "~"]
+    | "ExitOnForwardFailure=" ExitOnForwardFailure: string@[yes no]
+    | "FingerprintHash=" FingerprintHash: string@[md5 sha256]
+    | "ForkAfterAuthentication=" ForkAfterAuthentication: string@[yes no]
+    | "ForwardAgent=" ForwardAgent: string@[yes no]
+    | "ForwardX11=" ForwardX11: string@[yes no]
+    | "ForwardX11Timeout=" ForwardX11Timeout: string
+    | "ForwardX11Trusted=" ForwardX11Trusted: string@[yes no]
+    | "GatewayPorts=" GatewayPorts: string@[yes no]
+    | "GlobalKnownHostsFile=" GlobalKnownHostsFile: ssh-file-or-none
+    | "GSSAPIAuthentication=" GSSAPIAuthentication: string@[yes no]
+    | "GSSAPIDelegateCredentials=" GSSAPIDelegateCredentials: string@[yes no]
+    | "HashKnownHosts=" HashKnownHosts: string@[yes no]
+    | "HostbasedAcceptedAlgorithms=" HostbasedAcceptedAlgorithms: list<string@ssh-key-types>
+    | "HostbasedAuthentication=" HostbasedAuthentication: string@[yes no]
+    | "HostKeyAlgorithms=" HostKeyAlgorithms: list<string@ssh-key-types>
+    | "HostKeyAlias=" HostKeyAlias: string
+    | "Hostname=" Hostname: string@ssh-known-hosts.host
+    | "IdentitiesOnly=" IdentitiesOnly: string@[yes no]
+    | "IdentityAgent=" IdentityAgent: ssh-agent-socket
+    | "IdentityFile=" IdentityFile: ssh-identity-or-none
+    | "IgnoreUnknown=" IgnoreUnknown: string
+    | "IPQoS=" IPQoS: string@[af11 af12 af13 af21 af22 af23 af31 af32 af33 af41 af42 af43 cs0 cs1 cs2 cs3 cs4 cs5 cs6 cs7 ef le lowdelay throughput reliability none]
+    | "KbdInteractiveAuthentication=" KbdInteractiveAuthentication: string@[yes no]
+    | "KbdInteractiveDevices=" KbdInteractiveDevices: list<string@[bsdauth pam]>
+    | "KexAlgorithms=" KexAlgorithms: list<string@ssh-kex>
+    | "KnownHostsCommand=" KnownHostsCommand: ssh-command-or-none
+    | "LocalCommand=" LocalCommand: string@(script sh)
+    | "LocalForward=" LocalForward: string
+    | "LogLevel=" LogLevel: string@[QUIET FATAL ERROR INFO VERBOSE DEBUG DEBUG1 DEBUG2 DEBUG3]
+    | "LogVerbose=" LogVerbose: string
+    | "MACs=" MACs: list<string@ssh-macs>
+    | "NoHostAuthenticationForLocalhost=" NoHostAuthenticationForLocalhost: string@[yes no]
+    | "NumberOfPasswordPrompts=" NumberOfPasswordPrompts: int
+    | "ObscureKeystrokeTiming=" ObscureKeystrokeTiming: ssh-keystroke-timing
+    | "PasswordAuthentication=" PasswordAuthentication: string@[yes no]
+    | "PermitLocalCommand=" PermitLocalCommand: string@[yes no]
+    | "PermitRemoteOpen=" PermitRemoteOpen: ssh-permit-open
+    | "PKCS11Provider=" PKCS11Provider: ssh-file-or-none
+    | "Port=" Port: int
+    | "PreferredAuthentications=" PreferredAuthentications: list<string@[gssapi-with-mic hostbased publickey keyboard-interactive password]>
+    | "ProxyCommand=" ProxyCommand: ssh-command-or-none
+    | "ProxyJump=" ProxyJump: ssh-jumps
+    | "ProxyUseFdpass=" ProxyUseFdpass: string@[yes no]
+    | "PubkeyAcceptedAlgorithms=" PubkeyAcceptedAlgorithms: list<string@ssh-key-types>
+    | "PubkeyAuthentication=" PubkeyAuthentication: string@[yes no unbound host-bound]
+    | "RefuseConnection=" RefuseConnection: string
+    | "RekeyLimit=" RekeyLimit: string
+    | "RemoteCommand=" RemoteCommand: ssh-command-or-none
+    | "RemoteForward=" RemoteForward: string
+    | "RequestTTY=" RequestTTY: string@[no yes force auto]
+    | "RequiredRSASize=" RequiredRSASize: int
+    | "RevokedHostKeys=" RevokedHostKeys: ssh-file-or-none
+    | "SecurityKeyProvider=" SecurityKeyProvider: ssh-key-provider
+    | "SendEnv=" SendEnv: string@env
+    | "ServerAliveCountMax=" ServerAliveCountMax: int
+    | "ServerAliveInterval=" ServerAliveInterval: int
+    | "SessionType=" SessionType: string@[none subsystem default]
+    | "SetEnv=" SetEnv: [name: string@env "=" value: text]
+    | "StdinNull=" StdinNull: string@[yes no]
+    | "StreamLocalBindMask=" StreamLocalBindMask: string
+    | "StreamLocalBindUnlink=" StreamLocalBindUnlink: string@[yes no]
+    | "StrictHostKeyChecking=" StrictHostKeyChecking: string@[yes no ask accept-new off]
+    | "SyslogFacility=" SyslogFacility: string@[DAEMON USER AUTH LOCAL0 LOCAL1 LOCAL2 LOCAL3 LOCAL4 LOCAL5 LOCAL6 LOCAL7]
+    | "Tag=" Tag: string
+    | "TCPKeepAlive=" TCPKeepAlive: string@[yes no transport all]
+    | "Tunnel=" Tunnel: string@[yes no point-to-point ethernet]
+    | "TunnelDevice=" TunnelDevice: ssh-tun
+    | "UpdateHostKeys=" UpdateHostKeys: string@[yes no ask]
+    | "User=" User: string@ssh-logins.user
+    | "UserKnownHostsFile=" UserKnownHostsFile: ssh-file-or-none
+    | "VerifyHostKeyDNS=" VerifyHostKeyDNS: string@[yes no ask]
+    | "VersionAddendum=" VersionAddendum: string
+    | "VisualHostKey=" VisualHostKey: string@[yes no]
+    | "WarnWeakCrypto=" WarnWeakCrypto: string@[yes no no-pq-kex]
+    | "XAuthLocation=" XAuthLocation: path
+]

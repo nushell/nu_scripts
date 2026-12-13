@@ -3,7 +3,7 @@
 # Accounts, vaults, items, users, groups, documents and plugins come from op's own JSON output,
 # but only while a session is signed in (`op whoami`): completing never asks you to sign in or
 # unlock. Set OP_ACCOUNT when you use several accounts. Secret references are typed
-# `op://VAULT/ITEM/FIELD`, the item narrowing to the vault written before it.
+# `op://VAULT/ITEM/[SECTION/]FIELD[?QUERY]`, the item narrowing to the vault written before it.
 
 # op's JSON output for `args`, or nothing when no session is signed in or op fails.
 def --wrapped op-json [...args: string]: nothing -> list<any> {
@@ -46,14 +46,20 @@ export def op-user []: nothing -> table<value: string, description: string> {
 
 # The items, by title, with the `vault` that holds them.
 @refresh 30sec
-export def op-item []: nothing -> table<value: string, vault: string, description: string> {
-    op-json item list | each {|i| {value: $i.title, vault: ($i.vault.name? | default ''), description: $"($i.category) in ($i.vault.name? | default '')"} }
+export def op-item []: nothing -> table<item: string, vault: string, description: string> {
+    op-json item list | each {|i|
+        let v = $i.vault.name? | default ''
+        {item: $i.title, vault: $v, description: $"($i.category) in ($v)"}
+    }
 }
 
-# The documents, by title.
+# The documents, by title, with the `vault` that holds them.
 @refresh 30sec
-export def op-document []: nothing -> table<value: string, description: string> {
-    op-json document list | each {|d| {value: $d.title, description: $d.id} }
+export def op-document []: nothing -> table<doc: string, vault: string, description: string> {
+    op-json document list | each {|d|
+        let v = $d.vault?.name? | default ''
+        {doc: $d.title, vault: $v, description: $d.id}
+    }
 }
 
 # The tags used by the items.
@@ -68,877 +74,761 @@ export def op-plugins []: nothing -> table<name: string, executable: string> {
     op-json plugin list | each {|p| {name: $p.plugin_name, executable: $p.executable} } | uniq
 }
 
+# The fields items of the built-in categories have.
+const op_fields = {
+    username: "Login, server and database username"
+    password: "Login, server and database password"
+    "one-time password": "One-time password (TOTP)"
+    credential: "API credential"
+    notesPlain: "The item's notes"
+    "public key": "SSH public key"
+    "private key": "SSH private key"
+    fingerprint: "SSH key fingerprint"
+    hostname: "Server or database host"
+    port: "Server or database port"
+    database: "Database name"
+    url: "Server URL"
+}
+
+# The types of item fields, as `[section.]field[type]=value` assignments write them.
+const op_field_types = {
+    text: "Text (default)"
+    password: "Concealed text"
+    email: "Email address"
+    url: "URL"
+    date: "Date (YYYY-MM-DD)"
+    monthYear: "Month and year (YYYYMM)"
+    phone: "Phone number"
+    otp: "One-time password URI (otpauth://)"
+    file: "File attachment, from a path"
+    delete: "Remove the field (op item edit)"
+}
+
+# The common field names. A command, not the constant itself, so that a field of any other name
+# still reads: a constant's values are the only ones a word may have.
+def op-fields []: nothing -> table<value: string, description: string> {
+    $op_fields | transpose value description
+}
+
 const op_categories = [
     "API Credential" "Bank Account" "Credit Card" Database Document "Driver License" "Email Account"
     Identity Login Membership "Outdoor License" Passport Password "Reward Program" "Secure Note" Server
     "Social Security Number" "Software License" "SSH Key" "Wireless Router"
 ]
 
-const op_vault_permissions = [
-    [value description];
-    [read_items "Read"]
-    [write_items "Write (needs read_items)"]
-    [share_items "Share (needs read_items)"]
+const op_vault_icons = [
+    airplane application art-supplies bankers-box brown-briefcase brown-gate buildings cabin castle
+    circle-of-dots coffee color-wheel curtained-window document doughnut fence galaxy gears globe
+    green-backpack green-gem handshake heart-with-monitor house id-card jet large-ship luggage plant
+    porthole puzzle rainbow record round-door sandals scales screwdriver shop tall-window
+    treasure-chest vault-door vehicle wallet wrench
 ]
 
-const op_permissions = [
-    [value description];
-    [allow_viewing "View, copy and see history"]
-    [allow_editing "Create, edit, archive, delete, import, export, share and print"]
-    [allow_managing "Manage the vault"]
-    [view_items "Viewing (Business)"]
-    [view_and_copy_passwords "Viewing (Business)"]
-    [view_item_history "Viewing (Business)"]
-    [create_items "Editing (Business)"]
-    [edit_items "Editing (Business)"]
-    [archive_items "Editing (Business)"]
-    [delete_items "Editing (Business)"]
-    [import_items "Editing (Business)"]
-    [export_items "Editing (Business)"]
-    [copy_and_share_items "Editing (Business)"]
-    [print_items "Editing (Business)"]
-    [manage_vault "Managing (Business)"]
-]
+const op_vault_permissions = {
+    read_items: "Read items in vault"
+    write_items: "Create and edit items (requires read_items)"
+    share_items: "Share items from vault (requires read_items)"
+}
+
+const op_permissions = {
+    allow_viewing: "View, copy, and inspect item history"
+    allow_editing: "Create, edit, archive, delete, import, export, share, and print"
+    allow_managing: "Manage vault access and settings"
+    view_items: "View items (1Password Business)"
+    view_and_copy_passwords: "View and copy passwords (1Password Business)"
+    view_item_history: "View item history (1Password Business)"
+    create_items: "Create items (1Password Business)"
+    edit_items: "Edit items (1Password Business)"
+    archive_items: "Archive items (1Password Business)"
+    delete_items: "Delete items (1Password Business)"
+    import_items: "Import items (1Password Business)"
+    export_items: "Export items (1Password Business)"
+    copy_and_share_items: "Copy and share items (1Password Business)"
+    print_items: "Print items (1Password Business)"
+    manage_vault: "Manage vault (1Password Business)"
+}
 
 const op_features = [signinattempts itemusages auditevents]
 
-const op_durations = [
-    [value description];
-    [30m "30 minutes"] [1h "1 hour"] [12h "12 hours"] [1d "1 day"] [7d "7 days"] [2w "2 weeks"] [30d "30 days"]
-]
+const op_durations = {
+    "30m": "30 minutes"
+    "1h": "1 hour"
+    "12h": "12 hours"
+    "1d": "1 day"
+    "7d": "7 days"
+    "2w": "2 weeks"
+    "30d": "30 days"
+}
+
+const op_file_modes = ["0600" "0640" "0644" "0400"]
 
 # A password recipe: character sets and a length, comma-separated (`letters,digits,32`).
 type op-password-recipe = list<string@[letters digits symbols 8 12 16 20 24 32 40 48 64]>
 
 # A vault grant: `VAULT[:PERMISSION,…]`.
-type op-vault-grant = [vault: string@op-vault (":" string@$op_vault_permissions ("," string@$op_vault_permissions)*)?]
+type op-vault-grant = [vault: string@op-vault (":" permissions: list<string@$op_vault_permissions>)?]
 
-# A secret reference: `op://VAULT/ITEM/[SECTION/]FIELD`.
-type op-reference = ["op://" vault: string@op-vault "/" item: string@op-item ("/" text)*]
+# The query of a secret reference: `?attribute=otp` or `?ssh-format=openssh`.
+type op-ref-query = ["attribute=" attr: string@[otp]]
+                  | ["ssh-format=" fmt: string@[openssh]]
 
-# Op shared options
-type op-flags-1 = [
-    --account: string@op-account  # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable
-    --cache  # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config: directory  # Use this configuration directory
-    --debug  # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true
-    --encoding: string@[UTF-8 SHIFT_JIS gbk]  # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk
-    --format: string@[human-readable json]  # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps  # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable
-    --no-color  # Print output without color
-    --session: string@none  # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled
-    --version(-v)  # Version for op
+# A secret reference: `op://VAULT/ITEM/[SECTION/]FIELD[?QUERY]`.
+type op-reference = [
+    "op://"
+    vault: string@op-vault
+    "/"
+    item: string@op-item.item
+    "/"
+    (section: text "/")?
+    field: string@op-fields
+    ("?" op-ref-query)?
 ]
 
-# 1Password CLI brings 1Password to your terminal.
-export extern op [
-    --account: string@op-account              # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable
-    --cache                                   # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config: directory                       # Use this configuration directory
-    --debug                                   # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true
-    --encoding: string@[UTF-8 SHIFT_JIS gbk]  # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk
-    --format: string@[human-readable json]    # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                          # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable
-    --no-color                                # Print output without color
-    --session: string@none                    # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled
-]
+# A field assignment of `op item create` and `edit`: `[SECTION.]FIELD[TYPE]=VALUE`.
+type op-assignment = [(section: string ".")? field: string@op-fields ("[" type: string@$op_field_types "]")? ("=" value: text)?]
+
+# --- op ------------------------------------------------------------------------------------------
 
 # Print help or the version.
 export extern op [
     (
-        --help(-h)       # Get help for op
-        | --version(-v)  # Version for op
+        --help(-h)       # Show help
+        | --version(-v)  # Show op's version
     )
 ]
 
-# Manage your locally configured 1Password accounts
-export extern "op account" [
-    ...op-flags-1
-    --help(-h)                                # Help for account
+# 1Password CLI brings 1Password to your terminal.
+@global [--account --cache --config --debug --encoding --format --iso-timestamps --no-color --session --help]
+export extern op [
+    --account: string@op-account              # Account shorthand, sign-in address, account ID or user ID (or OP_ACCOUNT)
+    --cache[=]: bool                          # Store and use cached information (default: true)
+    --config: directory                       # Use this configuration directory
+    --debug                                   # Enable debug mode (or OP_DEBUG)
+    --encoding: string@[UTF-8 SHIFT_JIS gbk]  # Character encoding (default: UTF-8)
+    --format: string@[human-readable json]    # Output format (default: human-readable, or OP_FORMAT)
+    --iso-timestamps                          # Format timestamps as ISO 8601 / RFC 3339
+    --no-color                                # Print output without color
+    --session: string                         # Authenticate with this session token
+    --help(-h)                                # Show help
 ]
 
-# Add an account to sign in to for the first time
+# --- op account -----------------------------------------------------------------------------------
+
+# Manage locally configured 1Password accounts.
+export extern "op account" []
+
+# Add a 1Password account to sign in to on this device.
 export extern "op account add" [
-    ...op-flags-1
-    --help(-h)                                # Help for add
-    --address: string@none                    # The sign-in address for your account
-    --email: string@none                      # The email address associated with your account
-    --raw                                     # Only return the session token
-    --shorthand: string@none                  # Set a custom account shorthand for your account
-    --signin                                  # Immediately sign in to the added account
+    --address: string    # Sign-in address (e.g. my.1password.com)
+    --email: string      # Account email address
+    --raw                     # Return only the session token when combined with --signin
+    --secret-key: string # 1Password Secret Key (or set OP_SECRET_KEY)
+    --shorthand: string  # Custom account shorthand
+    --signin                  # Sign in immediately after adding the account
 ]
 
-# Get details about your account
-export extern "op account get" [
-    ...op-flags-1
-    --help(-h)                                # Help for get
-]
+# Get details about your authenticated 1Password account.
+export extern "op account get" []
 
-# List users and accounts set up on this device
-export extern "op account list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-]
+# List accounts and users configured on this device.
+export extern "op account list(ls)" []
 
-# Remove a 1Password account from this device
+# Remove a 1Password account configuration from this device.
 export extern "op account forget" [
-    ...op-flags-1
-    --help(-h)                                # Help for forget
-    --all                                     # Forget all authenticated accounts
-    account?: string@op-account               # The account to forget
+    --all                         # Forget all configured accounts
+    account?: string@op-account   # Account shorthand, address, or ID to forget
 ]
 
-# Manage Connect server instances and tokens in your 1Password account
-export extern "op connect" [
-    ...op-flags-1
-    --help(-h)                                # Help for connect
+# --- op completion --------------------------------------------------------------------------------
+
+# Generate shell completion scripts.
+export extern "op completion" [
+    shell: string@[bash zsh fish powershell]  # Target shell
 ]
 
-# Manage group access to Secrets Automation
-export extern "op connect group" [
-    ...op-flags-1
-    --help(-h)                                # Help for group
-]
+# --- op connect -----------------------------------------------------------------------------------
 
-# Grant a group access to manage Secrets Automation
+# Manage 1Password Connect server instances and tokens.
+export extern "op connect" []
+
+# Manage group access to Secrets Automation.
+export extern "op connect group" []
+
+# Grant a group access to manage Secrets Automation.
 export extern "op connect group grant" [
-    ...op-flags-1
-    --help(-h)                                # Help for grant
     (
-        --all-servers                         # Grant access to all current and future servers in the authenticated account
-        | --server: string@op-server          # The server to grant access to
+        --all-servers                # Grant access to all current and future Connect servers
+        | --server: string@op-server # Target Connect server
     )?
-    --group: string@op-group                  # The group to receive access
+    --group: string@op-group         # Group to grant access to
 ]
 
-# Revoke a group's access to manage Secrets Automation
+# Revoke a group's access to manage Secrets Automation.
 export extern "op connect group revoke" [
-    ...op-flags-1
-    --help(-h)                                # Help for revoke
     (
-        --all-servers                         # Revoke access to all current and future servers in the authenticated account
-        | --server: string@op-server          # The server to revoke access to
+        --all-servers                # Revoke access across all Connect servers
+        | --server: string@op-server # Target Connect server
     )?
-    --group: string@op-group                  # The group to revoke access from
+    --group: string@op-group         # Group to revoke access from
 ]
 
-# Manage Connect servers
-export extern "op connect server" [
-    ...op-flags-1
-    --help(-h)                                # Help for server
-]
+# Manage 1Password Connect servers.
+export extern "op connect server" []
 
-# Set up a Connect server
+# Register a new 1Password Connect server and write `1password-credentials.json`.
 export extern "op connect server create" [
-    ...op-flags-1
-    --force(-f)                               # Do not prompt for confirmation when overwriting credential files
-    --help(-h)                                # Help for create
-    --vaults: list<string@op-vault>           # Grant the Connect server access to these vaults
-    name: string@none                         # Name
+    --force(-f)                       # Overwrite existing credentials file without prompting
+    --vaults: list<string@op-vault>   # Grant the Connect server access to these vaults
+    name: string                 # Connect server display name
 ]
 
-# Get a Connect server
+# Get details about a Connect server.
 export extern "op connect server get" [
-    ...op-flags-1
-    --help(-h)                                # Help for get
-    server?: string@op-server                 # [{ <serverName> | <serverID> | - }]
+    server?: string@op-server  # Connect server name, ID, or `-` for stdin
 ]
 
-# Rename a Connect server
+# Rename a Connect server.
 export extern "op connect server edit" [
-    ...op-flags-1
-    --help                                    # Help for edit
-    --name: string@none                       # Change the server's name
-    server: string@op-server                  # [{ <serverName> | <serverID> }
+    --name: string       # New name for the Connect server
+    server: string@op-server  # Connect server name or ID
 ]
 
-# Remove a Connect server
-export extern "op connect server delete" [
-    ...op-flags-1
-    --help(-h)                                # Help for delete
-    server?: string@op-server                 # [{ <serverName> | <serverID> | - }]
+# Remove a Connect server.
+export extern "op connect server delete(rm remove)" [
+    server?: string@op-server  # Connect server name, ID, or `-` for stdin
 ]
 
-# List Connect servers
-export extern "op connect server list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-]
+# List Connect servers in the account.
+export extern "op connect server list(ls)" []
 
-# Manage Connect server tokens
-export extern "op connect token" [
-    ...op-flags-1
-    --help(-h)                                # Help for token
-]
+# Manage Connect server access tokens.
+export extern "op connect token" []
 
-# Issue a token for a 1Password Connect server
+# Issue a new bearer token for a 1Password Connect server.
 export extern "op connect token create" [
-    ...op-flags-1
-    --expires-in: string@$op_durations        # Set how long the Connect token is valid for in (s)econds, (m)inutes, (h)ours, (d)ays, and/or (w)eeks
-    --help(-h)                                # Help for create
-    --server: string@op-server                # Issue a token for this server
-    --vault: list<string@op-vault>            # Issue a token on these vaults
-    tokenName: string@none                    # Name of the token
+    --expires-in: string@$op_durations  # How long the token is valid
+    --server: string@op-server          # Target Connect server
+    --vault: list<string@op-vault>      # Vaults accessible with this token
+    name: string                   # Token name
 ]
 
-# Rename a Connect server token
+# Rename a Connect server token.
 export extern "op connect token edit" [
-    ...op-flags-1
-    --help(-h)                                # Help for edit
-    --name: string@none                       # Change the token's name
-    --server: string@op-server                # Only look for tokens for this 1Password Connect server
-    token: string@none                        # The token
+    --name: string         # New token name
+    --server: string@op-server  # Restrict lookup to this Connect server
+    token: string          # Token name or ID
 ]
 
-# Revoke a token for a Connect server
-export extern "op connect token delete" [
-    ...op-flags-1
-    --help(-h)                                # Help for delete
-    --server: string@op-server                # Only look for tokens for this 1Password Connect server
-    token: string@none                        # The token
-]
-# export alias "connect token rm" = connect token delete
-# export alias "connect token remove" = connect token delete
-
-# Get a list of tokens
-export extern "op connect token list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-    --server: string@op-server                # Only list tokens for this Connect server
+# Revoke a Connect server token.
+export extern "op connect token delete(rm remove)" [
+    --server: string@op-server  # Restrict lookup to this Connect server
+    token: string          # Token name or ID
 ]
 
-# Manage Connect server vault access
-export extern "op connect vault" [
-    ...op-flags-1
-    --help(-h)                                # Help for vault
+# List tokens issued for Connect servers.
+export extern "op connect token list(ls)" [
+    --server: string@op-server  # Only list tokens for this Connect server
 ]
 
-# Grant a Connect server access to a vault
+# Manage Connect server vault access.
+export extern "op connect vault" []
+
+# Grant a Connect server access to a vault.
 export extern "op connect vault grant" [
-    ...op-flags-1
-    --help                                    # Help for grant
-    --server: string@op-server                # The server to be granted access
-    --vault: string@op-vault                  # The vault to grant access to
+    --server: string@op-server  # Connect server to grant access to
+    --vault: string@op-vault    # Vault to grant access to
 ]
 
-# Revoke a Connect server's access to a vault
+# Revoke a Connect server's access to a vault.
 export extern "op connect vault revoke" [
-    ...op-flags-1
-    --help                                    # Help for revoke
-    --server: string@op-server                # The server to revoke access from
-    --vault: string@op-vault                  # The vault to revoke a server's access to
+    --server: string@op-server  # Connect server to revoke access from
+    --vault: string@op-vault    # Vault to revoke access from
 ]
 
-# Perform CRUD operations on Document items in your vaults
-export extern "op document" [
-    ...op-flags-1
-    --help(-h)                                # Help for document
-]
+# --- op document ----------------------------------------------------------------------------------
 
-# Create a document item
+# Perform CRUD operations on Document items in your vaults.
+export extern "op document" []
+
+# Upload and create a Document item.
 export extern "op document create" [
-    ...op-flags-1
-    --file-name: string@none                  # Set the file's name
-    --help(-h)                                # Help for create
-    --tags: list<string@op-tag>               # Set the tags to the specified (comma-separated) values
-    --title: string@none                      # Set the document item's title
-    --vault: string@op-vault                  # Save the document in this vault. Default: Private
-    file?: path                               # [{ <file> | - }]
+    --file-name: string     # Stored filename metadata
+    --tags: list<string@op-tag>  # Comma-separated item tags
+    --title: string         # Document item title
+    --vault: string@op-vault     # Destination vault [default: Private]
+    file?: path                  # Input file path (omit or `-` for stdin)
 ]
 
-# Download a document
+# Download a Document item.
 export extern "op document get" [
-    ...op-flags-1
-    --file-mode: string@[0600 0640 0644 0400]  # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force                                    # Forcibly print an unintelligible document to an interactive terminal. If --out-file is specified, save the document to a file without prompting for confirmation
-    --help                                     # Help for get
-    --include-archive                          # Include document items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable
-    --out-file(-o): path                       # Save the document to the file path instead of stdout
-    --vault: string@op-vault                   # Look for the document in this vault
-    item: string@op-document                   # { <itemName> | <itemID> }
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force                             # Overwrite output file or print binary data to terminal
+    --include-archive                   # Search archived documents too
+    --out-file(-o): path                # Save document to path instead of stdout
+    --vault: string@op-vault            # Look up document in this vault
+    doc: string@op-document.doc         # Document title or ID
 ]
 
-# Edit a document item
+# Replace the file or metadata of a Document item.
 export extern "op document edit" [
-    ...op-flags-1
-    --file-name: string@none                  # Set the file's name
-    --help(-h)                                # Help for edit
-    --tags: list<string@op-tag>               # Set the tags to the specified (comma-separated) values. An empty value removes all tags
-    --title: string@none                      # Set the document item's title
-    --vault: string@op-vault                  # Look up document in this vault
-    item: string@op-document                  # { <itemName> | <itemID> }
-    file?: path                               # [{ <file> | - }]
+    --file-name: string     # Updated filename metadata
+    --tags: list<string@op-tag>  # Updated comma-separated tags
+    --title: string         # Updated document title
+    --vault: string@op-vault     # Look up document in this vault
+    doc: string@op-document.doc  # Document title or ID
+    file?: path                  # Replacement file path (or `-` for stdin)
 ]
 
-# Delete or archive a document item
-export extern "op document delete" [
-    ...op-flags-1
-    --archive                                 # Move the document to the Archive
-    --help(-h)                                # Help for delete
-    --vault: string@op-vault                  # Delete the document in this vault
-    item?: string@op-document                 # [{ <itemName> | <itemID> | - }]
+# Permanently delete or archive a Document item.
+export extern "op document delete(rm remove)" [
+    --archive                     # Move document to the Archive instead of deleting permanently
+    --vault: string@op-vault      # Look up document in this vault
+    doc?: string@op-document.doc  # Document title, ID, or `-` for stdin
 ]
 
-# Get a list of documents
-export extern "op document list" [
-    ...op-flags-1
-    --help                                    # Help for list
-    --include-archive                         # Include document items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable
-    --vault: string@op-vault                  # Only list documents in this vault
+# List Document items.
+export extern "op document list(ls)" [
+    --include-archive         # Include archived Document items
+    --vault: string@op-vault  # Only list documents in this vault
 ]
 
-# Manage Events API integrations in your 1Password connect
-export extern "op events-api" [
-    ...op-flags-1
-    --help(-h)                                # Help for events-api
+# --- op environment -------------------------------------------------------------------------------
+
+# Manage 1Password Developer Environments.
+export extern "op environment" []
+
+# Read environment variables from a 1Password Environment.
+export extern "op environment read" [
+    environment: string  # Environment ID
 ]
+
+# --- op events-api --------------------------------------------------------------------------------
+
+# Manage Events API integration tokens.
+export extern "op events-api" []
 
 # Create an Events API integration token.
 export extern "op events-api create" [
-    ...op-flags-1
-    --expires-in: string@$op_durations        # Set how the long the events-api token is valid for in (s)econds, (m)inutes, (h)ours, (d)ays, and/or (w)eeks
-    --features: list<string@$op_features>     # Set the comma-separated list of features the integration token can be used for. Options: 'signinattempts', 'itemusages', 'auditevents'
-    --help(-h)                                # Help for create
-    name: string@none                         # Name
+    --expires-in: string@$op_durations     # How long the token is valid
+    --features: list<string@$op_features>  # Events the token can read
+    name: string                      # Integration token name
 ]
 
-# Manage the groups in your 1Password account
-export extern "op group" [
-    ...op-flags-1
-    --help(-h)                                # Help for group
-]
+# --- op group -------------------------------------------------------------------------------------
 
-# Create a group
+# Manage user groups in your 1Password account.
+export extern "op group" []
+
+# Create a new group.
 export extern "op group create" [
-    ...op-flags-1
-    --description: string@none                # Set the group's description
-    --help                                    # Help for create
-    name: string@none                         # Name
+    --description: string  # Group description
+    name: string           # Group name
 ]
 
-# Get details about a group
+# Get details about a group.
 export extern "op group get" [
-    ...op-flags-1
-    --help(-h)                                # Help for get
-    group?: string@op-group                   # [{ <groupName> | <groupID> | - }]
+    group?: string@op-group  # Group name, ID, or `-` for stdin
 ]
 
-# Edit a group's name or description
+# Edit a group's name or description.
 export extern "op group edit" [
-    ...op-flags-1
-    --description: string@none                # Change the group's description
-    --help                                    # Help for edit
-    --name: string@none                       # Change the group's name
-    group?: string@op-group                   # [{ <groupName> | <groupID> | - }]
+    --description: string  # New group description
+    --name: string         # New group name
+    group?: string@op-group     # Group name, ID, or `-` for stdin
 ]
 
-# Remove a group
-export extern "op group delete" [
-    ...op-flags-1
-    --help(-h)                                # Help for delete
-    group?: string@op-group                   # [{ <groupName> | <groupID> | - }]
+# Delete a group.
+export extern "op group delete(rm remove)" [
+    group?: string@op-group  # Group name, ID, or `-` for stdin
 ]
 
-# List groups
-export extern "op group list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-    --user: string@op-user                    # List groups that a user belongs to
-    --vault: string@op-vault                  # List groups that have direct access to a vault
+# List groups in the account.
+export extern "op group list(ls)" [
+    --user: string@op-user    # Only list groups this user belongs to
+    --vault: string@op-vault  # Only list groups with direct access to this vault
 ]
 
-# Manage group membership
-export extern "op group user" [
-    ...op-flags-1
-    --help(-h)                                # Help for user
-]
+# Manage user membership in groups.
+export extern "op group user" []
 
-# Add a user to a group
+# Add a user to a group.
 export extern "op group user grant" [
-    ...op-flags-1
-    --group: string@op-group                  # Specify the group to add the user to
-    --help(-h)                                # Help for grant
-    --role: string@[member manager]           # Specify the user's role as a member or manager. Default: member
-    --user: string@op-user                    # Specify the user to add to the group
+    --group: string@op-group         # Target group
+    --role: string@[member manager]  # Group role [default: member]
+    --user: string@op-user           # User to add
 ]
 
-# Remove a user from a group
+# Remove a user from a group.
 export extern "op group user revoke" [
-    ...op-flags-1
-    --group: string@op-group                  # Specify the group to remove the user from
-    --help(-h)                                # Help for revoke
-    --user: string@op-user                    # Specify the user to remove from the group
+    --group: string@op-group  # Target group
+    --user: string@op-user    # User to remove
 ]
 
-# Retrieve users that belong to a group
-export extern "op group user list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-    group: string@op-group                    # The group
-]
-# export alias "group user ls" = op group user list
-
-# Perform CRUD operations on the 1Password items in your vaults
-export extern "op item" [
-    ...op-flags-1
-    --help(-h)                                # Help for item
+# List users belonging to a group.
+export extern "op group user list(ls)" [
+    group: string@op-group  # Group name or ID
 ]
 
-# Create an item
+# --- op inject ------------------------------------------------------------------------------------
+
+# Resolve `op://` secret references inside a template file or stdin stream.
+@example "Read secret references from a file and save plaintext secrets to a file" "op inject --in-file <path_to_input_file> --out-file <path_to_output_file>"
+export extern "op inject" [
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force(-f)                         # Overwrite existing output file without prompting
+    --in-file(-i): path                 # Input template file path [default: stdin]
+    --out-file(-o): path                # Output file path [default: stdout]
+]
+
+# --- op item --------------------------------------------------------------------------------------
+
+# Perform CRUD operations on items in your 1Password vaults.
+export extern "op item" []
+
+# Create a new vault item.
+@example "Create a new item with a category in the default vault" "op item create --category <category_name>"
 export extern "op item create" [
-    ...op-flags-1
-    --category: string@["API Credential" "Bank Account" "Credit Card" Database Document "Driver License" "Email Account" Identity Login Membership "Outdoor License" Passport Password "Reward Program" "Secure Note" Server "Social Security Number" "Software License" "SSH Key" "Wireless Router"]  # Set the item's category
-    --dry-run                                    # Test the command and output a preview of the resulting item
-    --favorite                                   # Add item to favorites
+    --category: string@$op_categories                                  # Item category
+    --dry-run                                                          # Preview resulting item without saving
+    --favorite                                                         # Mark item as a favorite
     (
-        --generate-password: op-password-recipe  # Add a randomly-generated password to a Login or Password item
-        | --template: path                       # Specify the file path to read an item template from
+        --generate-password[=]: op-password-recipe                     # Generate a random password (`letters,digits,32`)
+        | --template: path                                             # Path to JSON item template
     )?
-    --help(-h)                                   # Help for create
-    --ssh-generate-key: string@[ed25519 rsa rsa2048 rsa3072 rsa4096]  # The type of SSH key to create: Ed25519 or RSA. For RSA, specify 2048, 3072, or 4096 (default) bits. Possible values: 'ed25519', 'rsa', 'rsa2048', 'rsa3072', 'rsa4096'. (default Ed25519)
-    --tags: list<string@op-tag>                  # Set the tags to the specified (comma-separated) values
-    --title: string@none                         # Set the item's title
-    --url: string@none                           # Set the URL associated with the item
-    --vault: string@op-vault                     # Save the item in this vault. Default: Private
-    ...assignments: string@none                  # Field assignments: [section.]field[type]=value
+    --ssh-generate-key[=]: string@[ed25519 rsa rsa2048 rsa3072 rsa4096]  # Generate an SSH key pair
+    --tags: list<string@op-tag>                                        # Comma-separated tags
+    --title: string                                               # Item title
+    --url: string                                                 # Associated website URL
+    --vault: string@op-vault                                           # Destination vault [default: Private]
+    ...assignment: op-assignment                                  # A field: [SECTION.]FIELD[TYPE]=VALUE
 ]
 
-# Get an item's details
+# Retrieve an item's details, fields, OTP, or share link.
+@example "Print item details in JSON format" "op item get <item_name> --format json"
 export extern "op item get" [
-    ...op-flags-1
     (
-        --fields: string@none                 # Return data from specific fields. Use 'label=' to get the field by name or 'type=' to filter fields by type. Specify multiple in a comma-separated list
-        | --otp                               # Output the primary one-time password for this item
-        | --share-link                        # Get a shareable link for the item
+        --fields: string     # Comma-separated field selectors (`label=...`, `type=...`)
+        | --otp                   # Output primary current TOTP code
+        | --share-link            # Output a shareable item link
     )?
-    --help(-h)                                # Help for get
-    --include-archive                         # Include items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable
-    --reveal                                  # Don't conceal the private SSH key when using human-readable output
-    --vault: string@op-vault                  # Look for the item in this vault
-    items?: string@op-item                    # [{ <itemName> | <itemID> | <shareLink> | - }]
+    --include-archive             # Search archived items as well
+    --reveal                      # Reveal concealed fields in human-readable output
+    --vault: string@op-vault      # Look up item in this vault
+    item?: string@op-item.item    # Item title, ID, share link, or `-` for stdin
 ]
 
-# Edit an item's details
+# Edit an existing vault item.
 export extern "op item edit" [
-    ...op-flags-1
-    --dry-run                                    # Perform a dry run of the command and output a preview of the resulting item
-    --favorite: string@["true" "false"]          # Whether this item is a favorite item. Options: true, false
+    --dry-run                                       # Preview updated item without saving
+    --favorite: string@["true" "false"]             # Whether the item is a favorite
     (
-        --generate-password: op-password-recipe  # Give the item a randomly generated password
-        | --template: path                       # Specify the filepath to read an item template from
+        --generate-password[=]: op-password-recipe  # Regenerate item password
+        | --template: path                          # Path to JSON item template
     )?
-    --help(-h)                                   # Help for edit
-    --tags: list<string@op-tag>                  # Set the tags to the specified (comma-separated) values. An empty value will remove all tags
-    --title: string@none                         # Set the item's title
-    --url: string@none                           # Set the URL associated with the item
-    --vault: string@op-vault                     # Edit the item in this vault
-    item: string@op-item                         # { <itemName> | <itemID> | <shareLink> }
-    ...assignments: string@none                  # [ <assignment> ... ]
+    --tags: list<string@op-tag>                     # Replace item tags (empty clears tags)
+    --title: string                            # New item title
+    --url: string                              # New website URL
+    --vault: string@op-vault                        # Vault containing the item
+    item: string@op-item.item                       # Item title, ID, or share link
+    ...assignment: op-assignment               # A field: [SECTION.]FIELD[TYPE]=VALUE, or FIELD[delete]
 ]
 
-# Delete or archive an item
-export extern "op item delete" [
-    ...op-flags-1
-    --archive                                 # Move the item to the Archive
-    --help                                    # Help for delete
-    --vault: string@op-vault                  # Look for the item in this vault
-    items?: string@op-item                    # [{ <itemName> | <itemID> | <shareLink> | - }]
+# Permanently delete or archive one or more items.
+export extern "op item delete(rm remove)" [
+    --archive                   # Move item to Archive instead of deleting permanently
+    --vault: string@op-vault    # Vault containing the item
+    item?: string@op-item.item  # Item title, ID, share link, or `-` for stdin
 ]
 
-# List items
-export extern "op item list" [
-    ...op-flags-1
-    --categories: list<string@$op_categories>  # Only list items in these categories (comma-separated)
+# List items across vaults.
+export extern "op item list(ls)" [
+    --categories: list<string@$op_categories>  # Filter by item categories (comma-separated)
     --favorite                                 # Only list favorite items
-    --help(-h)                                 # Help for list
-    --include-archive                          # Include items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable
-    --long                                     # Output a more detailed item list
-    --tags: list<string@op-tag>                # Only list items with these tags (comma-separated)
+    --include-archive                          # Include archived items
+    --long                                     # Output extended item metadata
+    --tags: list<string@op-tag>                # Filter by tags (comma-separated)
     --vault: string@op-vault                   # Only list items in this vault
 ]
 
-# Move an item between vaults
+# Move an item from one vault to another.
 export extern "op item move" [
-    ...op-flags-1
-    --current-vault: string@op-vault          # Vault where the item is currently saved
-    --destination-vault: string@op-vault      # The vault you want to move the item to
-    --help                                    # Help for move
-    items?: string@op-item                    # [{ <itemName> | <itemID> | <shareLink> | - }]
+    --current-vault: string@op-vault      # Source vault containing the item
+    --destination-vault: string@op-vault  # Target vault to move the item into
+    item?: string@op-item.item            # Item title, ID, or `-` for stdin
 ]
 
-# Share an item
+# Generate an external share link for an item.
 export extern "op item share" [
-    ...op-flags-1
-    --emails: string@none                     # Email addresses to share with
+    --emails: list<string>                # Only these email addresses can open the link
     (
-        --expires-in: string@$op_durations    # Expire link after the duration specified in (s)econds, (m)inutes, (h)ours, (d)ays, and/or (w)eeks. (default 7d)
-        | --view-once                         # Expire link after a single view
+        --expires-in: string@$op_durations  # Link expiration window [default: 7d]
+        | --view-once                       # Expire link immediately after first view
     )?
-    --help                                    # Help for share
-    --vault: string@op-vault                  # Look for the item in this vault
-    item: string@op-item                      # { <itemName> | <itemID> }
+    --vault: string@op-vault              # Vault containing the item
+    item: string@op-item.item             # Item title or ID
 ]
 
-# Manage templates for item categories
-export extern "op item template" [
-    ...op-flags-1
-    --help(-h)                                # Help for template
-]
+# Inspect templates for item categories.
+export extern "op item template" []
 
-# Get an item template
+# Return the JSON creation template for an item category.
 export extern "op item template get" [
-    ...op-flags-1
-    --file-mode: string@[0600 0640 0644 0400]  # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force(-f)                                # Do not prompt for confirmation
-    --help(-h)                                 # Help for get
-    --out-file(-o): path                       # Write the template to a file instead of stdout
-    category?: string@["API Credential" "Bank Account" "Credit Card" Database Document "Driver License" "Email Account" Identity Login Membership "Outdoor License" Passport Password "Reward Program" "Secure Note" Server "Social Security Number" "Software License" "SSH Key" "Wireless Router"]  # [{ <category> | - }]
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force(-f)                         # Overwrite output file without confirmation
+    --out-file(-o): path                # Write template to path instead of stdout
+    category?: string@$op_categories    # Category name (or `-` for stdin)
 ]
 
-# Get a list of templates
-export extern "op item template list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
+# List all available item category templates.
+export extern "op item template list(ls)" []
+
+# --- op plugin ------------------------------------------------------------------------------------
+
+# Manage 1Password Shell Plugins for third-party CLIs.
+export extern "op plugin" []
+
+# List all available 1Password Shell Plugins.
+export extern "op plugin list(ls)" []
+
+# Clear configured credentials for a Shell Plugin.
+export extern "op plugin clear(reset)" [
+    --all                            # Clear directory, session, and global default configurations
+    --force(-f)                      # Clear immediately without prompting
+    plugin: string@op-plugins.name   # Shell plugin name
 ]
 
-# Manage the shell plugins you use to authenticate third-party CLIs
-export extern "op plugin" [
-    ...op-flags-1
-    --help(-h)                                # Help for plugin
-]
-
-# List all available shell plugins
-export extern "op plugin list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-]
-
-# Clear shell plugin configuration
-export extern "op plugin clear" [
-    ...op-flags-1
-    --all                                     # Clear all configurations for this plugin that apply to this directory and/or terminal session, including the global default
-    --force(-f)                               # Apply immediately without asking for confirmation
-    --help(-h)                                # Help for clear
-    plugin_name: string@op-plugins.name       # The plugin
-]
-# export alias "plugin reset" = op plugin clear
-
-# Configure a shell plugin
+# Interactively initialize a Shell Plugin for a third-party CLI.
 export extern "op plugin init" [
-    ...op-flags-1
-    --help(-h)                                # Help for init
-    executable: string@op-plugins.executable  # [ <plugin-executable> ]
+    executable?: string@op-plugins.executable  # Third-party CLI executable name (e.g. `aws`, `gh`)
 ]
 
-# Inspect your existing shell plugin configurations
-export extern "op plugin inspect" [
-    ...op-flags-1
-    --help(-h)                                # Help for inspect
-    plugin_name: string@op-plugins.name       # The plugin
+# Inspect active credential resolution rules for a Shell Plugin.
+export extern "op plugin inspect(info)" [
+    plugin?: string@op-plugins.name  # Shell plugin name
 ]
-# export alias "plugin info" = op plugin inspect
 
-# Provision credentials from 1Password and run this command
+# Provision credentials via a Shell Plugin and execute the wrapped command.
 export extern "op plugin run" [
-    ...op-flags-1
-    --help(-h)                                # Help for run
-    ...command: string@command                # The command to run
+    ...command: string@command  # The command to run, after --
 ]
 
-# Manage credentials for shell plugins
-export extern "op plugin credential" [
-    ...op-flags-1
-    --help(-h)                                # Help for credential
-]
+# Manage stored credentials for Shell Plugins.
+export extern "op plugin credential" []
 
-# Import credentials for a shell plugin
+# Import local credentials into 1Password for a Shell Plugin.
 export extern "op plugin credential import" [
-    ...op-flags-1
-    --help(-h)                                # Help for import
-    plugin_name: string@op-plugins.name       # The plugin
+    plugin: string@op-plugins.name  # Shell plugin name
 ]
 
-# Manage service accounts
-export extern "op service-account" [
-    ...op-flags-1
-    --help(-h)                                # Help for service-account
-]
+# --- op read & op run -----------------------------------------------------------------------------
 
-# Create a service account
-export extern "op service-account create" [
-    ...op-flags-1
-    --can-create-vaults                       # Allow the service account to create new vaults
-    --expires-in: string@$op_durations        # Set how long the service account is valid for in (s)econds, (m)inutes, (h)ours, (d)ays, or (w)eeks
-    --help(-h)                                # Help for create
-    --raw                                     # Only return the service account token
-    --vault: op-vault-grant                   # Give access to this vault with a set of permissions. Has syntax <vault-name>:<permission>[,<permission>]
-    serviceAccountName: string@none           # Name of the service account
-]
-
-# Retrieve rate limit usage for a service account
-export extern "op service-account ratelimit" [
-    ...op-flags-1
-    --help(-h)                                # Help for ratelimit
-    account: string@none                      # [{ <serviceAccountName> | <serviceAccountID> }]
-]
-# export alias "service-account ratelimits" = op service-account ratelimit
-
-# Manage users within this 1Password account
-export extern "op user" [
-    ...op-flags-1
-    --help(-h)                                # Help for user
-]
-
-# Provision a user in the authenticated account
-export extern "op user provision" [
-    ...op-flags-1
-    --email: string@none                      # Provide the user's email address
-    --help(-h)                                # Help for provision
-    --language: string@none                   # Provide the user's account language. (default "en")
-    --name: string@none                       # Provide the user's name
-]
-
-# Confirm a user
-export extern "op user confirm" [
-    ...op-flags-1
-    --all                                     # Confirm all unconfirmed users
-    --help(-h)                                # Help for confirm
-    user?: string@op-user                     # [{ <email> | <name> | <userID> | - }]
-]
-
-# Get details about a user
-export extern "op user get" [
-    ...op-flags-1
-    --fingerprint                             # Get the user's public key fingerprint
-    --help(-h)                                # Help for get
-    --me                                      # Get the authenticated user's details
-    --public-key                              # Get the user's public key
-    user?: string@op-user                     # [{ <email> | <name> | <userID> | --me | - }]
-]
-
-# Edit a user's name or Travel Mode status
-export extern "op user edit" [
-    ...op-flags-1
-    --help                                    # Help for edit
-    --name: string@none                       # Set the user's name
-    --travel-mode: string@[on off]            # Turn Travel Mode on or off for the user. (default off)
-    user?: string@op-user                     # [{ <email> | <name> | <userID> | - }]
-]
-
-# Suspend a user
-export extern "op user suspend" [
-    ...op-flags-1
-    --deauthorize-devices-after: string@$op_durations  # Deauthorize the user's devices after a time (rounded down to seconds)
-    --help(-h)                                         # Help for suspend
-    user?: string@op-user                              # [{ <email> | <name> | <userID> | - }]
-]
-
-# Reactivate a suspended user
-export extern "op user reactivate" [
-    ...op-flags-1
-    --help(-h)                                # Help for reactivate
-    user?: string@op-user                     # [{ <email> | <name> | <userID> | - }]
-]
-
-# Remove a user and all their data from the account
-export extern "op user delete" [
-    ...op-flags-1
-    --help(-h)                                # Help for delete
-    user?: string@op-user                     # [{ <email> | <name> | <userID> | - }]
-]
-
-# List users
-export extern "op user list" [
-    ...op-flags-1
-    --group: string@op-group                  # List users who belong to a group
-    --help(-h)                                # Help for list
-    --vault: string@op-vault                  # List users who have direct access to vault
-]
-
-# Manage permissions and perform CRUD operations on your 1Password vaults
-export extern "op vault" [
-    ...op-flags-1
-    --help(-h)                                # Help for vault
-]
-
-# Create a new vault
-export extern "op vault create" [
-    ...op-flags-1
-    --allow-admins-to-manage: string@["true" "false"]  # Set whether administrators can manage the vault. If not provided, the default policy for the account applies
-    --description: string@none                         # Set the group's description
-    --help(-h)                                         # Help for create
-    --icon: string@[airplane application art-supplies bankers-box brown-briefcase brown-gate buildings cabin castle circle-of-dots coffee color-wheel curtained-window document doughnut fence galaxy gears globe green-backpack green-gem handshake heart-with-monitor house id-card jet large-ship luggage plant porthole puzzle rainbow record round-door sandals scales screwdriver shop tall-window treasure-chest vault-door vehicle wallet wrench]  # Set the vault icon
-    name: string@none                                  # Name
-]
-
-# Get details about a vault
-export extern "op vault get" [
-    ...op-flags-1
-    --help(-h)                                # Help for get
-    vaults?: string@op-vault                  # [{ <vaultName> | <vaultID> | - }]
-]
-
-# Edit a vault's name, description, icon, or Travel Mode status
-export extern "op vault edit" [
-    ...op-flags-1
-    --description: string@none                # Change the vault's description
-    --help(-h)                                # Help for edit
-    --icon: string@[airplane application art-supplies bankers-box brown-briefcase brown-gate buildings cabin castle circle-of-dots coffee color-wheel curtained-window document doughnut fence galaxy gears globe green-backpack green-gem handshake heart-with-monitor house id-card jet large-ship luggage plant porthole puzzle rainbow record round-door sandals scales screwdriver shop tall-window treasure-chest vault-door vehicle wallet wrench]  # Change the vault's icon
-    --name: string@none                       # Change the vault's name
-    --travel-mode: string@[on off]            # Turn Travel Mode on or off for the vault. Only vaults with Travel Mode enabled are accessible while a user has Travel Mode turned on. (default off)
-    vaults?: string@op-vault                  # [{ <vaultName> | <vaultID> | - }]
-]
-
-# Remove a vault
-export extern "op vault delete" [
-    ...op-flags-1
-    --help(-h)                                # Help for delete
-    vaults?: string@op-vault                  # [{ <vaultName> | <vaultID> | - }]
-]
-
-# List all vaults in the account
-export extern "op vault list" [
-    ...op-flags-1
-    (
-        --group: string@op-group                # List vaults a group has access to
-        | --user: string@op-user                # List vaults that a given user has access to
-    )?
-    --help(-h)                                  # Help for list
-    --permission: list<string@$op_permissions>  # List only vaults that the specified user/group has this permission for
-]
-
-# Manage group vault access
-export extern "op vault group" [
-    ...op-flags-1
-    --help(-h)                                # Help for group
-]
-
-# Grant a group permissions to a vault
-export extern "op vault group grant" [
-    ...op-flags-1
-    --group: string@op-group                     # The group to receive access
-    --help(-h)                                   # Help for grant
-    --no-input                                   # Do not prompt for input on interactive terminal
-    --permissions: list<string@$op_permissions>  # The permissions to grant to the group
-    --vault: string@op-vault                     # The vault to grant group permissions to
-]
-
-# Revoke a portion or the entire access of a group to a vault
-export extern "op vault group revoke" [
-    ...op-flags-1
-    --group: string@op-group                     # The group to revoke access from
-    --help(-h)                                   # Help for revoke
-    --no-input                                   # Do not prompt for input on interactive terminal
-    --permissions: list<string@$op_permissions>  # The permissions to revoke from the group
-    --vault: string@op-vault                     # The vault to revoke access to
-]
-
-# List all the groups that have access to the given vault
-export extern "op vault group list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-    vault?: string@op-vault                   # The vault
-]
-
-# Manage user vault access
-export extern "op vault user" [
-    ...op-flags-1
-    --help(-h)                                # Help for user
-]
-
-# Grant a user access to a vault
-export extern "op vault user grant" [
-    ...op-flags-1
-    --help(-h)                                   # Help for grant
-    --no-input                                   # Do not prompt for input on interactive terminal
-    --permissions: list<string@$op_permissions>  # The permissions to grant to the user
-    --user: string@op-user                       # The user to receive access
-    --vault: string@op-vault                     # The vault to grant access to
-]
-
-# Revoke a portion or the entire access of a user to a vault
-export extern "op vault user revoke" [
-    ...op-flags-1
-    --help                                       # Help for revoke
-    --no-input                                   # Do not prompt for input on interactive terminal
-    --permissions: list<string@$op_permissions>  # The permissions to revoke from the user
-    --user: string@op-user                       # The user to revoke access from
-    --vault: string@op-vault                     # The vault to revoke access to
-]
-
-# List all users with access to the vault and their permissions
-export extern "op vault user list" [
-    ...op-flags-1
-    --help(-h)                                # Help for list
-    vault: string@op-vault                    # The vault
-]
-# export alias "vault user ls" = op vault user list
-
-# Generate shell completion information
-export extern "op completion" [
-    ...op-flags-1
-    --help(-h)                                # Help for completion
-    shell: string@[bash zsh fish powershell]  # The shell
-]
-
-# Inject secrets into a config file
-export extern "op inject" [
-    ...op-flags-1
-    --file-mode: string@[0600 0640 0644 0400]  # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force(-f)                                # Do not prompt for confirmation
-    --help(-h)                                 # Help for inject
-    --in-file(-i): path                        # The filename of a template file to inject
-    --out-file(-o): path                       # Write the injected template to a file instead of stdout
-]
-
-# Read a secret reference
+# Read a secret value referenced by an `op://` URI.
+@example "Print a referenced secret to `stdout`" "op read <secret_reference>"
 export extern "op read" [
-    ...op-flags-1
-    --file-mode: string@[0600 0640 0644 0400]  # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force(-f)                                # Do not prompt for confirmation
-    --help(-h)                                 # Help for read
-    --no-newline(-n)                           # Do not print a new line after the secret
-    --out-file(-o): path                       # Write the secret to a file instead of stdout
-    reference: op-reference                    # The secret reference: op://VAULT/ITEM/FIELD
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force(-f)                         # Overwrite existing output file without prompting
+    --no-newline(-n)                    # Omit trailing newline from output
+    --out-file(-o): path                # Write secret directly to file instead of stdout
+    reference: op-reference             # Secret reference (`op://vault/item[/section]/field`)
 ]
 
-# Pass secrets as environment variables to a process
+# Pass `op://` secrets as environment variables to a subprocess.
+@example "Pass secret references from exported environment variables to a command" "op run -- <command>"
+@example "Pass secret references from an environment file to a command" "op run --env-file <path_to_env_file_env> -- <command>"
 export extern "op run" [
-    ...op-flags-1
-    --env-file: path                          # Enable Dotenv integration with specific Dotenv files to parse. For example: --env-file=.env
-    --help(-h)                                # Help for run
-    --no-masking                              # Disable masking of secrets on stdout and stderr
-    ...command: string@command                # The command to run
+    --env-file*: path                  # Read environment variables from this .env file
+    --environment*: string             # Read the variables of this 1Password Environment
+    --no-masking                       # Do not mask secret values printed to stdout/stderr
+    ...command: string@command         # The command to run, after --
 ]
 
-# Sign in to a 1Password account
+# --- op service-account ---------------------------------------------------------------------------
+
+# Manage 1Password Service Accounts.
+export extern "op service-account" []
+
+# Create a new 1Password Service Account and issue its token.
+export extern "op service-account create" [
+    --can-create-vaults                 # Allow the service account to create new vaults
+    --expires-in: string@$op_durations  # How long the token is valid
+    --raw                               # Output only the raw service account token
+    --vault*: op-vault-grant            # Give access to a vault: VAULT[:PERMISSION,…]
+    name: string                   # Display name of the service account
+]
+
+# Inspect rate-limit usage for the active or specified service account.
+export extern "op service-account ratelimit(ratelimits)" [
+    account?: string  # Service account name or ID
+]
+
+# --- op signin, signout, update, whoami -----------------------------------------------------------
+
+# Sign in to a 1Password account and return a session token.
 export extern "op signin" [
-    ...op-flags-1
     (
-        --force(-f)                           # Ignore warnings and print raw output from this command
-        | --raw                               # Only return the session token
+        --force(-f)  # Ignore warnings and print the raw output
+        | --raw      # Output only the raw session token
     )?
-    --help(-h)                                # Help for signin
+    account?: string@op-account  # The account to sign in to
 ]
 
-# Sign out of a 1Password account
+# Sign out of one or all active 1Password CLI sessions.
 export extern "op signout" [
-    ...op-flags-1
-    --all                                     # Sign out of all signed-in accounts
-    --forget                                  # Remove the details for a 1Password account from this device
-    --help(-h)                                # Help for signout
+    --all     # Sign out of every active session
+    --forget  # Also forget the account configuration on this device
 ]
 
-# Check for and download updates.
+# Check for and download 1Password CLI updates.
 export extern "op update" [
-    ...op-flags-1
-    --channel: string@[stable beta]           # Look for updates from a specific channel. allowed: stable, beta
-    --directory: path                         # Download the update to this ''path''
-    --help(-h)                                # Help for update
+    --channel: string@[stable beta]  # Release channel [default: stable]
+    --directory: directory           # Destination directory for downloaded update archive
 ]
 
-# Get information about a signed-in account
-export extern "op whoami" [
-    ...op-flags-1
-    --help(-h)                                # Help for whoami
+# Display identity details of the currently signed-in account or service account.
+export extern "op whoami" []
+
+# --- op user --------------------------------------------------------------------------------------
+
+# Manage users within the authenticated 1Password account.
+export extern "op user" []
+
+# Invite and provision a new user in the account.
+export extern "op user provision" [
+    --email: string     # User's email address
+    --language: string  # Account UI language code [default: en]
+    --name: string      # User's full name
 ]
+
+# Confirm accepted users waiting for administrator confirmation.
+export extern "op user confirm" [
+    --all                 # Confirm all pending users
+    user?: string@op-user # User email, name, ID, or `-` for stdin
+]
+
+# Retrieve details, public key, or fingerprint for a user.
+export extern "op user get" [
+    --fingerprint         # Print the user's public key fingerprint
+    --me                  # Inspect the currently authenticated user
+    --public-key          # Print the user's public key
+    user?: string@op-user # User email, name, ID, or `-` for stdin
+]
+
+# Update a user's name or Travel Mode state.
+export extern "op user edit" [
+    --name: string            # Updated user display name
+    --travel-mode: string@[on off] # Toggle Travel Mode (`on` or `off`)
+    user?: string@op-user          # User email, name, ID, or `-` for stdin
+]
+
+# Suspend a user account.
+export extern "op user suspend" [
+    --deauthorize-devices-after: string@$op_durations  # Delay before deauthorizing active devices
+    user?: string@op-user                              # User email, name, ID, or `-` for stdin
+]
+
+# Reactivate a suspended user account.
+export extern "op user reactivate" [
+    user?: string@op-user  # User email, name, ID, or `-` for stdin
+]
+
+# Permanently remove a user and their private vaults from the account.
+export extern "op user delete(rm remove)" [
+    user?: string@op-user  # User email, name, ID, or `-` for stdin
+]
+
+# List users in the account.
+export extern "op user list(ls)" [
+    --group: string@op-group  # Filter to members of this group
+    --vault: string@op-vault  # Filter to users with direct access to this vault
+]
+
+# --- op vault -------------------------------------------------------------------------------------
+
+# Manage vaults and vault permissions in 1Password.
+export extern "op vault" []
+
+# Create a new vault.
+export extern "op vault create" [
+    --allow-admins-to-manage: string@["true" "false"]  # Whether administrators can manage the vault
+    --description: string          # Vault description
+    --icon: string@$op_vault_icons      # Vault icon identifier
+    name: string                   # Vault name
+]
+
+# Get metadata about a vault.
+export extern "op vault get" [
+    vault?: string@op-vault  # Vault name, ID, or `-` for stdin
+]
+
+# Update a vault's name, description, icon, or Travel Mode inclusion.
+export extern "op vault edit" [
+    --description: string      # Updated vault description
+    --icon: string@$op_vault_icons  # Updated vault icon
+    --name: string             # Updated vault name
+    --travel-mode: string@[on off]  # Mark vault safe for Travel Mode (`on` or `off`)
+    vault?: string@op-vault         # Vault name, ID, or `-` for stdin
+]
+
+# Permanently delete a vault.
+export extern "op vault delete(rm remove)" [
+    vault?: string@op-vault  # Vault name, ID, or `-` for stdin
+]
+
+# List vaults in the account.
+export extern "op vault list(ls)" [
+    (
+        --group: string@op-group                # List vaults accessible to this group
+        | --user: string@op-user                # List vaults accessible to this user
+    )?
+    --permission: list<string@$op_permissions>  # Filter to vaults granted these permissions
+]
+
+# Manage group permissions on vaults.
+export extern "op vault group" []
+
+# Grant a group permissions on a vault.
+export extern "op vault group grant" [
+    --group: string@op-group                     # Target group
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to grant
+    --vault: string@op-vault                     # Target vault
+]
+
+# Revoke permissions on a vault from a group.
+export extern "op vault group revoke" [
+    --group: string@op-group                     # Target group
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to revoke
+    --vault: string@op-vault                     # Target vault
+]
+
+# List groups that have access to a vault.
+export extern "op vault group list(ls)" [
+    vault?: string@op-vault  # Vault name, ID, or `-` for stdin
+]
+
+# Manage user permissions on vaults.
+export extern "op vault user" []
+
+# Grant a user permissions on a vault.
+export extern "op vault user grant" [
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to grant
+    --user: string@op-user                       # Target user
+    --vault: string@op-vault                     # Target vault
+]
+
+# Revoke permissions on a vault from a user.
+export extern "op vault user revoke" [
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to revoke
+    --user: string@op-user                       # Target user
+    --vault: string@op-vault                     # Target vault
+]
+
+# List users with access to a vault and their permissions.
+export extern "op vault user list(ls)" [
+    vault: string@op-vault  # Vault name or ID
+]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

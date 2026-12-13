@@ -2,20 +2,23 @@
 #
 # toipe 0.4.1, a trusty terminal typing tester: word lists complete with their descriptions.
 
-const toipe_wordlists = [
-    [value description];
-    [top250 "The 250 most common English words (default)"]
-    [top500 "The 500 most common English words"]
-    [top1000 "The 1000 most common English words"]
-    [top2500 "The 2500 most common English words"]
-    [top5000 "The 5000 most common English words"]
-    [top10000 "The 10000 most common English words"]
-    [top25000 "The 25000 most common English words"]
-    [commonly-misspelled "Commonly misspelled English words"]
-    [os "Operating system and Unix terms"]
-]
+const toipe_wordlists = {
+    top250: "The 250 most common English words (default)"
+    top500: "The 500 most common English words"
+    top1000: "The 1000 most common English words"
+    top2500: "The 2500 most common English words"
+    top5000: "The 5000 most common English words"
+    top10000: "The 10000 most common English words"
+    top25000: "The 25000 most common English words"
+    commonly-misspelled: "Commonly misspelled English words"
+    os: "Your system's word list (/usr/share/dict/words)"
+}
 
 # A trusty terminal typing tester.
+@example "Use a specific wordlist" "toipe -w <wordlist_name>"
+@example "Use a custom wordlist" "toipe -f <path_to_file>"
+@example "Specify the number of words on each test" "toipe -n <number_of_words>"
+@example "Include punctuation" "toipe -p"
 export extern toipe [
     (
         --file(-f): path  # Custom word list file (overrides --wordlist)
@@ -32,3 +35,5 @@ export extern toipe [
         | --version(-V)  # Print version
     )
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

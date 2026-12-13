@@ -1,6 +1,7 @@
 # Completions for Windows tools, written in the completion language.
 #
-# `procdump` (Sysinternals ProcDump) completes its single-dash options and running processes.
+# `procdump` (Sysinternals ProcDump) completes its single-dash options and running processes, and
+# `sigcheck` (Sysinternals Sigcheck) its options and its four forms.
 # The `win` module adds commands: `win open in visual-studio`, `win read version` and
 # `win disk free`.
 
@@ -12,9 +13,10 @@ export extern procdump [
         | -mp                                   # MiniPlus dump
         | -mm                                   # Mini dump (the default)
         | -mt                                   # Triage dump
-        | -mc: string@none                      # Custom dump with this MINIDUMP_TYPE mask
+        | -mc: string                      # Custom dump with this MINIDUMP_TYPE mask
     )?
     -mk                                         # Also write a kernel dump
+    -64                                         # Write a 64-bit dump of a 32-bit process
     -md: path                                   # Callback DLL for MiniDumpCallbackRoutine
     -a                                          # Avoid suspension (clone the process)
     -at: int                                    # Avoid outage: cancel the trigger after this many seconds
@@ -22,8 +24,8 @@ export extern procdump [
     -c: int                                     # CPU threshold percentage
     -cl: int                                    # CPU lower threshold percentage
     -e                                          # Dump on unhandled exceptions (-e 1 for first-chance ones too)
-    -f*: string@none                            # Include filter on exception or debug-log content
-    -fx*: string@none                           # Exclude filter on exception or debug-log content
+    -f*: string                            # Include filter on exception or debug-log content
+    -fx*: string                           # Exclude filter on exception or debug-log content
     -g                                          # Run as a native debugger in a managed process
     -h                                          # Dump on a hung window
     (
@@ -36,8 +38,8 @@ export extern procdump [
     -ml: int                                    # Commit memory lower threshold in MB
     -n: int                                     # Number of dumps to write before exiting
     -o                                          # Overwrite an existing dump file
-    -p: [counter: string@none, threshold: int]  # Performance counter and its threshold
-    -pl: [counter: string@none, threshold: int] # Performance counter and its lower threshold
+    -p: (counter: string, threshold: int)  # Performance counter and its threshold
+    -pl: (counter: string, threshold: int) # Performance counter and its lower threshold
     -r                                          # Reflect (clone) the process for the dump
     -s: int                                     # Consecutive seconds before a dump (default 10)
     -t                                          # Dump on process termination
@@ -52,6 +54,48 @@ export extern procdump [
 # Print ProcDump's help.
 export extern procdump [
     -?  # Print help
+]
+
+
+# Show the version, signature and hashes of files (Sysinternals Sigcheck).
+# https://learn.microsoft.com/en-us/sysinternals/downloads/sigcheck
+export extern sigcheck [
+    -a                       # Show extended version information and entropy
+    (-c | -ct)?              # Write CSV, separated by commas (-c) or tabs (-ct)
+    -e                       # Scan executable images only, whatever their extension
+    -f: path                 # Look for the signature in this catalog file
+    -h                       # Show file hashes
+    -i                       # Show the catalog name and signing chain
+    -l                       # Follow symbolic links and directory junctions
+    -m                       # Dump the manifest
+    -n                       # Show only the file version number
+    -p: string               # Verify signatures against this policy GUID or policy file
+    -r                       # Do not check certificate revocation
+    -s                       # Recurse into subdirectories
+    -u                       # Show only unsigned files (with -v: files VirusTotal flags or doesn't know)
+    (-v | -vr | -vs | -vrs)? # Look the files up on VirusTotal; r opens reports, s uploads unknown files
+    -vt                      # Accept VirusTotal's terms of service
+    -w: path                 # Write the output to this file
+    -nobanner                # Do not print the banner
+    -accepteula              # Accept the Sysinternals license
+    target: path             # File or directory to check
+]
+
+# Dump the contents of a catalog file.
+export extern sigcheck [-d, (-c | -ct)?, -w: path, -nobanner, -accepteula, catalog: path]
+
+# Look up the hashes of a CSV that `sigcheck -h -c` wrote on VirusTotal, for offline systems.
+export extern sigcheck [-o, (-v | -vr)?, -vt, -w: path, -nobanner, -accepteula, csv: path]
+
+# Dump a certificate store: -tu for the user's, -tv or -tuv for certificates not rooted in Microsoft's list.
+export extern sigcheck [
+    (-t | -tu | -tv | -tuv)
+    -i
+    (-c | -ct)?
+    -w: path
+    -nobanner
+    -accepteula
+    store: string@[Root CA My AuthRoot TrustedPublisher TrustedPeople Disallowed]  # Store name, or * for all
 ]
 
 export module win {

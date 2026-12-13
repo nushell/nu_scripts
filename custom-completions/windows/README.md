@@ -15,6 +15,6 @@ If you don't want to have all commands under the `win` prefix you could use the 
 use windows-completions win *
 ```
 
-The completions for Sysinternals `procdump` live outside the `win` module, so `use windows-completions.nu *`
+The completions for Sysinternals `procdump` and `sigcheck` live outside the `win` module, so `use windows-completions.nu *`
 brings them in; `use windows-completions win *` does not.
 

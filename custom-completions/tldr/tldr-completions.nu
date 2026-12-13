@@ -3,18 +3,32 @@
 # Flags from `tldr --help` (tealdeer 1.9); platforms and languages are fixed tables. Original
 # author: DWTW.
 
-const tldr_platforms = [
-    [value description];
-    [linux "Linux"]
-    [macos "macOS"]
-    [sunos "SunOS"]
-    [windows "Windows"]
-    [android "Android"]
-    [freebsd "FreeBSD"]
-    [netbsd "NetBSD"]
-    [openbsd "OpenBSD"]
-    [common "Pages common to every platform"]
-]
+const tldr_platforms = {
+    linux: "Linux"
+    macos: "macOS"
+    sunos: "SunOS"
+    windows: "Windows"
+    android: "Android"
+    freebsd: "FreeBSD"
+    netbsd: "NetBSD"
+    openbsd: "OpenBSD"
+    common: "Pages common to every platform"
+}
+
+# Config keys `--override-config` can set, with what each holds.
+const tldr_config_keys = {
+    "display.compact": "Leave out the empty lines (true or false)"
+    "display.use_pager": "Page the output (true or false)"
+    "updates.auto_update": "Update the cache when it is stale (true or false)"
+    "updates.auto_update_interval_hours": "Hours before the cache is stale"
+    "updates.archive_source": "Where the pages archive is downloaded from"
+    "directories.cache_dir": "The directory of the page cache"
+    "directories.custom_pages_dir": "The directory of your own pages and patches"
+    "search.languages": "The languages to look pages up in, in order"
+}
+
+# A config value to override, `key = value`.
+type tldr-config-override = [key: string@$tldr_config_keys (" ")* "=" (" ")* value: string]
 
 # The pages in the local cache (`tldr --list`), for the platforms and language given, if any.
 def tldr-list [platform: any, language: any]: nothing -> list<string> {
@@ -68,6 +82,14 @@ export def tldr-languages []: nothing -> list<string> {
 }
 
 # Collaborative cheatsheets for console commands.
+@example "Print the tldr page for a specific command (hint: this is how you got here!)" "tldr <command>"
+@example "Print the tldr page for a specific subcommand" "tldr <command> <subcommand>"
+@example "Print the tldr page for a command in the given language (if available, otherwise fall back to English)" "tldr -L <language_code> <command>"
+@example "Print the tldr page for a command from a specific platform" "tldr -p <android_cisco-ios_common_dos_freebsd_linux_netbsd_openbsd_osx_sunos_windows> <command>"
+@example "Update the local cache of tldr pages" "tldr -u"
+@example "List all pages for the current platform and `common`" "tldr -l"
+@example "Print the tldr page for a command and display short options" "tldr --short-options <command>"
+@example "Browse tldr pages in a terminal window (`fzf` must be available)" 'tldr -l | fzf --preview "tldr {1} --color=always" --preview-window=right,70% | xargs tldr'
 export extern tldr [
     (
         --list(-l)                           # List all commands in the cache
@@ -85,7 +107,7 @@ export extern tldr [
         | --no-auto-update                   # If auto update is configured, disable it for this run
     )?
     --config-path: path                      # Override the config file location
-    --override-config: string                # Override config values after reading the config file (`updates.auto_update = true`)
+    --override-config: tldr-config-override   # Override a config value after reading the config file (`updates.auto_update = true`)
     --pager                                  # Use a pager to page output
     --raw(-r)                                # Display the raw markdown instead of rendering it
     --quiet(-q)                              # Suppress informational messages
@@ -105,3 +127,5 @@ export extern tldr [
         | --help(-h)   # Print help
     )
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

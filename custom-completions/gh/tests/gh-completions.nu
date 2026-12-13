@@ -78,7 +78,8 @@ def "top level offers aliases and extensions next to subcommands" [] {
 
 def "user aliases complete like the command they stand for" [] {
     with-fake-gh {|log|
-        assert equal (values-of 'gh co ') ['12' '3']
+        # Pull request numbers come in numeric order.
+        assert equal (values-of 'gh co ') ['3' '12']
         assert ('--state' in (values-of 'gh bugs --st'))
         # A shell alias is never run; it just gets no argument completions.
         assert equal (values-of 'gh hi ') []
@@ -88,14 +89,14 @@ def "user aliases complete like the command they stand for" [] {
 def "pull requests are completed by state" [] {
     with-fake-gh {|log|
         # Any pull request can be viewed, open ones first; checkout wants an open one.
-        assert equal (values-of 'gh pr view ') ['12' '3' '7' '8']
-        assert equal (values-of 'gh pr checkout ') ['12' '3']
+        assert equal (values-of 'gh pr view ') ['3' '7' '8' '12']
+        assert equal (values-of 'gh pr checkout ') ['3' '12']
         assert equal (values-of 'gh pr reopen ') ['8']
         assert equal (values-of 'gh pr revert ') ['7']
         # A command alias resolves to the command it stands for.
-        assert equal (values-of 'gh pr co ') ['12' '3']
+        assert equal (values-of 'gh pr co ') ['3' '12']
         let detailed = 'gh pr view ' | commandline complete --detailed
-        assert equal $detailed.0.description 'Fix it [fix] by amy'
+        assert equal ($detailed | where value == '12' | get 0.description) 'Fix it [fix] by amy'
     }
 }
 
@@ -103,7 +104,8 @@ def "flag names never reach the network" [] {
     with-fake-gh {|log|
         let values = values-of 'gh pr view --'
         for flag in [--repo --json --web --comments --help] { assert ($flag in $values) $flag }
-        assert ('-w' in (values-of 'gh pr view -'))
+        # A lone `-` lists the long names; a short spelling is offered once it is typed.
+        assert equal (values-of 'gh pr view -w') ['-w']
         assert equal (calls $log) []
     }
 }
@@ -112,6 +114,7 @@ def "the second slot follows the first" [] {
     with-fake-gh {|log|
         assert equal (values-of 'gh release delete-asset v1 ') ['app.tar.gz']
         assert equal (values-of 'gh config set prompt ') ['enabled' 'disabled']
+        assert equal (values-of 'gh config set git_protocol ') ['https' 'ssh']
         assert equal (values-of 'gh config get ') ['git_protocol' 'prompt' 'editor']
     }
 }

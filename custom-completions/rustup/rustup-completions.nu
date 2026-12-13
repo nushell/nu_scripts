@@ -201,46 +201,80 @@ def rustup-doc-topics [--toolchain: string]: nothing -> table<value: string, des
         ls --short-names ($html | path join $crate) | where type == dir
         | each {|dir| {value: $'($crate)::($dir.name)', description: $'module of ($crate)'} }
     } | flatten
-    let bare = ls --short-names ($html | path join std) | where type == file | get name
+    let bare = if 'std' in $crates {
+        ls --short-names ($html | path join std) | where type == file | get name
         | parse --regex '^(?<kind>keyword|primitive|macro)\.(?<name>\w+)\.html$'
         | each {|item| {value: $'($item.name)(if $item.kind == macro { "!" } else { "" })', description: $item.kind} }
+    } else { [] }
     $crates | each {|c| {value: $c, description: crate} } | append $modules | append $bare
 }
 
-const rustup_profiles = [
-    [value description];
-    [minimal "rustc, rust-std and cargo only"]
-    [default "minimal plus rust-docs, rustfmt and clippy"]
-    [complete "Every component the channel has"]
-]
+const rustup_profiles = {
+    minimal: "rustc, rust-std and cargo only"
+    default: "minimal plus rust-docs, rustfmt and clippy"
+    complete: "Every component the channel has"
+}
 
 const rustup_shells = [bash elvish fish powershell zsh]
 
-const rustup_commands = [
-    [value description];
-    [install "Install or update toolchains"]
-    [uninstall "Uninstall toolchains"]
-    [toolchain "Install, uninstall, or list toolchains"]
-    [default "Set the default toolchain"]
-    [show "Show the active and installed toolchains or profiles"]
-    [update "Update Rust toolchains and rustup"]
-    [check "Check for updates to Rust toolchains and rustup"]
-    [target "Modify a toolchain's supported targets"]
-    [component "Modify a toolchain's installed components"]
-    [override "Modify toolchain overrides for directories"]
-    [run "Run a command with an environment configured for a toolchain"]
-    [which "Display which binary will be run for a command"]
-    [doc "Open the documentation for the current toolchain"]
-    [man "View the man page for a command"]
-    [self "Modify the rustup installation"]
-    [set "Alter rustup settings"]
-    [completions "Generate tab-completion scripts for your shell"]
-    [help "Print help for a subcommand"]
+# A date, as in nightly-2026-04-16.
+type rustup-date = [year: int "-" month: int "-" day: int]
+
+# A host: a target tuple, or only its ABI, as in stable-msvc.
+type rustup-host = string@rustup-target-list.value | string@[msvc gnu musl]
+
+# A channel, or a version such as 1.90.0 or 1.91.0-beta.2.
+type rustup-channel = string@$rustup_channels | [major: int "." minor: int ("." patch: int)? ("-beta" ("." beta: int)?)?]
+
+# A toolchain as people name it: a channel, then a date and a host if wanted (nightly-2026-04-16,
+# stable-x86_64-pc-windows-gnu, beta-msvc).
+type rustup-toolchain-name = [
+    channel: rustup-channel
+    ("-" (date: rustup-date ("-" host: rustup-host)? | host: rustup-host))?
 ]
+
+# A toolchain to install or update: an installed one, or one by name.
+type rustup-new-toolchain = string@rustup-installable | rustup-toolchain-name
+
+# Installing toolchains
+type rustup-install-flags = (
+    --profile: string@$rustup_profiles                   # Which set of components to install
+    --component(-c): list<string@rustup-component-list>  # Components to add, comma-separated
+    --target(-t): list<string@rustup-target-list>        # Targets to add, comma-separated
+    --no-self-update                                     # Don't update rustup itself first
+    --no-update                                          # Don't update a toolchain already installed
+    --force                                              # Update even if some components are missing
+    --allow-downgrade                                    # Downgrade the toolchain to satisfy the components asked for
+    --force-non-host                                     # Install toolchains that require an emulator
+    --override                                           # Make the toolchain the override for this directory
+    --default                                            # Make the toolchain the default
+)
+
+const rustup_commands = {
+    install: "Install or update toolchains"
+    uninstall: "Uninstall toolchains"
+    toolchain: "Install, uninstall, or list toolchains"
+    default: "Set the default toolchain"
+    show: "Show the active and installed toolchains or profiles"
+    update: "Update Rust toolchains and rustup"
+    check: "Check for updates to Rust toolchains and rustup"
+    target: "Modify a toolchain's supported targets"
+    component: "Modify a toolchain's installed components"
+    override: "Modify toolchain overrides for directories"
+    run: "Run a command with an environment configured for a toolchain"
+    which: "Display which binary will be run for a command"
+    doc: "Open the documentation for the current toolchain"
+    man: "View the man page for a command"
+    self: "Modify the rustup installation"
+    set: "Alter rustup settings"
+    completions: "Generate tab-completion scripts for your shell"
+    help: "Print help for a subcommand"
+}
 
 # ------------------ rustup ------------------
 
 # The Rust toolchain installer.
+@example "Check for environment setup issues" "rustup doctor"
 export extern rustup [
     +<toolchain>: string@rustup-installed  # Run the command with this toolchain, as in +nightly
     (
@@ -258,42 +292,34 @@ export extern rustup [
 ]
 
 # Print help for a subcommand.
+@example "Display help for a subcommand" "rustup help <subcommand>"
 export extern "rustup help" [
     command?: string@$rustup_commands  # The subcommand to describe
 ]
 
 # Install or update the given toolchains, or by default the active toolchain.
-@alias [add]
-export extern "rustup install" [
-    --profile: string@$rustup_profiles                   # Which set of components to install
-    --component(-c): list<string@rustup-component-list>  # Components to add, comma-separated
-    --target(-t): list<string@rustup-target-list>        # Targets to add, comma-separated
-    --no-self-update                                     # Don't update rustup itself first
-    --no-update                                          # Don't update a toolchain already installed
-    --force                                              # Update even if some components are missing
-    --allow-downgrade                                    # Downgrade the toolchain to satisfy the components asked for
-    --force-non-host                                     # Install toolchains that require an emulator
-    --override                                           # Make the toolchain the override for this directory
-    --default                                            # Make the toolchain the default
-    --help(-h)                                           # Print help
-    ...toolchain: string@rustup-installable              # Toolchains: a channel, a version such as 1.80.0, or a dated nightly
+@example "Install the nightly toolchain for your system" "rustup install nightly"
+@example "Install the Rust toolchain" "rustup install stable"
+export extern "rustup install(add)" [
+    ...rustup-install-flags
+    --help(-h)                          # Print help
+    ...toolchain: rustup-new-toolchain  # Toolchains: a channel, a version such as 1.80.0, or a dated nightly
 ]
 
 # Uninstall the given toolchains.
-@alias [remove rm delete del]
-export extern "rustup uninstall" [
+export extern "rustup uninstall(remove rm delete del)" [
     --help(-h)                             # Print help
     ...toolchain: string@rustup-installed  # Installed toolchains to remove
 ]
 
 # Update Rust toolchains and rustup.
-@alias [up upgrade]
-export extern "rustup update" [
+@example "Install or update a specific toolchain (see `rustup help toolchain` for more information)" "rustup update <toolchain>"
+export extern "rustup update(up upgrade)" [
     --no-self-update                         # Don't update rustup itself
     --force                                  # Update even if some components are missing
     --force-non-host                         # Install toolchains that require an emulator
     --help(-h)                               # Print help
-    ...toolchain: string@rustup-installable  # Toolchains to update (default: all installed)
+    ...toolchain: rustup-new-toolchain  # Toolchains to update (default: all installed)
 ]
 
 # Check for updates to Rust toolchains and rustup.
@@ -303,10 +329,13 @@ export extern "rustup check" [
 ]
 
 # Set the default toolchain.
+@example "Switch the default Rust toolchain (see `rustup help toolchain` for more information)" "rustup default <toolchain>"
+@example "Switch the default toolchain to nightly so that the `cargo` and `rustc` commands will use it" "rustup default nightly"
+@example "Set the default Rust toolchain for the current user" "rustup default stable"
 export extern "rustup default" [
     --force-non-host                    # Install toolchains that require an emulator
     --help(-h)                          # Print help
-    toolchain?: string@rustup-defaults  # The toolchain, or `none` to unset the default
+    toolchain?: string@rustup-defaults | rustup-toolchain-name  # The toolchain, or `none` to unset the default
 ]
 
 # Show the active and installed toolchains or profiles.
@@ -351,33 +380,26 @@ export extern "rustup toolchain list" [
 ]
 
 # Install or update toolchains.
-@alias [add update up]
-export extern "rustup toolchain install" [
-    --profile: string@$rustup_profiles                   # Which set of components to install
-    --component(-c): list<string@rustup-component-list>  # Components to add, comma-separated
-    --target(-t): list<string@rustup-target-list>        # Targets to add, comma-separated
-    --no-self-update                                     # Don't update rustup itself first
-    --no-update                                          # Don't update a toolchain already installed
-    --force                                              # Update even if some components are missing
-    --allow-downgrade                                    # Downgrade the toolchain to satisfy the components asked for
-    --force-non-host                                     # Install toolchains that require an emulator
-    --override                                           # Make the toolchain the override for this directory
-    --default                                            # Make the toolchain the default
-    --help(-h)                                           # Print help
-    ...toolchain: string@rustup-installable              # Toolchains: a channel, a version such as 1.80.0, or a dated nightly
+@example "Install or update a given toolchain" "rustup toolchain install <toolchain>"
+export extern "rustup toolchain install(add update up)" [
+    ...rustup-install-flags
+    --help(-h)                          # Print help
+    ...toolchain: rustup-new-toolchain  # Toolchains: a channel, a version such as 1.80.0, or a dated nightly
 ]
 
 # Uninstall toolchains.
-@alias [remove rm delete del]
-export extern "rustup toolchain uninstall" [
+@example "Uninstall a toolchain" "rustup toolchain uninstall <toolchain>"
+@example "Remove a specific toolchain" "rustup toolchain remove nightly"
+export extern "rustup toolchain uninstall(remove rm delete del)" [
     --help(-h)                             # Print help
     ...toolchain: string@rustup-installed  # Installed toolchains to remove
 ]
 
 # Create a custom toolchain by symlinking to a directory.
+@example "Create a custom toolchain by symlinking to a directory" "rustup toolchain link <custom_toolchain_name> <path_to_directory>"
 export extern "rustup toolchain link" [
     --help(-h)              # Print help
-    toolchain: string@none  # Name for the custom toolchain
+    toolchain: string  # Name for the custom toolchain
     path: directory         # The toolchain's directory (holding bin/rustc)
 ]
 
@@ -392,6 +414,8 @@ export extern "rustup target" [
 ]
 
 # List the targets of a toolchain.
+@example "List available and installed targets for a toolchain" "rustup target list --toolchain <toolchain>"
+@example "List installed targets for a toolchain" "rustup target list --toolchain <toolchain> --installed"
 export extern "rustup target list" [
     --toolchain: string@rustup-installed  # The toolchain (default: the active one)
     --installed                           # Only the installed targets
@@ -400,16 +424,17 @@ export extern "rustup target list" [
 ]
 
 # Add targets to a toolchain.
-@alias [install]
-export extern "rustup target add" [
+@example "Add a target to a toolchain" "rustup target add --toolchain <toolchain> <target>"
+@example "Add a target for cross-compilation" "rustup target add wasm32-unknown-unknown"
+export extern "rustup target add(install)" [
     --toolchain: string@rustup-installed     # The toolchain (default: the active one)
     --help(-h)                               # Print help
     ...target: string@rustup-targets-to-add  # Targets to install; `all` installs every available one
 ]
 
 # Remove targets from a toolchain.
-@alias [uninstall rm delete del]
-export extern "rustup target remove" [
+@example "Remove a target from a toolchain" "rustup target remove --toolchain <toolchain> <target>"
+export extern "rustup target remove(uninstall rm delete del)" [
     --toolchain: string@rustup-installed  # The toolchain (default: the active one)
     --help(-h)                            # Print help
     ...target: string@rustup-target-list.value(state: installed)  # Installed targets to remove
@@ -426,6 +451,8 @@ export extern "rustup component" [
 ]
 
 # List the components of a toolchain.
+@example "List installed and available components for a toolchain" "rustup component list --toolchain <toolchain>"
+@example "List installed components for a toolchain" "rustup component list --toolchain <toolchain> --installed"
 export extern "rustup component list" [
     --toolchain: string@rustup-installed  # The toolchain (default: the active one)
     --installed                           # Only the installed components
@@ -434,6 +461,8 @@ export extern "rustup component list" [
 ]
 
 # Add components to a toolchain.
+@example "Add a component to a toolchain" "rustup component add --toolchain <toolchain> <component>"
+@example "Add a component to a toolchain" "rustup component add rustfmt"
 export extern "rustup component add" [
     --toolchain: string@rustup-installed  # The toolchain (default: the active one)
     --target: string@rustup-target-list   # The target of a target-specific component, such as rust-std
@@ -442,8 +471,8 @@ export extern "rustup component add" [
 ]
 
 # Remove components from a toolchain.
-@alias [uninstall rm delete del]
-export extern "rustup component remove" [
+@example "Remove a component from a toolchain" "rustup component remove --toolchain <toolchain> <component>"
+export extern "rustup component remove(uninstall rm delete del)" [
     --toolchain: string@rustup-installed  # The toolchain (default: the active one)
     --target: string@rustup-target-list.value(state: installed)  # The target of a target-specific component
     --help(-h)                            # Print help
@@ -466,16 +495,17 @@ export extern "rustup override list" [
 ]
 
 # Set the override toolchain for a directory.
-@alias [add]
-export extern "rustup override set" [
+@example "Set the override toolchain for the current directory (i.e. tell `rustup` to run `cargo`, `rustc`, etc. from a specific toolchain when in that directory)" "rustup override set <toolchain>"
+@example "Use the nightly toolchain when inside the current project but leave global settings unchanged" "rustup override set nightly"
+export extern "rustup override set(add)" [
     --path: directory                     # The directory (default: this one)
     --help(-h)                            # Print help
-    toolchain: string@rustup-installable  # The toolchain the directory uses
+    toolchain: rustup-new-toolchain  # The toolchain the directory uses
 ]
 
 # Remove the override toolchain of a directory.
-@alias [remove rm delete del]
-export extern "rustup override unset" [
+@example "Remove all toolchain overrides for directories that no longer exist" "rustup override unset --nonexistent"
+export extern "rustup override unset(remove rm delete del)" [
     (
         --path: string@rustup-overrides  # The directory (default: this one)
         | --nonexistent                  # Remove the overrides of every directory that no longer exists
@@ -489,6 +519,9 @@ export extern "rustup override help" [
 ]
 
 # Run a command with an environment configured for a toolchain.
+@example "Run a command using a given Rust toolchain (see `rustup help toolchain` for more information)" "rustup run <toolchain> <command>"
+@example "Run `cargo build` with a certain toolchain" "rustup run <toolchain> cargo build"
+@example "Run a command with a specific toolchain" "rustup run nightly cargo build"
 export extern "rustup run" [
     --install                           # Install the toolchain if needed
     --help(-h)                          # Print help
@@ -497,6 +530,8 @@ export extern "rustup run" [
 ]
 
 # Display which binary will be run for a command.
+@example "Display the path to the binary in the default toolchain" "rustup which <command>"
+@example "Display the path to the binary in the specified toolchain (see `rustup help toolchain` for more information)" "rustup which --toolchain <toolchain> <command>"
 export extern "rustup which" [
     --toolchain: string@rustup-installed  # Look in this toolchain (default: the active one)
     --help(-h)                            # Print help
@@ -504,7 +539,11 @@ export extern "rustup which" [
 ]
 
 # Open the documentation for the current toolchain.
-export extern "rustup doc" [
+@example "Open the documentation for a specific topic (a module in the standard library, a type, a keyword, etc.)" "rustup doc <std_fs_usize_fn>"
+@example "Open the Rust Programming Language book" "rustup doc --book"
+@example "Open the Cargo book" "rustup doc --cargo"
+@example "Open the Rust Reference" "rustup doc --reference"
+export extern "rustup doc(docs)" [
     (
         --path                            # Only print the path to the documentation
         | --serve                         # Serve the documentation over a local HTTP server
@@ -537,6 +576,8 @@ export extern "rustup doc" [
 ]
 
 # View the man page for a command.
+@example "View the man page for a given command from the default toolchain" "rustup man <command>"
+@example "View the man page for a given command from the specified toolchain" "rustup man --toolchain <toolchain> <command>"
 export extern "rustup man" [
     --toolchain: string@rustup-installed  # The toolchain's man pages (default: the active one)
     --help(-h)                            # Print help
@@ -549,8 +590,7 @@ export extern "rustup self" [
 ]
 
 # Download and install updates to rustup.
-@alias [up]
-export extern "rustup self update" [
+export extern "rustup self update(up)" [
     --help(-h)  # Print help
 ]
 
@@ -577,18 +617,21 @@ export extern "rustup set" [
 ]
 
 # Set the host tuple used to identify toolchains.
+@example "Set the default host triple" "rustup set default-host <host_triple>"
 export extern "rustup set default-host" [
     --help(-h)                             # Print help
     host_tuple: string@rustup-target-list  # The host tuple, such as x86_64-unknown-linux-gnu
 ]
 
 # Set the default profile for installing toolchains.
+@example "Set the default profile (`minimal` includes only `rustc`, `rust-std`, and `cargo`, whereas `default` adds `rust-docs`, `rustfmt`, and `clippy`)" "rustup set profile <minimal_default>"
 export extern "rustup set profile" [
     --help(-h)                              # Print help
     profile_name?: string@$rustup_profiles  # The profile (default: default)
 ]
 
 # Set whether rustup updates itself.
+@example "Set whether `rustup` should update itself when running `rustup update`" "rustup set auto-self-update <enable_disable_check-only>"
 export extern "rustup set auto-self-update" [
     --help(-h)  # Print help
     auto_self_update_mode?: string@[enable disable check-only]  # Update, never update, or only check (default: enable)
@@ -606,8 +649,12 @@ export extern "rustup set help" [
 ]
 
 # Generate tab-completion scripts for your shell.
+@example "Print the completion script to `stdout`" "rustup completions <bash_elvish_fish_powershell_zsh> <rustup_cargo>"
 export extern "rustup completions" [
     --help(-h)                       # Print help
     shell: string@$rustup_shells     # The shell to generate for
     command?: string@[rustup cargo]  # The command to complete (default: rustup)
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.
+# Some examples are from cheat.sheets (https://github.com/chubin/cheat.sheets), under the MIT license.

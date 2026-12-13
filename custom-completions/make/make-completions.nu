@@ -9,27 +9,25 @@
 #   use make-completions.nu *
 
 # The kinds of debugging information --debug prints.
-const make_debug = [
-    [value description];
-    [a "All debugging"]
-    [b "Basic: which targets are out of date"]
-    [v "Verbose basic debugging"]
-    [i "Implicit rule searches"]
-    [j "Running commands (jobs)"]
-    [m "Remaking makefiles"]
-    [p "Each recipe line as it runs"]
-    [w "Why each target is remade"]
-    [n "None: turn debugging off"]
-]
+const make_debug = {
+    a: "All debugging"
+    b: "Basic: which targets are out of date"
+    v: "Verbose basic debugging"
+    i: "Implicit rule searches"
+    j: "Running commands (jobs)"
+    m: "Remaking makefiles"
+    p: "Each recipe line as it runs"
+    w: "Why each target is remade"
+    n: "None: turn debugging off"
+}
 
 # How --output-sync groups the output of parallel jobs.
-const make_sync = [
-    [value description];
-    [none "Don't synchronize output"]
-    [line "Each recipe line's output together"]
-    [target "Each target's output together"]
-    [recurse "Each recursive make's output together"]
-]
+const make_sync = {
+    none: "Don't synchronize output"
+    line: "Each recipe line's output together"
+    target: "Each target's output together"
+    recurse: "Each recursive make's output together"
+}
 
 # Variables commonly set on make's command line, when the makefile does not define them.
 const make_conventional = [
@@ -159,13 +157,14 @@ def make-db [
     [...$targets ...$defined ...$conventional]
 }
 
-# Job counts up to the number of CPUs, for -j and -l.
+# Job counts up to the number of CPUs, in order, for -j and -l.
 @refresh once
-def make-jobs []: nothing -> table<value: string, description: string> {
+def make-jobs []: nothing -> record {
     let cpus = try { sys cpu | length } catch { 1 }
-    seq 1 $cpus | each {|n|
+    let rows = seq 1 $cpus | each {|n|
         {value: ($n | into string), description: (if $n == $cpus { 'every CPU' } else { '' })}
     }
+    {options: {sort: false}, completions: $rows}
 }
 
 # The targets of the makefile of this directory, one row each: its `name` and what it does.
@@ -178,11 +177,17 @@ export def make-targets []: nothing -> table<name: string, description: string> 
 type make-assignment = [name: string@make-db.value(kind: variable) "=" text]
 
 # Maintain groups of programs: make the targets given, or the makefile's first.
+@example "Call a specific target" "make <install_check_clean_uninstall>"
+@example "Call a specific target, executing 4 jobs at a time in parallel" "make -j 4 <target>"
+@example "Use a specific Makefile" "make -f <path_to_file>"
+@example "Execute make from another directory" "make -C <path_to_directory>"
+@example "Force making of a target, even if source files are unchanged" "make -B <target>"
+@example "Override a variable defined in the Makefile" "make <target> <variable>=<new_value>"
+@example "Override variables defined in the Makefile by the environment" "make -e <target>"
 export extern make [
     ...targets: [(make-assignment | target: string@make-db.value(kind: target))]  # Targets to make, and NAME=value variables
     --directory(-C)*: directory@cwd             # Change to this directory before doing anything
-    --file(-f)*: path                           # Read this file as a makefile
-    --makefile*: path                           # Same as --file
+    --file(-f --makefile)*: path                # Read this file as a makefile
     --include-dir(-I)*: directory               # Search this directory for included makefiles
     --eval(-E)*: string                         # Evaluate this as a makefile statement first
     --always-make(-B)                           # Unconditionally make all targets
@@ -190,34 +195,28 @@ export extern make [
     --ignore-errors(-i)                         # Ignore errors from recipes
     (
         --keep-going(-k)                        # Keep going when some targets can't be made
-        | --stop(-S)                            # Stop at the first error (turns off -k)
-        | --no-keep-going                       # Same as --stop
+        | --stop(-S --no-keep-going)            # Stop at the first error (turns off -k)
     )*
-    --jobs(-j): int@make-jobs                   # Run this many jobs at once (any number with no value)
+    --jobs(-j)?: int@make-jobs                  # Run this many jobs at once (any number with no value)
     --jobserver-style: string@[fifo pipe sem]   # The kind of jobserver to use
-    --load-average(-l): string@make-jobs        # Don't start jobs while the load average is above this
-    --output-sync[=]: string@$make_sync # Group the output of parallel jobs
-    -O<type>: string@$make_sync                 # Group the output of parallel jobs (default: target)
+    --load-average(-l --max-load)?: string@make-jobs  # Don't start jobs while the load average is above this
+    --output-sync[=]: string@$make_sync         # Group the output of parallel jobs
+    -O                                          # Group the output of each target
+    -O<type>: string@$make_sync                 # Group the output of parallel jobs
     --shuffle[=]: string@[random reverse none]  # Make prerequisites in a shuffled order (or a seed)
     (
-        --dry-run(-n)                           # Print the recipes without running them
-        | --just-print                          # Same as --dry-run
-        | --recon                               # Same as --dry-run
+        --dry-run(-n --just-print --recon)      # Print the recipes without running them
         | --question(-q)                        # Run no recipe; the exit status says if all is up to date
         | --touch(-t)                           # Touch targets instead of remaking them
     )?
-    --old-file(-o)*: path                       # Consider this file very old and don't remake it
-    --assume-old*: path                         # Same as --old-file
-    --what-if(-W)*: path                        # Consider this file infinitely new
-    --new-file*: path                           # Same as --what-if
-    --assume-new*: path                         # Same as --what-if
+    --old-file(-o --assume-old)*: path          # Consider this file very old and don't remake it
+    --what-if(-W --new-file --assume-new)*: path  # Consider this file infinitely new
     --check-symlink-times(-L)                   # Use the latest mtime of a symlink and its target
     --print-data-base(-p)                       # Print make's internal database
     --no-builtin-rules(-r)                      # Disable the built-in implicit rules
     --no-builtin-variables(-R)                  # Disable the built-in variable settings
     (
-        --silent(-s)                            # Don't echo recipes
-        | --quiet                               # Same as --silent
+        --silent(-s --quiet)                    # Don't echo recipes
         | --no-silent                           # Echo recipes (turns off -s)
     )*
     -d                                          # Print lots of debugging information
@@ -228,6 +227,8 @@ export extern make [
         | --no-print-directory                  # Don't print the directory, even when -C or recursion would
     )*
     --warn-undefined-variables                  # Warn when an undefined variable is referenced
+    -b                                          # Ignored, for compatibility
+    -m                                          # Ignored, for compatibility
 ]
 
 # Print help or the version.
@@ -237,3 +238,5 @@ export extern make [
         | --version(-v)  # Print the version
     )
 ]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

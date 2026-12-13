@@ -295,76 +295,104 @@ def rex-forwards [
 }
 
 # Where `rex focus` can move: by position, or through the layout order.
-const rex_directions = [
-    [name description];
-    [left "The block to the left"]
-    [right "The block to the right"]
-    [up "The block above"]
-    [down "The block below"]
-    [next "The next block in layout order"]
-    [prev "The previous block in layout order"]
-]
+const rex_directions = {
+    left: "The block to the left"
+    right: "The block to the right"
+    up: "The block above"
+    down: "The block below"
+    next: "The next block in layout order"
+    prev: "The previous block in layout order"
+}
 
 # Where a new or moved block goes relative to its anchor.
-const rex_placements = [
-    [name description];
-    [right "To the right of the anchor"]
-    [left "To the left of the anchor"]
-    [above "Above the anchor"]
-    [below "Below the anchor"]
-]
+const rex_placements = {
+    right: "To the right of the anchor"
+    left: "To the left of the anchor"
+    above: "Above the anchor"
+    below: "Below the anchor"
+}
 
 # Key names of Rex's key binding syntax.
-const rex_key_names = [
-    [name description];
-    [enter "Return"] [tab "Tab"] [escape "Escape"] [backspace "Backspace"] [delete "Forward delete"]
-    [space "Space"] [up "Arrow up"] [down "Arrow down"] [left "Arrow left"] [right "Arrow right"]
-    [home "Home"] [end "End"] [pageup "Page up"] [pagedown "Page down"] [insert "Insert"]
-    [f1 "F1"] [f2 "F2"] [f3 "F3"] [f4 "F4"] [f5 "F5"] [f6 "F6"] [f7 "F7"] [f8 "F8"] [f9 "F9"]
-    [f10 "F10"] [f11 "F11"] [f12 "F12"]
-]
+const rex_key_names = {
+    enter: "Return"
+    tab: "Tab"
+    escape: "Escape"
+    backspace: "Backspace"
+    delete: "Forward delete"
+    space: "Space"
+    up: "Arrow up"
+    down: "Arrow down"
+    left: "Arrow left"
+    right: "Arrow right"
+    home: "Home"
+    end: "End"
+    pageup: "Page up"
+    pagedown: "Page down"
+    insert: "Insert"
+    f1: "F1"
+    f2: "F2"
+    f3: "F3"
+    f4: "F4"
+    f5: "F5"
+    f6: "F6"
+    f7: "F7"
+    f8: "F8"
+    f9: "F9"
+    f10: "F10"
+    f11: "F11"
+    f12: "F12"
+}
 
 # A key press: modifiers joined with +, then a key, as in ctrl+c or shift+left. A bracketed name
 # such as [Slash] selects a physical key.
-type rex-key = [(string@[ctrl shift alt cmd super] "+")* key: string@$rex_key_names.name]
-
-# What `rex focus` takes: a direction, or a block or window by ID, label or ID suffix (a positive
-# integer is a window's position).
-type rex-focus-target = string@$rex_directions.name | string@rex-windows.name | string@rex-blocks.name
+type rex-key = [(string@[ctrl shift alt cmd super] "+")* key: string@$rex_key_names]
 
 # Steps through the window order for `rex window focus`.
-const rex_window_steps = [
-    [name description];
-    [next "The next window"]
-    [prev "The previous window"]
-]
-
-# What `rex window focus` takes: a window, or the next or previous one.
-type rex-window-step = string@$rex_window_steps.name | string@rex-windows.name
-
-# What `rex wait` waits for: a block, a window or a session.
-type rex-wait-target = string@rex-blocks.name | string@rex-windows.name | string@rex-sessions.name
-
-# What `rex do` runs: an action, or the path of a Lua script (- reads stdin).
-type rex-do-target = string@rex-actions.name | path
+const rex_window_steps = {
+    next: "The next window"
+    prev: "The previous window"
+}
 
 # One KEY=VALUE argument of an action or script.
 type rex-action-argument = [key: string@rex-action-keys.key "=" value: string@rex-action-values.value]
 
 # A path for `rex cp`: on this machine, or on the server (`:docs/`, `HOST:/var/www/`).
-type rex-cp-path = [(host: string@rex-hosts.name)? ":" text] | path
+type rex-cp-path = [(host: string@rex-hosts.name)? ":" remote_path: text] | path
+
+# A duration, as `500ms`, `30s` or `1m`.
+type rex-duration = [amount: int unit: string@[ms s m h]]
+
+# NAME=VALUE, or a NAME to copy from this shell.
+type rex-env-spec = [name: string@env ("=" value: text)?]
+
+# A server: a host's label, or an address (`host:port`, `ssh://user@host`, a socket path).
+type rex-server-target = string@rex-hosts.name
+    | [("ssh://" (user: string@users "@")?)? host: string@hosts (":" port: int)?]
+
+# Another machine to reach over ssh: `ssh://[USER@]HOST[:PORT]`.
+type rex-ssh-destination = ["ssh://" (user: string@users "@")? host: string@hosts (":" port: int)?]
+
+# A Tailscale ACL tag, `tag:name`.
+type rex-tailscale-tag = ["tag:" tag: string]
+
+# A forward: `[bind:]port:host:hostport`; either end may be a socket path instead of a port
+# (`8080:/run/app.sock`, `/tmp/a.sock:localhost:3000`, `/tmp/a.sock:/var/run/b.sock`).
+type rex-forward-spec = [
+    ((bind: string@hosts ":")? port: int | listen_socket: path)
+    ":" (host: string@hosts ":" host_port: int | connect_socket: path)
+]
 
 # --- rex ---------------------------------------------------------------------------------------
 
 # Rex shared options
-type rex-flags-1 = [
-    --extra-listen*: string@none  # Also listen on a unix, http, tailnet, tailnet-serve or login-server endpoint
+type rex-flags-1 = (
+    --extra-listen*: string  # Also listen on a unix, http, tailnet, tailnet-serve or login-server endpoint
     --socket-mode: string@[0600 0660]  # Unix socket permissions, owner and group bits only (default 0600)
     --allow-anonymous  # Admit anonymous callers on plain TCP listeners (every connection gets full access)
     --tailnet-allow-identified  # Admit every identified caller through the host's tailscaled (default: the node's owner)
     --tailscaled-socket: path  # Use the tailscaled LocalAPI socket at this path
     --tailscale-allow-tailnet-members  # Allow any tailnet member that the ACLs permit to reach Rex
-    --websocket-origin-pattern*: string@none  # Allow browser WebSockets from this cross-origin pattern
+    --websocket-origin-pattern*: string  # Allow browser WebSockets from this cross-origin pattern
     --block-dir*: directory  # Discover executable block plugins in this directory
     --block-plugin-reload  # Reload block plugins after their sources change
     --state-dir: directory  # Store persistent server state below this directory
@@ -375,32 +403,32 @@ type rex-flags-1 = [
     --max-windows: int  # Refuse new windows once a session holds this many (0 for no limit; default 64)
     --max-panes: int  # Refuse new panes once a window holds this many (0 for no limit; default 64)
     --tailscale  # Also serve the API over the tailnet as an embedded tsnet node
-    --tailscale-hostname: string@none  # Tailnet device name for --tailscale (default rex)
-    --tailscale-control-url: string@none  # Register the tailnet node with this control server, such as Headscale
-    --tailscale-advertise-tag*: string@none  # Advertise this ACL tag (tag:name) when --tailscale enrolls the node
+    --tailscale-hostname: string  # Tailnet device name for --tailscale (default rex)
+    --tailscale-control-url: string  # Register the tailnet node with this control server, such as Headscale
+    --tailscale-advertise-tag*: rex-tailscale-tag  # Advertise this ACL tag (tag:name) when --tailscale enrolls the node
     --log-format: string@[text json]  # Write server logs in this format (default text)
     --log-level: string@[debug info warn error]  # Log at this level and above (default info)
-]
+)
 
 # Rex shared options
-type rex-flags-2 = [
+type rex-flags-2 = (
     --session(-s): string@rex-sessions.name  # Use this session
     --window(-w): string@rex-windows.name  # Use this window
-]
+)
 
 # Rex shared options
-type rex-flags-3 = [
+type rex-flags-3 = (
     --cwd(-c): directory  # Start the terminal in this directory
     --keep-open  # Keep the terminal open after its command exits
     --shell: string@[none bash zsh fish nu sh]  # Run COMMAND through this shell's login environment (none starts it directly)
     --interactive  # Also read the shell's interactive startup files, such as ~/.zshrc
-    --env*: string@env  # Set NAME=VALUE, or copy NAME from this shell (saved with the terminal, not for secrets)
-]
+    --env*: rex-env-spec  # Set NAME=VALUE, or copy NAME from this shell (saved with the terminal, not for secrets)
+)
 
 # The multiplexer for all work.
 @global [-S -C --autostart --timeout --color -v -h]
 export extern rex [
-    --server(-S): string@rex-hosts.name    # Connect to SERVER: a host's label, or a server address (one with a port is always an address)
+    --server(-S): rex-server-target        # Connect to SERVER: a host's label, or a server address (one with a port is always an address)
     --client(-C): string@rex-clients.name  # Act on CLIENT, given as a label or ID
     --autostart[=]: string@[true false]    # Start a missing local server (default true)
     --timeout: string@[2s 5s 10s 30s 1m]   # Limit each connection and non-streaming request to DURATION (default 10s)
@@ -413,17 +441,16 @@ export extern rex [
 
 # Create a session with one window that holds one terminal, and print the session's ID.
 export extern "rex new" [
-    label?: string@none                         # Label of the new session
+    label?: string                         # Label of the new session
     ...rex-flags-3
-    --window: string@none                       # Label the first window
+    --window: string                       # Label the first window
     --json                                      # Output the created session as JSON
     --
     ...command: string@command                  # The command to run instead of your shell (after --)
 ]
 
 # List sessions.
-@alias [list]
-export extern "rex ls" [
+export extern "rex ls(list)" [
     --json                           # Output sessions as JSON
     --quiet(-q)                      # Print IDs only, one per line
     --short[=]: string@[true false]  # Show short IDs (default true; --short=false shows full IDs)
@@ -431,12 +458,12 @@ export extern "rex ls" [
 
 # Run a command in a new terminal block (by default in a new window).
 export extern "rex run" [
-    --split: string@$rex_placements.name        # Place the new block beside the anchor, in this direction, instead of in a new window
+    --split: string@$rex_placements        # Place the new block beside the anchor, in this direction, instead of in a new window
     --ratio: int                                # Give the new block this percentage of the split (default 50)
     --block(-b): string@rex-blocks.name         # Use this block as the split anchor (default: the focused block)
     ...rex-flags-2
     ...rex-flags-3
-    --label: string@none                        # Label the new block
+    --label: string                        # Label the new block
     --focus[=]: string@[true false]             # Focus the new block (default true)
     --json                                      # Output the creation result as JSON
     --wait                                      # Wait, and return the command's exit status
@@ -446,12 +473,12 @@ export extern "rex run" [
 
 # Split the focused block, and run a shell or command in the new block.
 export extern "rex split" [
-    --split: string@$rex_placements.name        # Place the new block in this direction from the anchor (default right)
+    --split: string@$rex_placements        # Place the new block in this direction from the anchor (default right)
     --ratio: int                                # Give the new block this percentage of the split (default 50)
     --block(-b): string@rex-blocks.name         # Use this block as the split anchor (default: the focused block)
     ...rex-flags-2
     ...rex-flags-3
-    --label: string@none                        # Label the new block
+    --label: string                        # Label the new block
     --focus[=]: string@[true false]             # Focus the new block (default true)
     --json                                      # Output the creation result as JSON
     --wait                                      # Wait, and return the command's exit status
@@ -461,23 +488,23 @@ export extern "rex split" [
 
 # Perform an action (from init.lua, a client, or a block) or run a Lua script.
 export extern "rex do" [
-    action?: rex-do-target                   # The action, or the Lua script to run (- reads stdin)
+    action?: string@rex-actions.name | path  # The action, or the Lua script to run (- reads stdin)
     ...parameters: rex-action-argument       # Arguments as KEY=VALUE, typed against the action's schema
-    --args: string@none                      # Pass the arguments as a JSON object (@FILE, or - for stdin)
+    --args: string                      # Pass the arguments as a JSON object (@FILE, or - for stdin)
     --session(-s): string@rex-sessions.name  # Use this session
     --block(-b): string@rex-blocks.name      # Apply the action to this block (default: the focused block)
     --origin: string@[key palette api cli]   # Report this origin (default cli)
-    --eval(-e): string@none                  # Run this code as a Lua script
-    --action(-a): string@none                # Run this action, which the script defines
+    --eval(-e): string                  # Run this code as a Lua script
+    --action(-a): string                # Run this action, which the script defines
     --all                                    # Listen for events from every session
-    --for: string@none                       # Stop listening for events after this duration
+    --for: rex-duration                 # Stop listening for events after this duration
     --fail-fast                              # Exit at the first rex.on handler that fails
     --json                                   # Print the result as JSON
 ]
 
 # Send input to a terminal, exactly as given (no newline is added).
 export extern "rex send" [
-    text?: string@none                       # The text to send (default: what stdin holds)
+    text?: string                       # The text to send (default: what stdin holds)
     --block(-b): string@rex-blocks.name      # Send to this block (default: REX_BLOCK, else the focused block)
     ...rex-flags-2
 ]
@@ -518,13 +545,12 @@ export extern "rex cp" [
 ]
 
 # Forward TCP ports and Unix sockets.
-@alias [fwd]
-export extern "rex forward" []
+export extern "rex forward(fwd)" []
 
 # Forward ports and sockets until interrupted, like ssh -L and ssh -R.
 export extern "rex forward new" [
-    --local(-L)*: string@none                # Listen here and connect from the server: [bind:]port:host:hostport, or sockets
-    --remote(-R)*: string@none               # Listen on the server and connect from here: [bind:]port:host:hostport, or sockets
+    --local(-L)*: rex-forward-spec      # Listen here and connect from the server: [bind:]port:host:hostport, or sockets
+    --remote(-R)*: rex-forward-spec     # Listen on the server and connect from here: [bind:]port:host:hostport, or sockets
     --session(-s): string@rex-sessions.name  # Keep the forwards' blocks in this session
 ]
 
@@ -539,7 +565,7 @@ export extern "rex forward open" [
 
 # Forward a port on the server to a target this machine can reach.
 export extern "rex forward share" [
-    target: string@none                      # A URL or [host:]port on this machine's side
+    target: string                      # A URL or [host:]port on this machine's side
     --bind(-b): string@["127.0.0.1" "*"]     # Listen on this server address (* means every interface; default 127.0.0.1)
     --port(-p): int                          # Listen on this port (0 picks a free port)
     --session(-s): string@rex-sessions.name  # Keep the forward's block in this session
@@ -552,8 +578,7 @@ export extern "rex forward ssh-agent" [
 ]
 
 # List the forwards in a session.
-@alias [list]
-export extern "rex forward ls" [
+export extern "rex forward ls(list)" [
     --session(-s): string@rex-sessions.name  # Use this session
     --all(-A)                                # List forwards in every session
     --json                                   # Output forwards as JSON
@@ -575,7 +600,7 @@ export extern "rex forward close" [
 
 # Focus a block or window, or move focus in a direction.
 export extern "rex focus" [
-    target: rex-focus-target                 # left, right, up, down, next or prev; or a block or window (a number is a window's position)
+    target: string@$rex_directions | string@rex-windows.name | string@rex-blocks.name | int  # left, right, up, down, next or prev; or a block or window (a number is a window's position)
     ...rex-flags-2
     --wrap                                   # Continue from the other side at the edge
 ]
@@ -594,7 +619,7 @@ export extern "rex zoom" [
 # Move a block next to an anchor block.
 export extern "rex move" [
     (block: string@rex-blocks.name)?         # The block to move (default: REX_BLOCK, else the focused block)
-    direction: string@$rex_placements.name   # Where to put it relative to the anchor
+    direction: string@$rex_placements   # Where to put it relative to the anchor
     anchor: string@rex-blocks.name           # The block to move it next to
     --ratio: int                             # Give the moved block this percentage of the split, 1 to 99 (default 50)
     ...rex-flags-2
@@ -619,17 +644,16 @@ export extern "rex session" []
 
 # Create a session with one window that holds one terminal, and print the session's ID.
 export extern "rex session new" [
-    label?: string@none                         # Label of the new session
+    label?: string                         # Label of the new session
     ...rex-flags-3
-    --window: string@none                       # Label the first window
+    --window: string                       # Label the first window
     --json                                      # Output the created session as JSON
     --
     ...command: string@command                  # The command to run instead of your shell (after --)
 ]
 
 # List sessions.
-@alias [list]
-export extern "rex session ls" [
+export extern "rex session ls(list)" [
     --json                           # Output sessions as JSON
     --quiet(-q)                      # Print IDs only, one per line
     --short[=]: string@[true false]  # Show short IDs (default true; --short=false shows full IDs)
@@ -644,7 +668,7 @@ export extern "rex session inspect" [
 # Change a session's label.
 export extern "rex session rename" [
     (session: string@rex-sessions.name)?  # The session to rename (default: the default session)
-    label: string@none                    # The new label
+    label: string                    # The new label
 ]
 
 # Move a session to a new place in the session order.
@@ -669,7 +693,7 @@ export extern "rex window" []
 
 # Create a window in a session; it becomes the active window.
 export extern "rex window new" [
-    label?: string@none                         # Label of the new window
+    label?: string                         # Label of the new window
     --session(-s): string@rex-sessions.name     # Create it in this session
     ...rex-flags-3
     --focus[=]: string@[true false]             # Make the new window active (default true)
@@ -679,8 +703,7 @@ export extern "rex window new" [
 ]
 
 # List windows.
-@alias [list]
-export extern "rex window ls" [
+export extern "rex window ls(list)" [
     --session(-s): string@rex-sessions.name  # Use this session
     --all(-A)                                # List windows in every session
     --json                                   # Output windows as JSON
@@ -697,7 +720,7 @@ export extern "rex window inspect" [
 
 # Focus a window by ID, label, position or ID suffix, or the next or previous one.
 export extern "rex window focus" [
-    window?: rex-window-step                 # The window, or next or prev
+    window?: string@$rex_window_steps | string@rex-windows.name | int  # The window, or next or prev
     --session(-s): string@rex-sessions.name  # Use this session
     --wrap                                   # Wrap next and prev at the ends
 ]
@@ -718,7 +741,7 @@ export extern "rex window move" [
 # Change a window's label.
 export extern "rex window rename" [
     (window: string@rex-windows.name)?       # The window to rename (default: the active window)
-    label: string@none                       # The new label
+    label: string                       # The new label
     --session(-s): string@rex-sessions.name  # Use this session
 ]
 
@@ -739,8 +762,7 @@ export extern "rex block new" [
 ]
 
 # List blocks.
-@alias [list]
-export extern "rex block ls" [
+export extern "rex block ls(list)" [
     ...rex-flags-2
     --all(-A)                                # List blocks in every session
     --json                                   # Output blocks as JSON
@@ -768,7 +790,7 @@ export extern "rex block types" [
 
 # Send input to a terminal, exactly as given (no newline is added).
 export extern "rex block send" [
-    text?: string@none                       # The text to send (default: what stdin holds)
+    text?: string                       # The text to send (default: what stdin holds)
     --block(-b): string@rex-blocks.name      # Send to this block (default: REX_BLOCK, else the focused block)
     ...rex-flags-2
 ]
@@ -804,7 +826,7 @@ export extern "rex block zoom" [
 # Move a block next to an anchor block.
 export extern "rex block move" [
     (block: string@rex-blocks.name)?         # The block to move (default: REX_BLOCK, else the focused block)
-    direction: string@$rex_placements.name   # Where to put it relative to the anchor
+    direction: string@$rex_placements   # Where to put it relative to the anchor
     anchor: string@rex-blocks.name           # The block to move it next to
     --ratio: int                             # Give the moved block this percentage of the split, 1 to 99 (default 50)
     ...rex-flags-2
@@ -820,13 +842,13 @@ export extern "rex block swap" [
 # Stream a block's data.
 export extern "rex block stream" [
     block: string@rex-blocks.name  # The block to stream from
-    data_ref?: string@none         # The data reference to stream, from a reply of the block
+    data_ref?: string         # The data reference to stream, from a reply of the block
 ]
 
 # Call a method exposed by a block.
 export extern "rex block call" [
     method: string@rex-block-methods.method  # The method to call
-    input?: string@none                      # Its arguments, as a JSON object
+    input?: string                      # Its arguments, as a JSON object
     --block(-b): string@rex-blocks.name      # Call it on this block (default: the focused block)
     ...rex-flags-2
 ]
@@ -834,7 +856,7 @@ export extern "rex block call" [
 # Change a block's label.
 export extern "rex block rename" [
     (block: string@rex-blocks.name)?         # The block to rename (default: the focused block)
-    label: string@none                       # The new label
+    label: string                       # The new label
     ...rex-flags-2
 ]
 
@@ -850,8 +872,7 @@ export extern "rex block close" [
 export extern "rex client" []
 
 # List the clients connected to the server.
-@alias [list]
-export extern "rex client ls" [
+export extern "rex client ls(list)" [
     --session(-s): string@rex-sessions.name  # Use this session
     --all                                    # Include command-line clients
     --json                                   # Output clients as JSON
@@ -876,9 +897,9 @@ export extern "rex events" [
 
 # Wait for a block, window or session to end.
 export extern "rex wait" [
-    target: rex-wait-target                  # The block, window or session to wait for
+    target: string@rex-blocks.name | string@rex-windows.name | string@rex-sessions.name  # The block, window or session to wait for
     ...rex-flags-2
-    --for: string@none                       # Give up after this duration, like 30s
+    --for: rex-duration                 # Give up after this duration, like 30s
     --json                                   # Output the terminating payload as JSON
 ]
 
@@ -888,13 +909,12 @@ export extern "rex api" []
 # Call one method of the server's control API.
 export extern "rex api call" [
     method: string@rex-api-methods.method    # The method to call
-    input?: string@none                      # Its arguments, as a JSON object
+    input?: string                      # Its arguments, as a JSON object
     --session(-s): string@rex-sessions.name  # Use this session
 ]
 
 # List the methods of the server's control API.
-@alias [ls]
-export extern "rex api list" [
+export extern "rex api list(ls)" [
     --quiet(-q)  # Print method names only
     --json       # Output the API help document as JSON
 ]
@@ -917,7 +937,7 @@ export extern "rex server" []
 
 # Run a Rex server in the foreground until it is stopped.
 export extern "rex server run" [
-    --listen: string@none                          # Listen on this endpoint (default: the local Rex Unix socket)
+    --listen: string                          # Listen on this endpoint (default: the local Rex Unix socket)
     ...rex-flags-1
     --exit-empty                                   # Stop when no sessions or control connections remain
     --no-fs                                        # Leave out the fs block, so that rex cp cannot copy to or from this machine
@@ -930,7 +950,7 @@ export extern "rex server start" [
     ...rex-flags-1
     --tailscale-auth-key-file: path                # Enroll --tailscale with the one-time auth key in this file
     --log-max-size: string@[0 10MiB 50MiB 100MiB]  # Keep the detached log below this size by clearing old contents (0 disables; default 50MiB)
-    --env*: string@env                             # Pass this environment variable (NAME or NAME=VALUE) to a new server
+    --env*: rex-env-spec                           # Pass this environment variable (NAME or NAME=VALUE) to a new server
     --elevated                                     # Keep the administrator rights of an elevated terminal (Windows only)
     --json                                         # Output server information as JSON
 ]
@@ -953,11 +973,11 @@ export extern "rex server tailscale" []
 
 # Serve the API over the tailnet.
 export extern "rex server tailscale on" [
-    --hostname: string@none        # Tailnet device name when this call starts the node
+    --hostname: string        # Tailnet device name when this call starts the node
     --allow-tailnet-members        # Allow any caller the tailnet admits, instead of only this node's owner
     --auth-key-file: path          # Enroll a new node with the one-time auth key in this file (- for stdin)
-    --advertise-tag*: string@none  # Advertise this ACL tag (tag:name) when this call enrolls a new node
-    --control-url: string@none     # Register a node this call starts with this control server, such as Headscale
+    --advertise-tag*: rex-tailscale-tag  # Advertise this ACL tag (tag:name) when this call enrolls a new node
+    --control-url: string     # Register a node this call starts with this control server, such as Headscale
     --json                         # Output the resulting state as JSON
 ]
 
@@ -978,7 +998,7 @@ export extern "rex server tailscale login" [
 
 # Rename the enabled Tailscale node.
 export extern "rex server tailscale rename" [
-    name: string@none  # The new name: one DNS label of 1 to 63 letters, digits or hyphens
+    name: string  # The new name: one DNS label of 1 to 63 letters, digits or hyphens
     --json             # Output the resulting state as JSON
 ]
 
@@ -996,20 +1016,20 @@ export extern "rex server stop" [
 
 # Start your server at boot and keep it running, here or on another machine over ssh.
 export extern "rex server install" [
-    destination?: string@none                    # ssh://[USER@]HOST[:PORT] to install on another machine
+    destination?: rex-ssh-destination       # ssh://[USER@]HOST[:PORT] to install on another machine
     --user                                       # Start the server when you sign in and stop it when you sign out, instead of at boot
     --json                                       # Output what the command did as JSON
     --package                                    # Over ssh, install the Rex package for the whole machine through sudo
-    --label: string@none                         # Over ssh, add the machine to your hosts with this label (default: its host name)
+    --label: string                         # Over ssh, add the machine to your hosts with this label (default: its host name)
     --channel: string@[stable preview snapshot]  # Over ssh, install from this release channel
     --yes                                        # Over ssh, answer yes to every question
     --
-    ...server_flags: string@none                 # Options for the server, as for rex server run (after --)
+    ...server_flags: string@(argv-of "rex server run")  # Options for the server, as for rex server run (after --)
 ]
 
 # Undo rex server install.
 export extern "rex server uninstall" [
-    destination?: string@none  # ssh://[USER@]HOST[:PORT] to uninstall from another machine
+    destination?: rex-ssh-destination  # ssh://[USER@]HOST[:PORT] to uninstall from another machine
     --user                     # Undo a rex server install --user
     --json                     # Output what the command did as JSON
     --yes                      # Over ssh, answer yes to every question
@@ -1037,14 +1057,14 @@ export extern "rex keymap" [
 
 # Run the multi-account login server.
 export extern "rex login-server" [
-    --listen: string@none             # Listen on this root-only Unix endpoint
-    --extra-listen*: string@none      # Also listen on a unix, http, tailnet or tailnet-serve endpoint
+    --listen: string             # Listen on this root-only Unix endpoint
+    --extra-listen*: string      # Also listen on a unix, http, tailnet or tailnet-serve endpoint
     --allow-anonymous                 # Admit anonymous callers on plain TCP listeners (every connection gets full access)
     --tailscaled-socket: path         # Use the tailscaled LocalAPI socket at this path
     --accounts: path                  # Map callers to accounts with this HuJSON file (default /etc/rex/accounts.jsonc)
     --runtime-root: directory         # Keep the socket and accounts/ below this directory
     --pam[=]: string@[true false]     # Open PAM sessions and run PAM account checks (default true)
-    --pam-service: string@none        # Use the PAM policy of this service (default rex-login-server)
+    --pam-service: string        # Use the PAM policy of this service (default rex-login-server)
     --log-format: string@[text json]  # Write server logs in this format (default text)
 ]
 
@@ -1055,8 +1075,8 @@ export extern "rex home" [
 
 # Follow another server as your home, for hosts and shortcuts.
 export extern "rex home set" [
-    endpoint: string@rex-hosts.name  # The home server's endpoint, in the forms --server takes
-    --label: string@none             # Call the home this name in output
+    endpoint: rex-server-target  # The home server's endpoint, in the forms --server takes
+    --label: string             # Call the home this name in output
 ]
 
 # Follow this machine as your home again.
@@ -1074,17 +1094,17 @@ export extern "rex hosts list" [
 
 # Add a host, reached at each endpoint in turn.
 export extern "rex hosts add" [
-    label: string@none         # The host's label
-    ...endpoints: string@none  # Where to reach it, in the forms --server takes (like ssh://user@host)
-    --icon: string@none        # Show this icon next to the host
+    label: string         # The host's label
+    ...endpoints: rex-server-target  # Where to reach it, in the forms --server takes (like ssh://user@host)
+    --icon: string        # Show this icon next to the host
 ]
 
 # Change a host.
 export extern "rex hosts edit" [
     label: string@rex-hosts.name  # The host to change (case is ignored)
-    --label: string@none          # Rename the host
-    --endpoint*: string@none      # Reach the host here (replaces all its endpoints)
-    --icon: string@none           # Show this icon next to the host (empty removes it)
+    --label: string          # Rename the host
+    --endpoint*: rex-server-target  # Reach the host here (replaces all its endpoints)
+    --icon: string           # Show this icon next to the host (empty removes it)
 ]
 
 # Remove a host.
@@ -1164,7 +1184,7 @@ export extern "rex terminfo host" []
 export extern "rex terminfo host install" [
     destination: string@hosts    # The host to install on, as ssh takes it
     --
-    ...ssh_options: string@none  # Options for ssh (after --)
+    ...ssh_options: string  # Options for ssh (after --)
 ]
 
 # Forget that a host has Rex's terminfo entry.
@@ -1173,8 +1193,7 @@ export extern "rex terminfo host forget" [
 ]
 
 # List the hosts recorded as having Rex's terminfo entry.
-@alias [list]
-export extern "rex terminfo host ls" [
+export extern "rex terminfo host ls(list)" [
     --json  # Output the list as JSON
 ]
 
@@ -1210,7 +1229,7 @@ export extern "rex skill show" []
 
 # Show help about any command.
 export extern "rex help" [
-    ...command: string@none  # The command to explain, like window new
+    ...command: string  # The command to explain, like window new
 ]
 
 # Print version information.
