@@ -5,6 +5,7 @@
   - [api\_wrappers](#api_wrappers)
   - [background\_task](#background_task)
   - [base16](#base16)
+  - [battle-training](#battle-training)
   - [coloring](#coloring)
   - [crypto](#crypto)
   - [data\_extraction](#data_extraction)
@@ -50,6 +51,10 @@ see [README](./background_task/)
 
 Base16 theme generator (for Linux, might work for other OS)
 see [README](./base16/)
+
+## [battle-training](./battle-training/)
+
+Read and compare public battle.training standings, with version changes and counter resets flagged.
 
 ## coloring
 
