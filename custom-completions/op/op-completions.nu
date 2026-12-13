@@ -1,2215 +1,834 @@
-# many of the completions run op commands in the background which may prompt additional verification/unlocks
-# an OP_ACCOUNT environment variable is recommended to avoid this
+# Completions for op (the 1Password CLI), written in the completion language.
+#
+# Accounts, vaults, items, users, groups, documents and plugins come from op's own JSON output,
+# but only while a session is signed in (`op whoami`): completing never asks you to sign in or
+# unlock. Set OP_ACCOUNT when you use several accounts. Secret references are typed
+# `op://VAULT/ITEM/[SECTION/]FIELD[?QUERY]`, the item narrowing to the vault written before it.
 
-# commented out aliases work when imported with `use` but not `source`
+# op's JSON output for `args`, or nothing when no session is signed in or op fails.
+def --wrapped op-json [...args: string]: nothing -> list<any> {
+    try {
+        if (^op whoami --format json | complete).exit_code != 0 { return [] }
+        let out = ^op ...$args --format json | complete
+        if $out.exit_code == 0 { $out.stdout | from json } else { [] }
+    } catch { [] }
+}
+
+# The accounts op is set up for.
+@refresh 1min
+export def op-account []: nothing -> table<value: string, description: string> {
+    op-json account list | each {|a| {value: ($a.shorthand? | default $a.account_uuid), description: $a.email} }
+}
+
+# The vaults.
+@refresh 30sec
+export def op-vault []: nothing -> table<value: string, description: string> {
+    op-json vault list | each {|v| {value: $v.name, description: $v.id} }
+}
+
+# The groups.
+@refresh 1min
+export def op-group []: nothing -> table<value: string, description: string> {
+    op-json group list | each {|g| {value: $g.name, description: ($"($g.state? | default '') ($g.description? | default '')" | str trim)} }
+}
+
+# The Connect servers.
+@refresh 1min
+export def op-server []: nothing -> table<value: string, description: string> {
+    op-json connect server list | each {|s| {value: $s.name, description: $s.id} }
+}
+
+# The users, by email.
+@refresh 1min
+export def op-user []: nothing -> table<value: string, description: string> {
+    op-json user list | each {|u| {value: $u.email, description: $"($u.name) \(($u.type), ($u.state)\)"} }
+}
+
+# The items, by title, with the `vault` that holds them.
+@refresh 30sec
+export def op-item []: nothing -> table<item: string, vault: string, description: string> {
+    op-json item list | each {|i|
+        let v = $i.vault.name? | default ''
+        {item: $i.title, vault: $v, description: $"($i.category) in ($v)"}
+    }
+}
+
+# The documents, by title, with the `vault` that holds them.
+@refresh 30sec
+export def op-document []: nothing -> table<doc: string, vault: string, description: string> {
+    op-json document list | each {|d|
+        let v = $d.vault?.name? | default ''
+        {doc: $d.title, vault: $v, description: $d.id}
+    }
+}
+
+# The tags used by the items.
+@refresh 30sec
+export def op-tag []: nothing -> list<string> {
+    op-json item list | get --optional tags | flatten | compact | uniq | sort
+}
+
+# The shell plugins that are set up, and their executables.
+@refresh 1min
+export def op-plugins []: nothing -> table<name: string, executable: string> {
+    op-json plugin list | each {|p| {name: $p.plugin_name, executable: $p.executable} } | uniq
+}
+
+# The fields items of the built-in categories have.
+const op_fields = {
+    username: "Login, server and database username"
+    password: "Login, server and database password"
+    "one-time password": "One-time password (TOTP)"
+    credential: "API credential"
+    notesPlain: "The item's notes"
+    "public key": "SSH public key"
+    "private key": "SSH private key"
+    fingerprint: "SSH key fingerprint"
+    hostname: "Server or database host"
+    port: "Server or database port"
+    database: "Database name"
+    url: "Server URL"
+}
+
+# The types of item fields, as `[section.]field[type]=value` assignments write them.
+const op_field_types = {
+    text: "Text (default)"
+    password: "Concealed text"
+    email: "Email address"
+    url: "URL"
+    date: "Date (YYYY-MM-DD)"
+    monthYear: "Month and year (YYYYMM)"
+    phone: "Phone number"
+    otp: "One-time password URI (otpauth://)"
+    file: "File attachment, from a path"
+    delete: "Remove the field (op item edit)"
+}
+
+# The common field names. A command, not the constant itself, so that a field of any other name
+# still reads: a constant's values are the only ones a word may have.
+def op-fields []: nothing -> table<value: string, description: string> {
+    $op_fields | transpose value description
+}
+
+const op_categories = [
+    "API Credential" "Bank Account" "Credit Card" Database Document "Driver License" "Email Account"
+    Identity Login Membership "Outdoor License" Passport Password "Reward Program" "Secure Note" Server
+    "Social Security Number" "Software License" "SSH Key" "Wireless Router"
+]
+
+const op_vault_icons = [
+    airplane application art-supplies bankers-box brown-briefcase brown-gate buildings cabin castle
+    circle-of-dots coffee color-wheel curtained-window document doughnut fence galaxy gears globe
+    green-backpack green-gem handshake heart-with-monitor house id-card jet large-ship luggage plant
+    porthole puzzle rainbow record round-door sandals scales screwdriver shop tall-window
+    treasure-chest vault-door vehicle wallet wrench
+]
+
+const op_vault_permissions = {
+    read_items: "Read items in vault"
+    write_items: "Create and edit items (requires read_items)"
+    share_items: "Share items from vault (requires read_items)"
+}
+
+const op_permissions = {
+    allow_viewing: "View, copy, and inspect item history"
+    allow_editing: "Create, edit, archive, delete, import, export, share, and print"
+    allow_managing: "Manage vault access and settings"
+    view_items: "View items (1Password Business)"
+    view_and_copy_passwords: "View and copy passwords (1Password Business)"
+    view_item_history: "View item history (1Password Business)"
+    create_items: "Create items (1Password Business)"
+    edit_items: "Edit items (1Password Business)"
+    archive_items: "Archive items (1Password Business)"
+    delete_items: "Delete items (1Password Business)"
+    import_items: "Import items (1Password Business)"
+    export_items: "Export items (1Password Business)"
+    copy_and_share_items: "Copy and share items (1Password Business)"
+    print_items: "Print items (1Password Business)"
+    manage_vault: "Manage vault (1Password Business)"
+}
+
+const op_features = [signinattempts itemusages auditevents]
+
+const op_durations = {
+    "30m": "30 minutes"
+    "1h": "1 hour"
+    "12h": "12 hours"
+    "1d": "1 day"
+    "7d": "7 days"
+    "2w": "2 weeks"
+    "30d": "30 days"
+}
+
+const op_file_modes = ["0600" "0640" "0644" "0400"]
+
+# A password recipe: character sets and a length, comma-separated (`letters,digits,32`).
+type op-password-recipe = list<string@[letters digits symbols 8 12 16 20 24 32 40 48 64]>
+
+# A vault grant: `VAULT[:PERMISSION,…]`.
+type op-vault-grant = [vault: string@op-vault (":" permissions: list<string@$op_vault_permissions>)?]
+
+# The query of a secret reference: `?attribute=otp` or `?ssh-format=openssh`.
+type op-ref-query = ["attribute=" attr: string@[otp]]
+                  | ["ssh-format=" fmt: string@[openssh]]
+
+# A secret reference: `op://VAULT/ITEM/[SECTION/]FIELD[?QUERY]`.
+type op-reference = [
+    "op://"
+    vault: string@op-vault
+    "/"
+    item: string@op-item.item
+    "/"
+    (section: text "/")?
+    field: string@op-fields
+    ("?" op-ref-query)?
+]
+
+# A field assignment of `op item create` and `edit`: `[SECTION.]FIELD[TYPE]=VALUE`.
+type op-assignment = [(section: string ".")? field: string@op-fields ("[" type: string@$op_field_types "]")? ("=" value: text)?]
+
+# --- op ------------------------------------------------------------------------------------------
+
+# Print help or the version.
+export extern op [
+    (
+        --help(-h)       # Show help
+        | --version(-v)  # Show op's version
+    )
+]
 
 # 1Password CLI brings 1Password to your terminal.
+@global [--account --cache --config --debug --encoding --format --iso-timestamps --no-color --session --help]
 export extern op [
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --help(-h)                                              # Get help for op.
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+    --account: string@op-account              # Account shorthand, sign-in address, account ID or user ID (or OP_ACCOUNT)
+    --cache[=]: bool                          # Store and use cached information (default: true)
+    --config: directory                       # Use this configuration directory
+    --debug                                   # Enable debug mode (or OP_DEBUG)
+    --encoding: string@[UTF-8 SHIFT_JIS gbk]  # Character encoding (default: UTF-8)
+    --format: string@[human-readable json]    # Output format (default: human-readable, or OP_FORMAT)
+    --iso-timestamps                          # Format timestamps as ISO 8601 / RFC 3339
+    --no-color                                # Print output without color
+    --session: string                         # Authenticate with this session token
+    --help(-h)                                # Show help
 ]
 
-# Manage your locally configured 1Password accounts
-export extern "op account" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# --- op account -----------------------------------------------------------------------------------
 
-    --help(-h)   # help for account
-]
+# Manage locally configured 1Password accounts.
+export extern "op account" []
 
-# Add an account to sign in to for the first time
+# Add a 1Password account to sign in to on this device.
 export extern "op account add" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)  # help for add
-    --address=string: string                                # The sign-in address for your account.
-    --email: string                                          # The email address associated with your account.
-    --raw                                                   # Only return the session token.
-    --shorthand=string: string                              # Set a custom account shorthand for your account.
-    --signin                                                # Immediately sign in to the added account.
+    --address: string    # Sign-in address (e.g. my.1password.com)
+    --email: string      # Account email address
+    --raw                     # Return only the session token when combined with --signin
+    --secret-key: string # 1Password Secret Key (or set OP_SECRET_KEY)
+    --shorthand: string  # Custom account shorthand
+    --signin                  # Sign in immediately after adding the account
 ]
 
-# Get details about your account
-export extern "op account get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# Get details about your authenticated 1Password account.
+export extern "op account get" []
 
-    --help(-h)                                              # help for get
-]
+# List accounts and users configured on this device.
+export extern "op account list(ls)" []
 
-# List users and accounts set up on this device
-export extern "op account list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-]
-export alias "account ls" = account list
-
-# Remove a 1Password account from this device
+# Remove a 1Password account configuration from this device.
 export extern "op account forget" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for forget
-    --all                                                   # Forget all authenticated accounts.
-
-    account?: string@"nu completion account"       # The account to forget.
+    --all                         # Forget all configured accounts
+    account?: string@op-account   # Account shorthand, address, or ID to forget
 ]
 
-# Manage Connect server instances and tokens in your 1Password account
-export extern "op connect" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# --- op completion --------------------------------------------------------------------------------
 
-    --help(-h)                                              # help for connect
+# Generate shell completion scripts.
+export extern "op completion" [
+    shell: string@[bash zsh fish powershell]  # Target shell
 ]
 
-# Manage group access to Secrets Automation
-export extern "op connect group" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# --- op connect -----------------------------------------------------------------------------------
 
-    --help(-h)                                              # help for group
-]
+# Manage 1Password Connect server instances and tokens.
+export extern "op connect" []
 
-# Grant a group access to manage Secrets Automation
+# Manage group access to Secrets Automation.
+export extern "op connect group" []
+
+# Grant a group access to manage Secrets Automation.
 export extern "op connect group grant" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for grant
-    --all-servers                                           # Grant access to all current and future servers in the authenticated account.
-    --group=group: string@"nu completion group"             # The group to receive access.
-    --server=server: string@"nu completion server"          # The server to grant access to.
+    (
+        --all-servers                # Grant access to all current and future Connect servers
+        | --server: string@op-server # Target Connect server
+    )?
+    --group: string@op-group         # Group to grant access to
 ]
 
-# Revoke a group's access to manage Secrets Automation
+# Revoke a group's access to manage Secrets Automation.
 export extern "op connect group revoke" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for revoke
-    --all-servers                                           # Revoke access to all current and future servers in the authenticated account.
-    --group=group: string@"nu completion group"             # The group to revoke access from.
-    --server=server: string@"nu completion server"          # The server to revoke access to.
+    (
+        --all-servers                # Revoke access across all Connect servers
+        | --server: string@op-server # Target Connect server
+    )?
+    --group: string@op-group         # Group to revoke access from
 ]
 
-# Manage Connect servers
-export extern "op connect server" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# Manage 1Password Connect servers.
+export extern "op connect server" []
 
-    --help(-h)                  # help for server
-]
-
-# Set up a Connect server
+# Register a new 1Password Connect server and write `1password-credentials.json`.
 export extern "op connect server create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --force(-f)                                             # Do not prompt for confirmation when overwriting credential files.
-    --help(-h)                                              # help for create
-    --vaults=strings: string@"nu completion vaults"         # Grant the Connect server access to these vaults.
-
-    name: string
+    --force(-f)                       # Overwrite existing credentials file without prompting
+    --vaults: list<string@op-vault>   # Grant the Connect server access to these vaults
+    name: string                 # Connect server display name
 ]
 
-# Get a Connect server
+# Get details about a Connect server.
 export extern "op connect server get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)   # help for get
-
-    server?: string@"nu completion server" #  [{ <serverName> | <serverID> | - }]
+    server?: string@op-server  # Connect server name, ID, or `-` for stdin
 ]
 
-# Rename a Connect server
+# Rename a Connect server.
 export extern "op connect server edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help                                                  # help for edit
-    --name=name: string                                     # Change the server's name.
-
-    server: string@"nu completion server" #  [{ <serverName> | <serverID> }
+    --name: string       # New name for the Connect server
+    server: string@op-server  # Connect server name or ID
 ]
 
-
-# Remove a Connect server
-export extern "op connect server delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for delete
-
-    server?: string@"nu completion server" #  [{ <serverName> | <serverID> | - }]
-]
-export alias "connect server rm" = connect server delete
-export alias "connect server remove" = connect server delete
-
-
-# List Connect servers
-export extern "op connect server list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)   # help for list
-]
-export alias "connect server ls" = connect server list
-
-# Manage Connect server tokens
-export extern "op connect token" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for token
+# Remove a Connect server.
+export extern "op connect server delete(rm remove)" [
+    server?: string@op-server  # Connect server name, ID, or `-` for stdin
 ]
 
-# Issue a token for a 1Password Connect server
+# List Connect servers in the account.
+export extern "op connect server list(ls)" []
+
+# Manage Connect server access tokens.
+export extern "op connect token" []
+
+# Issue a new bearer token for a 1Password Connect server.
 export extern "op connect token create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --expires-in=duration: string@"nu completion duration"  # Set how long the Connect token is valid for in (s)econds, (m)inutes, (h)ours, (d)ays, and/or (w)eeks.
-    --help(-h)                 # help for create
-    --server=string: string@"nu completion server"          # Issue a token for this server.
-    --vault=stringArray: string@"nu completion vaults"      # Issue a token on these vaults.
-
-    tokenName: string
+    --expires-in: string@$op_durations  # How long the token is valid
+    --server: string@op-server          # Target Connect server
+    --vault: list<string@op-vault>      # Vaults accessible with this token
+    name: string                   # Token name
 ]
 
-# Rename a Connect server token
+# Rename a Connect server token.
 export extern "op connect token edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for edit
-    --name=string: string                                   #   Change the token's name.
-    --server=string: string@"nu completion server"          # Only look for tokens for this 1Password Connect server.
-
-    token: string
+    --name: string         # New token name
+    --server: string@op-server  # Restrict lookup to this Connect server
+    token: string          # Token name or ID
 ]
 
-# Revoke a token for a Connect server
-export extern "op connect token delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for delete
-    --server=string: string@"nu completion server"          # Only look for tokens for this 1Password Connect server.
-
-    token: string
-]
-# export alias "connect token rm" = connect token delete
-# export alias "connect token remove" = connect token delete
-
-# Get a list of tokens
-export extern "op connect token list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-    --server=server: string@"nu completion server"          # Only list tokens for this Connect server.
+# Revoke a Connect server token.
+export extern "op connect token delete(rm remove)" [
+    --server: string@op-server  # Restrict lookup to this Connect server
+    token: string          # Token name or ID
 ]
 
-# Manage Connect server vault access
-export extern "op connect vault" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for vault
+# List tokens issued for Connect servers.
+export extern "op connect token list(ls)" [
+    --server: string@op-server  # Only list tokens for this Connect server
 ]
 
-# Grant a Connect server access to a vault
+# Manage Connect server vault access.
+export extern "op connect vault" []
+
+# Grant a Connect server access to a vault.
 export extern "op connect vault grant" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help                                                  # help for grant
-    --server=string: string@"nu completion server"          # The server to be granted access.
-    --vault=string: string@"nu completion vault"            # The vault to grant access to.
+    --server: string@op-server  # Connect server to grant access to
+    --vault: string@op-vault    # Vault to grant access to
 ]
 
-# Revoke a Connect server's access to a vault
+# Revoke a Connect server's access to a vault.
 export extern "op connect vault revoke" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help                                                  # help for revoke
-    --server=server: string@"nu completion server"          # The server to revoke access from.
-    --vault=vault: string@"nu completion vault"             # The vault to revoke a server's access to.
+    --server: string@op-server  # Connect server to revoke access from
+    --vault: string@op-vault    # Vault to revoke access from
 ]
 
-# Perform CRUD operations on Document items in your vaults
-export extern "op document" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# --- op document ----------------------------------------------------------------------------------
 
-    --help(-h)                                              # help for document
-]
+# Perform CRUD operations on Document items in your vaults.
+export extern "op document" []
 
-# Create a document item
+# Upload and create a Document item.
 export extern "op document create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --file-name=name: string                                # Set the file's name.
-    --help(-h)                                              # help for create
-    --tags=tags: string@"nu completion tag"                 # Set the tags to the specified (comma-separated) values.
-    --title=title:  string                                  # Set the document item's title.
-    --vault=vault: string@"nu completion vault"             # Save the document in this vault. Default: Private.
-
-    file?: path                                             # [{ <file> | - }]
+    --file-name: string     # Stored filename metadata
+    --tags: list<string@op-tag>  # Comma-separated item tags
+    --title: string         # Document item title
+    --vault: string@op-vault     # Destination vault [default: Private]
+    file?: path                  # Input file path (omit or `-` for stdin)
 ]
 
-# Download a document
+# Download a Document item.
 export extern "op document get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --file-mode=filemode: int                               # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force                                                 # Forcibly print an unintelligible document to an interactive terminal. If --out-file is specified, save the document to a file without prompting for confirmation.
-    --help                                                  # help for get
-    --include-archive                                       # Include document items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable.
-    --out-file(-o)=path: path                               # Save the document to the file path instead of stdout.
-    --vault=vault: string@"nu completion vault"             # Look for the document in this vault.
-
-    item: string@"nu completion document_item"              # { <itemName> | <itemID> }
-
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force                             # Overwrite output file or print binary data to terminal
+    --include-archive                   # Search archived documents too
+    --out-file(-o): path                # Save document to path instead of stdout
+    --vault: string@op-vault            # Look up document in this vault
+    doc: string@op-document.doc         # Document title or ID
 ]
 
-# Edit a document item
+# Replace the file or metadata of a Document item.
 export extern "op document edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --file-name=name: string                                # Set the file's name.
-    --help(-h)                                              # help for edit
-    --tags=tags: string@"nu completion tags"                # Set the tags to the specified (comma-separated) values. An empty value removes all tags.
-    --title=title: string                                   # Set the document item's title.
-    --vault=vault: string@"nu completion vault"             # Look up document in this vault.
-
-    item: string@"nu completion document_item"              # { <itemName> | <itemID> }
-    file?: path                                             # [{ <file> | - }]
+    --file-name: string     # Updated filename metadata
+    --tags: list<string@op-tag>  # Updated comma-separated tags
+    --title: string         # Updated document title
+    --vault: string@op-vault     # Look up document in this vault
+    doc: string@op-document.doc  # Document title or ID
+    file?: path                  # Replacement file path (or `-` for stdin)
 ]
 
-# Delete or archive a document item
-export extern "op document delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --archive                                               # Move the document to the Archive.
-    --help(-h)                                              # help for delete
-    --vault=vault: string@"nu completion vault"             # Delete the document in this vault.
-
-    item?: string@"nu completion document_item"             # [{ <itemName> | <itemID> | - }]
+# Permanently delete or archive a Document item.
+export extern "op document delete(rm remove)" [
+    --archive                     # Move document to the Archive instead of deleting permanently
+    --vault: string@op-vault      # Look up document in this vault
+    doc?: string@op-document.doc  # Document title, ID, or `-` for stdin
 ]
-export alias "document rm" = document delete
-export alias "document remove" = document delete
 
-# Get a list of documents
-export extern "op document list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help                                                  # help for list
-    --include-archive                                       # Include document items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable.
-    --vault=vault: string@"nu completion vault"             # Only list documents in this vault.
+# List Document items.
+export extern "op document list(ls)" [
+    --include-archive         # Include archived Document items
+    --vault: string@op-vault  # Only list documents in this vault
 ]
-export alias "document ls" = document list
 
-# Manage Events API integrations in your 1Password connect
-export extern "op events-api" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# --- op environment -------------------------------------------------------------------------------
 
-    --help(-h)                                              # help for events-api
+# Manage 1Password Developer Environments.
+export extern "op environment" []
+
+# Read environment variables from a 1Password Environment.
+export extern "op environment read" [
+    environment: string  # Environment ID
 ]
+
+# --- op events-api --------------------------------------------------------------------------------
+
+# Manage Events API integration tokens.
+export extern "op events-api" []
 
 # Create an Events API integration token.
 export extern "op events-api create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --expires-in=duration: string@"nu completion duration"  # Set how the long the events-api token is valid for in (s)econds, (m)inutes, (h)ours, (d)ays, and/or (w)eeks.
-    --features=features: string@"nu completion feature"     # Set the comma-separated list of features the integration token can be used for. Options: 'signinattempts', 'itemusages', 'auditevents'.
-    --help(-h)                                              # help for create
-
-    name: string
+    --expires-in: string@$op_durations     # How long the token is valid
+    --features: list<string@$op_features>  # Events the token can read
+    name: string                      # Integration token name
 ]
 
-# Manage the groups in your 1Password account
-export extern "op group" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# --- op group -------------------------------------------------------------------------------------
 
-    --help(-h)                                              # help for group
-]
+# Manage user groups in your 1Password account.
+export extern "op group" []
 
-
-# Create a group
+# Create a new group.
 export extern "op group create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --description=string: string                            # Set the group's description.
-    --help                                                  # help for create
-
-    name: string
+    --description: string  # Group description
+    name: string           # Group name
 ]
 
-# Get details about a group
+# Get details about a group.
 export extern "op group get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for get
-
-    group?: string@"nu completion group"                    # [{ <groupName> | <groupID> | - }]
+    group?: string@op-group  # Group name, ID, or `-` for stdin
 ]
 
-# Edit a group's name or description
+# Edit a group's name or description.
 export extern "op group edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --description=description: string                       # Change the group's description.
-    --help                                                  # help for edit
-    --name=name: string                                     # Change the group's name.
-
-    group?: string@"nu completion group"                    # [{ <groupName> | <groupID> | - }]
+    --description: string  # New group description
+    --name: string         # New group name
+    group?: string@op-group     # Group name, ID, or `-` for stdin
 ]
 
-# Remove a group
-export extern "op group delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for delete
-
-    group?: string@"nu completion group"                    # [{ <groupName> | <groupID> | - }]
-]
-export alias "group rm" = op group delete
-export alias "group remove" = op group delete
-
-# List groups
-export extern "op group list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-    --user=user: string@"nu completion user"                # List groups that a user belongs to.
-    --vault=vault: string@"nu completion vault"             # List groups that have direct access to a vault.
+# Delete a group.
+export extern "op group delete(rm remove)" [
+    group?: string@op-group  # Group name, ID, or `-` for stdin
 ]
 
-# Manage group membership
-export extern "op group user" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for user
+# List groups in the account.
+export extern "op group list(ls)" [
+    --user: string@op-user    # Only list groups this user belongs to
+    --vault: string@op-vault  # Only list groups with direct access to this vault
 ]
 
-# Add a user to a group
+# Manage user membership in groups.
+export extern "op group user" []
+
+# Add a user to a group.
 export extern "op group user grant" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --group=string: string@"nu completion group"            # Specify the group to add the user to.
-    --help(-h)                                              # help for grant
-    --role=string: string@"nu completion role"              # Specify the user's role as a member or manager. Default: member.
-    --user=string: string@"nu completion user"              # Specify the user to add to the group.
+    --group: string@op-group         # Target group
+    --role: string@[member manager]  # Group role [default: member]
+    --user: string@op-user           # User to add
 ]
 
-# Remove a user from a group
+# Remove a user from a group.
 export extern "op group user revoke" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --group=string: string@"nu completion group"            # Specify the group to remove the user from.
-    --help(-h)                                              # help for revoke
-    --user=string: string@"nu completion user"              # Specify the user to remove from the group.
+    --group: string@op-group  # Target group
+    --user: string@op-user    # User to remove
 ]
 
-# Retrieve users that belong to a group
-export extern "op group user list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-
-    group: string@"nu completion group"
-]
-# export alias "group user ls" = op group user list
-
-# Perform CRUD operations on the 1Password items in your vaults
-export extern "op item" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for item
+# List users belonging to a group.
+export extern "op group user list(ls)" [
+    group: string@op-group  # Group name or ID
 ]
 
-# Create an item
-export extern "op item create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                               # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                                         # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                                        # Use this configuration directory.
-    --debug                                                                                         # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                                # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                                  # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                                # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                                      # Print output without color.
-    --session=token: string                                                                         # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                                   # version for op
+# --- op inject ------------------------------------------------------------------------------------
 
-    --category=category: string@"nu completion category"                                            # Set the item's category.
-    --dry-run                                                                                       # Test the command and output a preview of the resulting item.
-    --favorite                                                                                      # Add item to favorites.
-    --generate-password=recipe: string@"nu completion generate-password"                            # Add a randomly-generated password to a Login or Password item.
-    --help(-h)                                                                                      # help for create
-    --ssh-generate-key: string@"nu completion ssh-generate-key"                                     # The type of SSH key to create: Ed25519 or RSA. For RSA, specify 2048, 3072, or 4096 (default) bits. Possible values: 'ed25519', 'rsa', 'rsa2048', 'rsa3072', 'rsa4096'. (default Ed25519)
-    --tags tags                                                                                     # Set the tags to the specified (comma-separated) values.
-    --template=string: path                                                                         # Specify the file path to read an item template from.
-    --title=title: string                                                                           # Set the item's title.
-    --url=URL: string                                                                               # Set the URL associated with the item
-    --vault=vault: string@"nu completion vault"                                                     # Save the item in this vault. Default: Private.
-
-    ...assignments
-]
-
-# Get an item's details
-export extern "op item get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --fields=strings: string                                # Return data from specific fields. Use 'label=' to get the field by name or 'type=' to filter fields by type. Specify multiple in a comma-separated list.
-    --help(-h)                                              # help for get
-    --include-archive                                       # Include items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable.
-    --otp                                                   # Output the primary one-time password for this item.
-    --reveal                                                # Don't conceal the private SSH key when using human-readable output.
-    --share-link                                            # Get a shareable link for the item.
-    --vault=string: string@"nu completion vault"            # Look for the item in this vault.
-
-    items?: string@"nu completion item"                     # [{ <itemName> | <itemID> | <shareLink> | - }]
-]
-
-# Edit an item's details
-export extern "op item edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                   # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                             # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                            # Use this configuration directory.
-    --debug                                                                             # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                    # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                      # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                    # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                          # Print output without color.
-    --session=token: string                                                             # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                       # version for op
-
-    --dry-run                                                                           # Perform a dry run of the command and output a preview of the resulting item.
-    --favorite: string@"nu completion bool"                                             # Whether this item is a favorite item. Options: true, false
-    --generate-password=recipe: string@"nu completion generate-password"                # Give the item a randomly generated password.
-    --help(-h)                                                                          # help for edit
-    --tags=tags: string@"nu completion tags"                                            # Set the tags to the specified (comma-separated) values. An empty value will remove all tags.
-    --template: path                                                                    # Specify the filepath to read an item template from.
-    --title=title: string                                                               # Set the item's title.
-    --url=URL: string                                                                   # Set the URL associated with the item
-    --vault=vault: string@"nu completion vault"                                         # Edit the item in this vault.
-
-    item: string@"nu completion item"                                                   # { <itemName> | <itemID> | <shareLink> }
-    ...assignments                                                                      # [ <assignment> ... ]
-]
-
-# Delete or archive an item
-export extern "op item delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --archive                                               # Move the item to the Archive.
-    --help                                                  # help for delete
-    --vault: string@"nu completion vault"                   # Look for the item in this vault.
-
-    items?: string@"nu completion item"                     #  [{ <itemName> | <itemID> | <shareLink> | - }]
-]
-export alias "item rm" = op item delete
-export alias "item remove" = op item delete
-
-# List items
-export extern "op item list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                # Use this configuration directory.
-    --debug                                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                              # Print output without color.
-    --session=token: string                                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                           # version for op
-
-    --categories=categories: string@"nu completion category"                # Only list items in these categories (comma-separated).
-    --favorite                                                              # Only list favorite items
-    --help(-h)                                                              # help for list
-    --include-archive                                                       # Include items in the Archive. Can also be set using OP_INCLUDE_ARCHIVE environment variable.
-    --long                                                                  # Output a more detailed item list.
-    --tags=tags: string@"nu completion tag"                                 # Only list items with these tags (comma-separated).
-    --vault=vault: string@"nu completion vault"                             # Only list items in this vault.
-]
-export alias "item ls" = op item list
-
-# Move an item between vaults
-export extern "op item move" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"           # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                     # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                    # Use this configuration directory.
-    --debug                                                     # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"            # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"              # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                            # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                  # Print output without color.
-    --session=token: string                                     # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                               # version for op
-
-    --current-vault=string: string@"nu completion vault"        # Vault where the item is currently saved.
-    --destination-vault=string: string@"nu completion vault"    # The vault you want to move the item to.
-    --help                                                      # help for move
-
-    items?: string@"nu completion item"                         # [{ <itemName> | <itemID> | <shareLink> | - }]
-]
-export alias "item mv" = op item move
-
-# Share an item
-export extern "op item share" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --emails=strings: string                                # Email addresses to share with.
-    --expires-in=duration: string@"nu completion duration"  # Expire link after the duration specified in (s)econds, (m)inutes, (h)ours, (d)ays, and/or (w)eeks. (default 7d)
-    --help                                                  # help for share
-    --vault=string: string@"nu completion vault"            # Look for the item in this vault.
-    --view-once                                             # Expire link after a single view.
-
-    item: string@"nu completion item"                       # { <itemName> | <itemID> }
-]
-
-# Manage templates
-export extern "op template" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for template
-]
-
-# Get an item template
-export extern "op item template get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --file-mode=filemode: int                               # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force(-f)                                             # Do not prompt for confirmation.
-    --help(-h)                                              # help for get
-    --out-file(-o)=string: path                             # Write the template to a file instead of stdout.
-
-    category?: string@"nu completion category"              # [{ <category> | - }]
-]
-
-# Get a list of templates
-export extern "op item template list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-]
-export alias "item template ls" = op item template list
-
-# Manage the shell plugins you use to authenticate third-party CLIs
-export extern "op plugin" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for plugin
-]
-
-
-# List all available shell plugins
-export extern "op plugin list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-]
-export alias "plugin ls" = op plugin list
-
-# Clear shell plugin configuration
-export extern "op plugin clear" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --all                                                   # Clear all configurations for this plugin that apply to this directory and/or terminal session, including the global default.
-    --force(-f)                                             # Apply immediately without asking for confirmation.
-    --help(-h)                                              # help for clear
-
-    plugin_name: string@"nu completion plugin_name"
-]
-# export alias "plugin reset" = op plugin clear
-
-# Configure a shell plugin
-export extern "op plugin init" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for init
-
-    executable: string@"nu completion plugin_executable"    # [ <plugin-executable> ]
-]
-
-# Inspect your existing shell plugin configurations
-export extern "op plugin inspect" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for inspect
-
-    plugin_name: string@"nu completion plugin_name"
-]
-# export alias "plugin info" = op plugin inspect
-
-# Provision credentials from 1Password and run this command
-export extern "op plugin run" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for run
-
-    ...command
-]
-
-# Manage credentials for shell plugins
-export extern "op plugin credential" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for credential
-]
-
-# Import credentials for a shell plugin
-export extern "op plugin credential import" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for import
-
-    plugin_name: string@"nu completion plugin_name"
-]
-
-# Manage service accounts
-export extern "op service-account" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for service-account
-]
-
-# Create a service account
-export extern "op service-account create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                           # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                     # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                    # Use this configuration directory.
-    --debug                                                                     # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                            # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                              # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                            # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                  # Print output without color.
-    --session=token: string                                                     # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                               # version for op
-
-    --can-create-vaults                                                         # Allow the service account to create new vaults.
-    --expires-in=duration: string@"nu completion duration"                      # Set how long the service account is valid for in (s)econds, (m)inutes, (h)ours, (d)ays, or (w)eeks.
-    --help(-h)                                                                  # help for create
-    --raw                                                                       # Only return the service account token.
-    --vault=stringArray: string@"nu completion vault permissions"               # Give access to this vault with a set of permissions. Has syntax <vault-name>:<permission>[,<permission>]
-
-    serviceAccountName: string
-]
-
-# Retrieve rate limit usage for a service account
-export extern "op service-account ratelimit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for ratelimit
-
-    account: string                                         # [{ <serviceAccountName> | <serviceAccountID> }]
-]
-# export alias "service-account ratelimits" = op service-account ratelimit
-
-# Manage users within this 1Password account
-export extern "op user" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for user
-]
-
-# Provision a user in the authenticated account
-export extern "op user provision" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --email=string: string                                  # Provide the user's email address.
-    --help(-h)                                              # help for provision
-    --language=string: string                               # Provide the user's account language. (default "en")
-    --name=string: string                                   # Provide the user's name.
-]
-
-# Confirm a user
-export extern "op user confirm" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --all                                                   # Confirm all unconfirmed users.
-    --help(-h)                                              # help for confirm
-
-    user?: string@"nu completion user"                      # [{ <email> | <name> | <userID> | - }]
-]
-
-# Get details about a user
-export extern "op user get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --fingerprint                                           # Get the user's public key fingerprint.
-    --help(-h)                                              # help for get
-    --me                                                    # Get the authenticated user's details.
-    --public-key                                            # Get the user's public key.
-
-    user?: string@"nu completion user"                      #  [{ <email> | <name> | <userID> | --me | - }]
-]
-
-# Edit a user's name or Travel Mode status
-export extern "op user edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help                                                  # help for edit
-    --name=string: string                                   # Set the user's name.
-    --travel-mode: string@"nu completion onoff"             # Turn Travel Mode on or off for the user. (default off)
-
-    user?: string@"nu completion user"                      #  [{ <email> | <name> | <userID> | - }]
-]
-
-# Suspend a user
-export extern "op user suspend" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                           # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                                     # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                                    # Use this configuration directory.
-    --debug                                                                                     # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                            # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                              # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                            # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                                  # Print output without color.
-    --session=token: string                                                                     # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                               # version for op
-
-    --deauthorize-devices-after=duration: string@"nu completion duration"                       # Deauthorize the user's devices after a time (rounded down to seconds).
-    --help(-h)                                                                                  # help for suspend
-
-    user?: string@"nu completion user"                                                          # [{ <email> | <name> | <userID> | - }]
-]
-
-# Reactivate a suspended user
-export extern "op user reactivate" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for reactivate
-
-    user?: string@"nu completion user"                      # [{ <email> | <name> | <userID> | - }]
-]
-
-# Remove a user and all their data from the account
-export extern "op user delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for delete
-
-    user?: string@"nu completion user"                      # [{ <email> | <name> | <userID> | - }]
-]
-export alias "user rm" = op user delete
-export alias "user remove" = op user delete
-
-# List users
-export extern "op user list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --group=group: string@"nu completion group"             # List users who belong to a group.
-    --help(-h)          # help for list
-    --vault=vault: string@"nu completion vault"             # List users who have direct access to vault.
-]
-export alias "user ls" = op user list
-
-# Manage permissions and perform CRUD operations on your 1Password vaults
-export extern "op vault" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for vault
-]
-
-
-# Create a new vault
-export extern "op vault create" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --allow-admins-to-manage: string@"nu completion bool"   # Set whether administrators can manage the vault. If not provided, the default policy for the account applies.
-    --description=description: string                       # Set the group's description.
-    --help(-h)                                              # help for create
-    --icon=string: string@"nu completion vault_icon"        # Set the vault icon.
-
-    name: string
-]
-
-# Get details about a vault
-export extern "op vault get" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for get
-
-    vaults?: string@"nu completion vault"                   # [{ <vaultName> | <vaultID> | - }]
-]
-
-# Edit a vault's name, description, icon, or Travel Mode status
-export extern "op vault edit" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --description description                               # Change the vault's description.
-    --help(-h)                                              # help for edit
-    --icon=icon: string@"nu completion vault_icon"          # Change the vault's icon.
-    --name=name: string                                     # Change the vault's name.
-    --travel-mode: string@"nu completion onoff"             # Turn Travel Mode on or off for the vault. Only vaults with Travel Mode enabled are accessible while a user has Travel Mode turned on. (default off)
-
-    vaults?: string@"nu completion vault"                   # [{ <vaultName> | <vaultID> | - }]
-]
-
-# Remove a vault
-export extern "op vault delete" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for delete
-
-    vaults?: string@"nu completion vault"                   # [{ <vaultName> | <vaultID> | - }]
-]
-export alias "vault rm" = op vault delete
-export alias "vault remove" = op vault delete
-
-# List all vaults in the account
-export extern "op vault list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"               # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                         # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                        # Use this configuration directory.
-    --debug                                                         # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                  # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                      # Print output without color.
-    --session=token: string                                         # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                   # version for op
-
-    --group=string: string@"nu completion group"                    # List vaults a group has access to.
-    --help(-h)                                                      # help for list
-    --permission=permissions: string@"nu completion permissions"    # List only vaults that the specified user/group has this permission for.
-    --user=string: string@"nu completion user"                      # List vaults that a given user has access to.
-]
-export alias "vault ls" = op vault list
-
-# Manage group vault access
-export extern "op vault group" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for group
-]
-
-# Grant a group permissions to a vault
-export extern "op vault group grant" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                   # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                             # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                            # Use this configuration directory.
-    --debug                                                                             # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                    # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                      # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                    # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                          # Print output without color.
-    --session=token: string                                                             # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                       # version for op
-
-    --group=group: string@"nu completion group"                                         # The group to receive access.
-    --help(-h)                                                                          # help for grant
-    --no-input=input                                                                    # Do not prompt for input on interactive terminal.
-    --permissions=permissions: string@"nu completion permissions"                       # The permissions to grant to the group.
-    --vault=vault: string@"nu completion vault"                                         # The vault to grant group permissions to.
-]
-
-# Revoke a portion or the entire access of a group to a vault
-export extern "op vault group revoke" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                   # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                             # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                            # Use this configuration directory.
-    --debug                                                                             # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                    # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                      # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                    # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                          # Print output without color.
-    --session=token: string                                                             # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                       # version for op
-
-    --group=group: string@"nu completion group"                                         # The group to revoke access from.
-    --help(-h)                                                                          # help for revoke
-    --no-input=input                                                                    # Do not prompt for input on interactive terminal.
-    --permissions=permissions: string@"nu completion permissions"                       # The permissions to revoke from the group.
-    --vault=vault: string@"nu completion vault"                                         # The vault to revoke access to.
-]
-
-# List all the groups that have access to the given vault
-export extern "op vault group list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-
-    vault?: string@"nu completion vault"
-]
-
-export alias "vault group ls" = op vault group list
-
-# Manage user vault access
-export extern "op vault user" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for user
-]
-
-# Grant a user access to a vault
-export extern "op vault user grant" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                   # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                             # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                            # Use this configuration directory.
-    --debug                                                                             # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                    # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                      # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                    # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                          # Print output without color.
-    --session=token: string                                                             # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                       # version for op
-
-    --help(-h)                                                                          # help for grant
-    --no-input=input                                                                    # Do not prompt for input on interactive terminal.
-    --permissions=permissions: string@"nu completion permissions"                       # The permissions to grant to the user.
-    --user=user: string@"nu completion user"                                            # The user to receive access.
-    --vault=vault: string@"nu completion vault"                                         # The vault to grant access to.
-]
-
-# Revoke a portion or the entire access of a user to a vault
-export extern "op vault user revoke" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"                                       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                                                # Use this configuration directory.
-    --debug                                                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"                                        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"                                          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                                              # Print output without color.
-    --session=token: string                                                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                                                           # version for op
-
-    --help                                                                                  # help for revoke
-    --no-input=input                                                                        # Do not prompt for input on interactive terminal.
-    --permissions=permissions: string@"nu completion permissions"                           # The permissions to revoke from the user.
-    --user=user: string@"nu completion user"                                                # The user to revoke access from.
-    --vault=vault: string@"nu completion vault"                                             # The vault to revoke access to.
-]
-
-# List all users with access to the vault and their permissions
-export extern "op vault user list" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for list
-
-    vault: string@"nu completion vault"
-]
-# export alias "vault user ls" = op vault user list
-
-# Generate shell completion information
-export extern "op completion" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --help(-h)                                              # help for completion
-
-    shell: string@"nu completion completion_shell"
-]
-
-# Inject secrets into a config file
+# Resolve `op://` secret references inside a template file or stdin stream.
+@example "Read secret references from a file and save plaintext secrets to a file" "op inject --in-file <path_to_input_file> --out-file <path_to_output_file>"
 export extern "op inject" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --file-mode=filemode: int                               # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force(-f)                                             # Do not prompt for confirmation.
-    --help(-h)                                              # help for inject
-    --in-file(-i)=string: path                              # The filename of a template file to inject.
-    --out-file(-o)=string: path                             # Write the injected template to a file instead of stdout.
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force(-f)                         # Overwrite existing output file without prompting
+    --in-file(-i): path                 # Input template file path [default: stdin]
+    --out-file(-o): path                # Output file path [default: stdout]
 ]
 
-# Read a secret reference
+# --- op item --------------------------------------------------------------------------------------
+
+# Perform CRUD operations on items in your 1Password vaults.
+export extern "op item" []
+
+# Create a new vault item.
+@example "Create a new item with a category in the default vault" "op item create --category <category_name>"
+export extern "op item create" [
+    --category: string@$op_categories                                  # Item category
+    --dry-run                                                          # Preview resulting item without saving
+    --favorite                                                         # Mark item as a favorite
+    (
+        --generate-password[=]: op-password-recipe                     # Generate a random password (`letters,digits,32`)
+        | --template: path                                             # Path to JSON item template
+    )?
+    --ssh-generate-key[=]: string@[ed25519 rsa rsa2048 rsa3072 rsa4096]  # Generate an SSH key pair
+    --tags: list<string@op-tag>                                        # Comma-separated tags
+    --title: string                                               # Item title
+    --url: string                                                 # Associated website URL
+    --vault: string@op-vault                                           # Destination vault [default: Private]
+    ...assignment: op-assignment                                  # A field: [SECTION.]FIELD[TYPE]=VALUE
+]
+
+# Retrieve an item's details, fields, OTP, or share link.
+@example "Print item details in JSON format" "op item get <item_name> --format json"
+export extern "op item get" [
+    (
+        --fields: string     # Comma-separated field selectors (`label=...`, `type=...`)
+        | --otp                   # Output primary current TOTP code
+        | --share-link            # Output a shareable item link
+    )?
+    --include-archive             # Search archived items as well
+    --reveal                      # Reveal concealed fields in human-readable output
+    --vault: string@op-vault      # Look up item in this vault
+    item?: string@op-item.item    # Item title, ID, share link, or `-` for stdin
+]
+
+# Edit an existing vault item.
+export extern "op item edit" [
+    --dry-run                                       # Preview updated item without saving
+    --favorite: string@["true" "false"]             # Whether the item is a favorite
+    (
+        --generate-password[=]: op-password-recipe  # Regenerate item password
+        | --template: path                          # Path to JSON item template
+    )?
+    --tags: list<string@op-tag>                     # Replace item tags (empty clears tags)
+    --title: string                            # New item title
+    --url: string                              # New website URL
+    --vault: string@op-vault                        # Vault containing the item
+    item: string@op-item.item                       # Item title, ID, or share link
+    ...assignment: op-assignment               # A field: [SECTION.]FIELD[TYPE]=VALUE, or FIELD[delete]
+]
+
+# Permanently delete or archive one or more items.
+export extern "op item delete(rm remove)" [
+    --archive                   # Move item to Archive instead of deleting permanently
+    --vault: string@op-vault    # Vault containing the item
+    item?: string@op-item.item  # Item title, ID, share link, or `-` for stdin
+]
+
+# List items across vaults.
+export extern "op item list(ls)" [
+    --categories: list<string@$op_categories>  # Filter by item categories (comma-separated)
+    --favorite                                 # Only list favorite items
+    --include-archive                          # Include archived items
+    --long                                     # Output extended item metadata
+    --tags: list<string@op-tag>                # Filter by tags (comma-separated)
+    --vault: string@op-vault                   # Only list items in this vault
+]
+
+# Move an item from one vault to another.
+export extern "op item move" [
+    --current-vault: string@op-vault      # Source vault containing the item
+    --destination-vault: string@op-vault  # Target vault to move the item into
+    item?: string@op-item.item            # Item title, ID, or `-` for stdin
+]
+
+# Generate an external share link for an item.
+export extern "op item share" [
+    --emails: list<string>                # Only these email addresses can open the link
+    (
+        --expires-in: string@$op_durations  # Link expiration window [default: 7d]
+        | --view-once                       # Expire link immediately after first view
+    )?
+    --vault: string@op-vault              # Vault containing the item
+    item: string@op-item.item             # Item title or ID
+]
+
+# Inspect templates for item categories.
+export extern "op item template" []
+
+# Return the JSON creation template for an item category.
+export extern "op item template get" [
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force(-f)                         # Overwrite output file without confirmation
+    --out-file(-o): path                # Write template to path instead of stdout
+    category?: string@$op_categories    # Category name (or `-` for stdin)
+]
+
+# List all available item category templates.
+export extern "op item template list(ls)" []
+
+# --- op plugin ------------------------------------------------------------------------------------
+
+# Manage 1Password Shell Plugins for third-party CLIs.
+export extern "op plugin" []
+
+# List all available 1Password Shell Plugins.
+export extern "op plugin list(ls)" []
+
+# Clear configured credentials for a Shell Plugin.
+export extern "op plugin clear(reset)" [
+    --all                            # Clear directory, session, and global default configurations
+    --force(-f)                      # Clear immediately without prompting
+    plugin: string@op-plugins.name   # Shell plugin name
+]
+
+# Interactively initialize a Shell Plugin for a third-party CLI.
+export extern "op plugin init" [
+    executable?: string@op-plugins.executable  # Third-party CLI executable name (e.g. `aws`, `gh`)
+]
+
+# Inspect active credential resolution rules for a Shell Plugin.
+export extern "op plugin inspect(info)" [
+    plugin?: string@op-plugins.name  # Shell plugin name
+]
+
+# Provision credentials via a Shell Plugin and execute the wrapped command.
+export extern "op plugin run" [
+    ...command: string@command  # The command to run, after --
+]
+
+# Manage stored credentials for Shell Plugins.
+export extern "op plugin credential" []
+
+# Import local credentials into 1Password for a Shell Plugin.
+export extern "op plugin credential import" [
+    plugin: string@op-plugins.name  # Shell plugin name
+]
+
+# --- op read & op run -----------------------------------------------------------------------------
+
+# Read a secret value referenced by an `op://` URI.
+@example "Print a referenced secret to `stdout`" "op read <secret_reference>"
 export extern "op read" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --file-mode=filemode: int                               # Set filemode for the output file. It is ignored without the --out-file flag. (default 0600)
-    --force(-f)                                             # Do not prompt for confirmation.
-    --help(-h)                                              # help for read
-    --no-newline(-n)                                        # Do not print a new line after the secret.
-    --out-file(-o)=string: path                             # Write the secret to a file instead of stdout.
-
-    reference: string
+    --file-mode: string@$op_file_modes  # Mode of the --out-file file (default: 0600)
+    --force(-f)                         # Overwrite existing output file without prompting
+    --no-newline(-n)                    # Omit trailing newline from output
+    --out-file(-o): path                # Write secret directly to file instead of stdout
+    reference: op-reference             # Secret reference (`op://vault/item[/section]/field`)
 ]
 
-# Pass secrets as environment variables to a process
+# Pass `op://` secrets as environment variables to a subprocess.
+@example "Pass secret references from exported environment variables to a command" "op run -- <command>"
+@example "Pass secret references from an environment file to a command" "op run --env-file <path_to_env_file_env> -- <command>"
 export extern "op run" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --env-file=stringArray: path                            # Enable Dotenv integration with specific Dotenv files to parse. For example: --env-file=.env.
-    --help(-h)                                              # help for run
-    --no-masking                                            # Disable masking of secrets on stdout and stderr.
-
-    # "--": string
-    ...command: string
+    --env-file*: path                  # Read environment variables from this .env file
+    --environment*: string             # Read the variables of this 1Password Environment
+    --no-masking                       # Do not mask secret values printed to stdout/stderr
+    ...command: string@command         # The command to run, after --
 ]
 
-# Sign in to a 1Password account
+# --- op service-account ---------------------------------------------------------------------------
+
+# Manage 1Password Service Accounts.
+export extern "op service-account" []
+
+# Create a new 1Password Service Account and issue its token.
+export extern "op service-account create" [
+    --can-create-vaults                 # Allow the service account to create new vaults
+    --expires-in: string@$op_durations  # How long the token is valid
+    --raw                               # Output only the raw service account token
+    --vault*: op-vault-grant            # Give access to a vault: VAULT[:PERMISSION,…]
+    name: string                   # Display name of the service account
+]
+
+# Inspect rate-limit usage for the active or specified service account.
+export extern "op service-account ratelimit(ratelimits)" [
+    account?: string  # Service account name or ID
+]
+
+# --- op signin, signout, update, whoami -----------------------------------------------------------
+
+# Sign in to a 1Password account and return a session token.
 export extern "op signin" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --force(-f)                                             # Ignore warnings and print raw output from this command.
-    --help(-h)                                              # help for signin
-    --raw                                                   # Only return the session token.
+    (
+        --force(-f)  # Ignore warnings and print the raw output
+        | --raw      # Output only the raw session token
+    )?
+    account?: string@op-account  # The account to sign in to
 ]
 
-# Sign out of a 1Password account
+# Sign out of one or all active 1Password CLI sessions.
 export extern "op signout" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
-
-    --all                                                   # Sign out of all signed-in accounts.
-    --forget                                                # Remove the details for a 1Password account from this device.
-    --help(-h)                                              # help for signout
+    --all     # Sign out of every active session
+    --forget  # Also forget the account configuration on this device
 ]
 
-# Check for and download updates.
+# Check for and download 1Password CLI updates.
 export extern "op update" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"           # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                     # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                    # Use this configuration directory.
-    --debug                                                     # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"            # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"              # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                            # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                                  # Print output without color.
-    --session=token: string                                     # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                               # version for op
-
-    --channel=string: string@"nu completion update_channel"     # Look for updates from a specific channel. allowed: stable, beta
-    --directory=string: path                                    # Download the update to this ''path''.
-    --help(-h)                                                  # help for update
+    --channel: string@[stable beta]  # Release channel [default: stable]
+    --directory: directory           # Destination directory for downloaded update archive
 ]
 
-# Get information about a signed-in account
-export extern "op whoami" [
-    # GLOBAL FLAGS
-    --account=account: string@"nu completion account"       # Select the account to execute the command by account shorthand, sign-in address, account ID, or user ID. For a list of available accounts, run 'op account list'. Can be set as the OP_ACCOUNT environment variable.
-    --cache                                                 # Store and use cached information. Caching is enabled by default on UNIX-like systems. Caching is not available on Windows. Options: true, false. Can also be set with the OP_CACHE environment variable. (default true)
-    --config=directory: path                                # Use this configuration directory.
-    --debug                                                 # Enable debug mode. Can also be enabled by setting the OP_DEBUG environment variable to true.
-    --encoding=type: string@"nu completion encoding"        # Use this character encoding type. Default: UTF-8. Supported: SHIFT_JIS, gbk.
-    --format=string: string@"nu completion format"          # Use this output format. Can be 'human-readable' or 'json'. Can be set as the OP_FORMAT environment variable. (default "human-readable")
-    --iso-timestamps                                        # Format timestamps according to ISO 8601 / RFC 3339. Can be set as the OP_ISO_TIMESTAMPS environment variable.
-    --no-color                                              # Print output without color.
-    --session=token: string                                 # Authenticate with this session token. 1Password CLI outputs session tokens for successful 'op signin' commands when 1Password app integration is not enabled.
-    --version(-v)                                           # version for op
+# Display identity details of the currently signed-in account or service account.
+export extern "op whoami" []
 
-    --help(-h)                                              # help for whoami
+# --- op user --------------------------------------------------------------------------------------
+
+# Manage users within the authenticated 1Password account.
+export extern "op user" []
+
+# Invite and provision a new user in the account.
+export extern "op user provision" [
+    --email: string     # User's email address
+    --language: string  # Account UI language code [default: en]
+    --name: string      # User's full name
 ]
 
+# Confirm accepted users waiting for administrator confirmation.
+export extern "op user confirm" [
+    --all                 # Confirm all pending users
+    user?: string@op-user # User email, name, ID, or `-` for stdin
+]
 
-def "nu completion format" [] {
-    [
-        json
-        human-readable
-    ]
-}
+# Retrieve details, public key, or fingerprint for a user.
+export extern "op user get" [
+    --fingerprint         # Print the user's public key fingerprint
+    --me                  # Inspect the currently authenticated user
+    --public-key          # Print the user's public key
+    user?: string@op-user # User email, name, ID, or `-` for stdin
+]
 
-def "nu completion encoding" [] {
-    [
-        UTF-8
-        SHIFT_JIS
-        gbk
-    ]
-}
+# Update a user's name or Travel Mode state.
+export extern "op user edit" [
+    --name: string            # Updated user display name
+    --travel-mode: string@[on off] # Toggle Travel Mode (`on` or `off`)
+    user?: string@op-user          # User email, name, ID, or `-` for stdin
+]
 
-def "nu completion update_channel" [] {
-    [
-        stable
-        beta
-    ]
-}
+# Suspend a user account.
+export extern "op user suspend" [
+    --deauthorize-devices-after: string@$op_durations  # Delay before deauthorizing active devices
+    user?: string@op-user                              # User email, name, ID, or `-` for stdin
+]
 
-def "nu completion group" [] {
-    op group list --format json
-    | from json
-    | upsert description {|row| $"($row.name?) \(($row.state?)): ($row.description?)"}
-    | select id name description state
-    | rename value description
-    | sort-by description --ignore-case --natural
-}
+# Reactivate a suspended user account.
+export extern "op user reactivate" [
+    user?: string@op-user  # User email, name, ID, or `-` for stdin
+]
 
-def "nu completion server" [] {
-    # untested 🤷🏿‍♂️
-    op server list --format json | from json | select id name | rename value description | sort-by description --ignore-case --natural
-}
+# Permanently remove a user and their private vaults from the account.
+export extern "op user delete(rm remove)" [
+    user?: string@op-user  # User email, name, ID, or `-` for stdin
+]
 
-def "nu completion vault" [] {
-    op vault list --format json | from json | select id name | rename value description | sort-by description --ignore-case --natural
-}
+# List users in the account.
+export extern "op user list(ls)" [
+    --group: string@op-group  # Filter to members of this group
+    --vault: string@op-vault  # Filter to users with direct access to this vault
+]
 
-def "nu completion vault permissions" [ctx: string] {
-    let vault_permissions = [
-        {value: read_items, description: 'READ'}
-        {value: write_items, description: 'WRITE: requires read_items'}
-        {value: share_items, description: 'SHARE: requires read_items'}
-    ]
-    let token = $ctx | nu completion parse-context | transpose option value | last | get value
-    if ($token | is-not-empty) and (($token | str ends-with ,) or ($token | str ends-with :)) {
-        $vault_permissions | each {|e| $e | upsert value $"($token)($e.value)" }
-    } else {
-        nu completion vault | each {|e| $e | upsert value $"($e.value):" }
-    }
-}
+# --- op vault -------------------------------------------------------------------------------------
 
-def "nu completion vaults" [ctx: string] {
-    let vaults =  $ctx | nu completion parse-context | transpose option value | last | get value
-    if ($vaults | is-not-empty) and ($vaults | str ends-with ,) {
-            nu completion vault | each {|e| $e | upsert value $"($vaults)($e.value)" }
-    } else {
-        nu completion vault
-    }
-}
+# Manage vaults and vault permissions in 1Password.
+export extern "op vault" []
 
-def "nu completion vault_icon" [] {
-    [airplane, application, art-supplies, bankers-box, brown-briefcase, brown-gate, buildings, cabin, castle, circle-of-dots, coffee, color-wheel, curtained-window, document, doughnut, fence, galaxy, gears, globe, green-backpack, green-gem, handshake, heart-with-monitor, house, id-card, jet, large-ship, luggage, plant, porthole, puzzle, rainbow, record, round-door, sandals, scales, screwdriver, shop, tall-window, treasure-chest, vault-door, vehicle, wallet, wrench]
-}
+# Create a new vault.
+export extern "op vault create" [
+    --allow-admins-to-manage: string@["true" "false"]  # Whether administrators can manage the vault
+    --description: string          # Vault description
+    --icon: string@$op_vault_icons      # Vault icon identifier
+    name: string                   # Vault name
+]
 
-def "nu completion duration" [ctx: string] {
-    let duration = $ctx | nu completion parse-context | transpose option value | last | get value
+# Get metadata about a vault.
+export extern "op vault get" [
+    vault?: string@op-vault  # Vault name, ID, or `-` for stdin
+]
 
-    if ($duration | parse --regex ".*?(\\d+)$" | is-not-empty) {
-        [s m h d w] | each {|e|
-            let label = match $e {
-                "s" => "seconds"
-                "m" => "minutes"
-                "h" => "hours"
-                "d" => "days"
-                "w" => "weeks"
-            }
-            {value: $"($duration)($e)", description: $"+($duration | parse --regex '.*?(?<value>\d+)$' | last | get value | into float) ($label)"}
-        }
-    }
-}
+# Update a vault's name, description, icon, or Travel Mode inclusion.
+export extern "op vault edit" [
+    --description: string      # Updated vault description
+    --icon: string@$op_vault_icons  # Updated vault icon
+    --name: string             # Updated vault name
+    --travel-mode: string@[on off]  # Mark vault safe for Travel Mode (`on` or `off`)
+    vault?: string@op-vault         # Vault name, ID, or `-` for stdin
+]
 
-def "nu completion tag" [] {
-    op item list --format json | from json | get tags -o | uniq | sort --ignore-case --natural
-}
+# Permanently delete a vault.
+export extern "op vault delete(rm remove)" [
+    vault?: string@op-vault  # Vault name, ID, or `-` for stdin
+]
 
-def "nu completion tags" [ctx: string] {
-    let tags = $ctx | nu completion parse-context | transpose option value | last | get value
-    if ($tags | is-not-empty) and ($tags | str ends-with ,) {
-        nu completion tag | each {|e| $e | upsert value $"($tags)($e.value)" }
-    }
-    else {
-        nu completion tag
-    }
-}
+# List vaults in the account.
+export extern "op vault list(ls)" [
+    (
+        --group: string@op-group                # List vaults accessible to this group
+        | --user: string@op-user                # List vaults accessible to this user
+    )?
+    --permission: list<string@$op_permissions>  # Filter to vaults granted these permissions
+]
 
-def "nu completion feature" [ctx:string] {
-    let features = ['signinattempts','itemusages', 'auditevents']
-    let token = $ctx | nu completion parse-context | transpose option value | last | get value
-    if ($token | is-not-empty) and ($token | str ends-with ,) {
-        $features | each {|e| $"($token)($e)" }
-    } else {
-        $features
-    }
-}
+# Manage group permissions on vaults.
+export extern "op vault group" []
 
-def "nu completion user" [] {
-    op user list --format json | from json | upsert name {|row| $"($row.name) \(($row.type) - ($row.state)): ($row.email)"} | select id name | rename value description | sort-by description --ignore-case --natural
-}
+# Grant a group permissions on a vault.
+export extern "op vault group grant" [
+    --group: string@op-group                     # Target group
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to grant
+    --vault: string@op-vault                     # Target vault
+]
 
-def "nu completion role" [] {
-    [member manager]
-}
+# Revoke permissions on a vault from a group.
+export extern "op vault group revoke" [
+    --group: string@op-group                     # Target group
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to revoke
+    --vault: string@op-vault                     # Target vault
+]
 
-def "nu completion category" [$ctx: string] {
-    [
-        "API Credential"    "Bank Account"              "Credit Card"
-        Database          Document                  "Driver License"
-        "Email Account"     Identity                  Login
-        Membership        "Outdoor License"           Passport
-        Password          "Reward Program"            "Secure Note"
-        Server            "Social Security Number"    "Software License"
-        SSH Key           "Wireless Router"
-    ] | nu completion output $ctx --complete
-}
+# List groups that have access to a vault.
+export extern "op vault group list(ls)" [
+    vault?: string@op-vault  # Vault name, ID, or `-` for stdin
+]
 
-def "nu completion generate-password" [ctx: string] {
-    let token = $ctx | nu completion parse-context | transpose option value | last | get value
-    if ($token | is-not-empty) and ($token | str ends-with ,) {
-        [letters,digits,symbols,] | append (seq 1 64) | each {|e|
-            if ($e | describe --detailed | get type) == int {
-                $"($token)($e)"
-            } else if not ($token | str contains $e) and ($e | describe --detailed | get type) == string {
-                    $"($token)($e)"
-            }
-        }
-    } else {
-        [letters,digits,symbols,] | append (seq 1 64) | each {|e| $e }
-    }
-}
+# Manage user permissions on vaults.
+export extern "op vault user" []
 
-def "nu completion ssh-generate-key" [] {
-    ['ed25519', 'rsa', 'rsa2048', 'rsa3072', 'rsa4096']
-}
+# Grant a user permissions on a vault.
+export extern "op vault user grant" [
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to grant
+    --user: string@op-user                       # Target user
+    --vault: string@op-vault                     # Target vault
+]
 
-def nu_plugins [] {
-    op plugin list --format json | from json
-}
+# Revoke permissions on a vault from a user.
+export extern "op vault user revoke" [
+    --no-input                                   # Do not prompt interactively
+    --permissions: list<string@$op_permissions>  # Comma-separated permissions to revoke
+    --user: string@op-user                       # Target user
+    --vault: string@op-vault                     # Target vault
+]
 
-def "nu completion plugin_name" [] {
-    nu_plugins | get plugin_name | uniq
-}
+# List users with access to a vault and their permissions.
+export extern "op vault user list(ls)" [
+    vault: string@op-vault  # Vault name or ID
+]
 
-def "nu completion plugin_executable" [] {
-    nu_plugins | get executable | uniq
-}
-
-def "nu completion permission" [] {
-    [
-        allow_viewing, allow_editing, allow_managing,
-
-        {value: view_items, description: 'ALLOW_VIEWING: 1password for business only'}
-        {value: view_and_copy_passwords, description: 'ALLOW_VIEWING: 1password for business only'}
-        {value: view_item_history, description: 'ALLOW_VIEWING: 1password for business only'}
-
-        {value: create_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: edit_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: archive_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: delete_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: import_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: export_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: copy_and_share_items, description: 'ALLOW_EDITING: 1password for business only'}
-        {value: print_items, description: 'ALLOW_EDITING: 1password for business only'}
-
-        {value: manage_vault, description: 'ALLOW_MANAGING: 1password for business only'}
-    ]
-}
-
-def "nu completion permissions" [$ctx: string] {
-    let permissions = $ctx | nu completion parse-context | transpose option value | last | get value
-    if ($permissions | is-not-empty) and ($permissions | str ends-with ,) {
-        nu completion permission | each {|e| $e | if ($e | describe --detailed | get type) == record { upsert value $"($permissions)($e.value)" } else { upsert value $"($permissions)($e)" } }
-    } else {
-        nu completion permission
-    }
-}
-
-def "nu completion onoff" [] {
-    [on off]
-}
-
-def "nu completion completion_shell" [] {
-    [zsh fish powershell bash]
-}
-
-def "nu completion bool" [] {
-    [ '"true"' '"false"' ]
-}
-
-def "nu completion account" [] {
-    op account list --format json | from json | select -o account_uuid email | rename value description | sort-by description --ignore-case --natural
-}
-
-def "nu completion document_item" [] {
-    op item list --format json | from json | where category == "DOCUMENT" | select -o id title | rename value description | sort-by description --ignore-case --natural
-}
-
-def "nu completion item" [] {
-    op item list --format json | from json | select -o id title additional_information | rename value description
-    | upsert description {|row| if ($row.additional_information | is-not-empty) and $row.additional_information != '' {$"($row.description) - ($row.additional_information)"} else {$row.description} }
-    | sort-by description --ignore-case --natural
-    | select value description
-}
-
-def parse_args_rg [] { "(?<opening_quote>['\"`]?)(?<content>.*?)(?<closing_quote>\\k<opening_quote>)(?<separator>\\s+)" }
-
-def "nu completion parse-context" []: string -> record {
-    # context strings starts at cursor position
-    let ctx = $in + ' ' # add space to end to ensure last part is parsed🙄
-    mut parse = $ctx | parse --regex (parse_args_rg)
-    mut content = ''
-
-    mut cmd = {cmd: $parse.content.0, args: []}
-    mut args = []
-
-    $parse = ($parse | skip 1)
-
-    # parse options and arguments
-    while ($parse | length) > 0 {
-        let currentArg = $parse.0
-        let content = $currentArg.content
-        # check if part is an option
-        let isOption = ($content | str starts-with '-')
-        # if it is an option add the next value as the value of option name's key
-        if $isOption {
-            # no need to check for whitespace (\s) in the regex, because content is non-greedy AKA not parsing of option name from raw command string like above
-            let optName = $content | parse --regex "(?:--?)(?<option_name>[\\w-]+)" | get option_name | first
-            if ($parse | length) == 1 {
-                $cmd = ($cmd | upsert $optName null)
-            } else {
-                # check if it is the last arg with an unclosed quote
-                let nextArg = $parse.1
-                if $nextArg.opening_quote == '' and ($nextArg.content | parse --regex "(?<quote>['\"`])(?:.*)" | is-not-empty) {
-                    let optValue = $parse | skip 2 | reduce -f ($nextArg.content | str substring 1..) {|e,acc| $acc + ' ' + $e.content }
-                    $parse = ($parse | last 2)
-                    $cmd = ($cmd | upsert $optName $optValue)
-                } else {
-                    let optValue = $parse.content | get 1
-                    $cmd = ($cmd | upsert $optName $optValue)
-                }
-            }
-        } else { # not an option: add it to the args list (...rest)
-            if ($content | parse --regex "(?<quote>['\"`])(?:.*)" | is-not-empty) {
-                let $content = $parse | skip 1 | reduce -f ($content | str substring 1..) {|e,acc| $acc + ' ' + $e.content } | str trim #don't know why it needs the trim but it does🤷🏿‍♂️
-                $args ++= $content
-                $parse = [[]; []]
-            } else {
-                $args ++= $content
-            }
-        }
-        $parse = ($parse | skip (1 + if $isOption {1} else {0}))
-    }
-    $cmd | upsert args $args
-}
-
-
-def "nu completion output" [
-        ctx: string,    # entered command [sub command, args, + options]
-        --complete (-c) # if the copletion should have a closing quote and terminating space
-    ]: list<string> -> list<string>, string -> list<string> {
-
-        let output = $in
-        let parse = $ctx + ` `
-        | parse --regex (parse_args_rg)
-        | last
-        let opening_quote = $parse | get opening_quote
-        let content = $parse | get content
-
-        # checks within the content (unmatched quote) or if there is a matched quote (unlinkely "some val"-> [why would they tab complete herre?])
-        if $opening_quote != '' {
-            let quote = $opening_quote
-            $output | each {|e| if $complete { $"($quote)($e)($quote) " } else { $"($quote)($e)" } }
-        } else if ($content | parse --regex "(?<quote>['\"`])(?:.*)" | is-not-empty) {
-            let quote = $content | str substring 0..1
-            $output | each {|e| if $complete { $"($quote)($e)($quote) " } else { $"($quote)($e)" }}
-        } else {
-            let quote = '`'
-            let wrap = $output | any {|e| $e | str contains ' '}
-            $output | each {|e|
-                if $wrap {
-                    if $complete {
-                        $"($quote)($e)($quote) "
-                    } else {
-                        $"($quote)($e)"
-                    }
-                } else {
-                    if $complete {
-                        $e + ' '
-                    } else {
-                        $e
-                    }
-                }
-            }
-        }
-}
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

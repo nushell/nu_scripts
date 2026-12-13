@@ -1,112 +1,80 @@
-def "nu-complete loco new log" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"off" 
-			"error" 
-			"warn"
-			"info"
-			"debug"
-			"trace"
-		]
-	}
+# Completions for loco, the Loco app generator, in the completion language.
+# Load with `use loco-completions.nu *`.
+
+# --- Sources --------------------------------------------------------------------------------------
+
+const LOCO_LOG_LEVELS = {
+    off: "No logging"
+    error: "Errors only (default)"
+    warn: "Warnings and errors"
+    info: "Informational messages"
+    debug: "Debugging messages"
+    trace: "Everything"
 }
 
-def "nu-complete loco new db" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"sqlite" 
-			"postgres" 
-			"none" 
-		]
-	}
+const LOCO_DB_OPTIONS = {
+    sqlite: "SQLite"
+    postgres: "PostgreSQL"
+    none: "No database"
 }
 
-def "nu-complete loco new bg" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"async" 
-			"queue" 
-			"blocking" 
-			"none"
-		]
-	}
+const LOCO_BG_OPTIONS = {
+    async: "In-process async tasks (default)"
+    queue: "Standalone workers, through a queue"
+    blocking: "Run tasks in the foreground"
+    none: "No background jobs"
 }
 
-def "nu-complete loco new os" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"windows" 
-			"linux" 
-			"macos" 
-		]
-	}
+const LOCO_ASSETS_OPTIONS = {
+    serverside: "Server-side rendered views and static assets"
+    clientside: "A client-side frontend app"
+    none: "No assets"
 }
 
-def "nu-complete loco new assets" [] {
-	{ 
-    options: {
-        case_sensitive: false,
-        completion_algorithm: fuzzy,
-				sort: false,
-    },
-		completions: [
-			"serverside" 
-			"clientside" 
-			"none" 
-		]
-	}
+const LOCO_OS_OPTIONS = {
+    linux: "Linux (default)"
+    macos: "macOS"
+    windows: "Windows"
 }
 
-def "nu-complete loco subcommands" [] {
-	{	
-    options: {
-			sort: false
-    },
-    completions : [
-      { value: "new", description: "Create a new Loco app" },
-      { value: "help", description: "Print this message or the help of the given subcommand(s)" },
-    ]
-  }
+const LOCO_COMMANDS = {
+    new: "Create a new Loco app"
+    help: "Print help for loco or a subcommand"
 }
 
-# Loco new app generator
-export extern "loco" [
-	subcommand?: string@"nu-complete loco subcommands"
- 	--log(-l): string@"nu-complete loco new log" = "error" # Verbosity level
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+# --- loco -----------------------------------------------------------------------------------------
+
+# Print help or version information.
+export extern loco [
+    (
+        --help(-h)  # Print help
+        | --version(-V)  # Print version
+    )
 ]
 
-# Create a new Loco app
+# Generate Loco apps.
+@global [--log]
+export extern loco [
+    --log(-l): string@$LOCO_LOG_LEVELS  # Verbosity level (default: error)
+]
+
+# Create a new Loco app.
 export extern "loco new" [
- 	--log(-l): string@"nu-complete loco new log" = "error" # Verbosity level
- 	--path(-p): path = "." # Local path to generate into
- 	--name(-n): string # App name
- 	--db: string@"nu-complete loco new db" # Database provider
- 	--bg: string@"nu-complete loco new bg" # Background worker configuration
- 	--assets: string@"nu-complete loco new assets" # Assets serving configuration 
-	--allow-in-git-repo(-a) # Create the starter in target git repository
- 	--os: string@"nu-complete loco new os" = "linux" # Create a Unix (linux, mac) or Windows optimized starter
- 	--help(-h) # Print help
- 	--version(-V) # Print version
+    --path(-p): directory  # Directory to generate the app in (default: .)
+    --name(-n): string  # Name of the app
+    --db: string@$LOCO_DB_OPTIONS  # Database provider
+    --bg: string@$LOCO_BG_OPTIONS  # Background worker configuration
+    --assets: string@$LOCO_ASSETS_OPTIONS  # How assets are served
+    --embedded-assets  # Embed static assets into the binary (serverside apps only)
+    --allow-in-git-repo(-a)  # Create the app inside a git repository
+    --os: string@$LOCO_OS_OPTIONS  # Optimize the app for this OS (default: linux)
+    (
+        --help(-h)  # Print help
+        | --version(-V)  # Print version
+    )?
+]
+
+# Print help for loco or a subcommand.
+export extern "loco help" [
+    command?: string@$LOCO_COMMANDS  # Subcommand to describe
 ]

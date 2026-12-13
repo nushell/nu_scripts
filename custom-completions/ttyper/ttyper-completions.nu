@@ -1,18 +1,36 @@
-# author: David Telenko
+# Completions for ttyper, written in the completion language.
+#
+# ttyper is a terminal typing test; languages come from `ttyper --list-languages`. Original author:
+# David Telenko.
 
-def "nu-complete languages" [] {
-  ttyper --list-languages | lines
+# The languages ttyper has installed (`ttyper --list-languages`).
+@refresh once
+export def ttyper-languages []: nothing -> list<string> {
+    try {
+        ^ttyper --list-languages | complete
+        | if $in.exit_code == 0 { $in.stdout | lines | str trim | where $it != '' } else { [] }
+    } catch { [] }
 }
 
-export extern "ttyper" [
-     --debug(-d)
-     --help(-h)                        # Prints help information
-     --list-languages                  # List installed languages
-     --no-backtrack                    # Disable backtracking to completed words
-     --sudden-death                    # Enable sudden death mode to restart on first error
-     --version(-V)                     # Prints version information
-     --config(-c): path                # Use config file
-     --language(-l): string@"nu-complete languages" # Specify test language
-     --language-file                   # Specify test language in file
-     --words(-w): int                  # Specify word count [default: 50]
+# Terminal-based typing test.
+export extern ttyper [
+    --debug(-d)                                  # Print debug information
+    --words(-w): int                             # Word count [default: 50]
+    --config(-c): path                           # Use this config file
+    (
+        --language(-l): string@ttyper-languages  # Test language
+        | --language-file: path                  # Read the test language from this file
+    )?
+    --no-backtrack                               # Disable backtracking to completed words
+    --sudden-death                               # Restart on the first error
+    contents?: path                              # File to type instead of a word list, or `-` for stdin
+]
+
+# Print help, the version, or the installed languages.
+export extern ttyper [
+    (
+        --help(-h)          # Print help
+        | --version(-V)     # Print version
+        | --list-languages  # List installed languages
+    )
 ]

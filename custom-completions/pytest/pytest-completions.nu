@@ -1,110 +1,412 @@
-def "nu-complete --capture" [] { ["fd", "sys", "no", "tee-sys"] }
-def "nu-complete --last-failed-no-failures" [] { ["all", "none"] }
-def "nu-complete --tb" [] { ["auto", "long", "short", "line", "native", "no"] }
-def "nu-complete --show-capture" [] { ["no", "stdout", "stderr", "log", "all"] }
-def "nu-complete --color" [] { ["yes", "no", "auto"] }
-def "nu-complete --code-highlight" [] { ["yes", "no"] }
-def "nu-complete --pastebin" [] { ["failed", "all"] }
-def "nu-complete --import-mode" [] { ["prepend", "append", "importlib"] }
-def "nu-complete --doctest-report" [] { ["none", "cdiff", "ndiff", "udiff", "only_first_failure"] }
-def "nu-complete --log-file-mode" [] { ["w", "a"] }
-def "nu-complete --assert" [] { ["plain", "rewrite"] }
-def "nu-complete --log-level" [] { ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] }
+# Completions for pytest, written in the completion language.
+#
+# Arguments are test node ids, `path/test_file.py::TestClass::test_name`: files and directories come
+# from the test files below the working directory, and the part after `::` from the tests written
+# in that file (read with a regular expression, never imported or collected). `-m` reads a mark
+# expression (`not slow and db`) over the registered markers, `-k` a keyword expression over the
+# test names, `-W` a warning filter (`action:message:category:module:lineno`) and `-o` an ini
+# option and its value.
 
-export extern pytest [
-  file_or_dir?: path        # List of files or directories to use for test discovery.
-  -k: string                # Only run tests which match the given substring expression.
-  --markers(-m): string     # Register new markers for test functions
-  --exitfirst(-x)           # Exit instantly on first error or failed test
-  --fixtures                # Show available fixtures, sorted by plugin appearance (fixtures with leading '_' are only shown with '-v')
-  --fixtures-per-test       # Show fixtures per test
-  --pdb                     # Start the interactive Python debugger on errors or KeyboardInterrupt
-  --pdbcls:string           # Specify a custom interactive Python debugger for use with --pdb
-  --trace                   # Immediately break when running each test
-  --capture:string@"nu-complete --capture"    # Per-test capturing method
-  -s                        # Shortcut for --capture=no
-  --runxfail                # Report the results of xfail tests as if they were not marked
-  --last-failed             # Rerun only the tests that failed at the last run (or all if none failed)
-  --failed-first            # Run all tests, but run the last failures first. This may re-order tests and thus lead to repeated fixture setup/teardown.
-  --new-first               # Run tests from new files first, then the rest of the tests sorted by file mtime
-  --cache-show?:string      # Show cache contents, don't perform collection or tests. Optional argument: glob (default: '*').
-  --cache-clear             # Remove all cache contents at start of test run
-  --last-failed-no-failures:string@"nu-complete --last-failed-no-failures"  # Determines whether to execute tests when there are no previously (known) failures or when no
-                                                                            # cached ``lastfailed`` data was found. ``all`` (the default) runs the full test suite again. ``none`` just
-                                                                            # emits a message about no known failures and exits successfully.
-  --stepwise                # Exit on test failure and continue from last failing test next time
-  --stepwise-skip           # Ignore the first failing test but stop on the next failing test. Implicitly enables --stepwise.
-  --durations:int           # Show N slowest setup/test durations (N=0 for all)
-  --durations-min?:int      # Minimal duration in seconds for inclusion in slowest list. Default: 0.005.
-  --verbose(-v)             # Increase verbosity
-  --no-header               # Disable header
-  --no-summary              # Disable summary
-  --no-fold-skipped         # Do not fold skipped tests in short summary.
-  --quiet(-q)               # Decrease verbosity
-  --verbosity:int           # Set verbosity. Default: 0.
-  -r:string                 # Show extra test summary info as specified (f)ailed, (E)rror, (s)kipped, (x)failed, (X)passed,
-                            # (p)assed, (P)assed with output, (a)ll except passed (p/P), or (A)ll. (w)arnings are enabled by default (see
-                            # --disable-warnings), 'N' can be used to reset the list. (default: 'fE').
-  --disable-warnings        # Disable warnings summary
-  --showlocals(-l)          # Show locals in tracebacks (disabled by default)
-  --no-showlocals           # Hide locals in tracebacks (negate --showlocals passed through addopts)
-  --tb:string@"nu-complete --tb"                          # Traceback print mode
-  --xfail-tb                                              # Show tracebacks for xfail (as long as --tb != no)
-  --show-capture:string@"nu-complete --show-capture"      # Controls how captured stdout/stderr/log is shown on failed tests. Default: all.
-  --full-trace                                            # Don't cut any tracebacks (default is to cut)
-  --color:string@"nu-complete --color"                    # Color terminal output
-  --code-highlight:string@"nu-complete --code-highlight"  # Whether code should be highlighted (only if --color is also enabled). Default: yes.
-  --pastebin:string@"nu-complete --pastebin"              # Send failed|all info to bpaste.net pastebin service
-  --junit-xml:path                          # Create junit-xml style report file at given path
-  --junit-prefix:string                     # Prepend prefix to classnames in junit-xml output
-  --pythonwarnings(-W): string              # Set which warnings to report, see -W option of Python itself
-  --maxfail:int                             # Exit after first num failures or errors
-  --strict-config                           # Any warnings encountered while parsing the `pytest` section of the configuration file raise errors
-  --strict-markers                          # Markers not registered in the `markers` section of the configuration file raise errors
-  --config-file(-c):path                    # Load configuration from `FILE` instead of trying to locate one of the implicit configuration files.
-  --continue-on-collection-errors           # Force test execution even if collection errors occur
-  --rootdir:path            # Define root directory for tests. Can be relative path: 'root_dir', './root_dir', 'root_dir/another_dir/';
-                            # absolute path: '/home/user/root_dir'; path with variables: '$HOME/root_dir'.
-  --collect-only            # Only collect tests, don't execute them
-  --pyargs                  # Try to interpret all arguments as Python packages
-  --ignore:path             # Ignore path during collection (multi-allowed)
-  --ignore-glob:path        # Ignore path pattern during collection (multi-allowed)
-  --deselect:string         # Deselect item (via node id prefix) during collection (multi-allowed)
-  --confcutdir:string       # Only load conftest.py's relative to specified dir
-  --noconftest              # Don't load any conftest.py files
-  --keep-duplicates         # Keep duplicate tests
-  --collect-in-virtualenv                                   # Don't ignore tests in a local virtualenv directory
-  --import-mode:string@"nu-complete --import-mode"          # Prepend/append to sys.path when importing test modules and conftest files. Default: prepend.
-  --doctest-modules                                         # Run doctests in all .py modules
-  --doctest-report:string@"nu-complete --doctest-report"    # Choose another output format for diffs on doctest failure
-  --doctest-glob:string                                     # Doctests file matching pattern, default: test*.txt
-  --doctest-ignore-import-errors                            # Ignore doctest collection errors
-  --doctest-continue-on-failure                             # For a given doctest, continue to run after the first failure
-  --basetemp:path           # Base temporary directory for this test run. (Warning: this directory is removed if it exists.)
-  --version(-V)             # Display pytest version and information about plugins. When given twice, also display information about plugins.
-  --help(-h)                # Show help message and configuration info
-  -p:string                 # Early-load given plugin module name or entry point (multi-allowed). To avoid loading of plugins, use the #`no:` prefix, e.g. `no:doctest`.
-  --trace-config            # Trace considerations of conftest.py files
-  --debug?:path             # Store internal tracing debug information in this log file. This file is opened with 'w' and truncated as a
-                            # result, care advised. Default: pytestdebug.log.
-  --override-ini(-i): string                              # Override ini option with "option=value" style, e.g. `-o xfail_strict=True -o cache_dir=cache`.
-  --assert:string@"nu-complete --assert"                  # Control assertion debugging tools. 'plain' performs no assertion debugging.
-                                                          # 'rewrite' (the default) rewrites assert statements in test modules on import to provide assert expression information.
-  --setup-only              # Only setup fixtures, do not execute tests
-  --setup-show              # Show setup of fixtures while executing tests
-  --setup-plan              # Show what fixtures and tests would be executed but don't execute anything
-  --log-level:string@"nu-complete --log-level"            # Level of messages to catch/display. Not set by default, so it depends on the root/parent log handler's
-                                                          # effective level, where it is "WARNING" by default.
-  --log-format:string                                     # Log format used by the logging module
-  --log-date-format:string                                # Log date format used by the logging module
-  --log-cli-level:string@"nu-complete --log-level"        # CLI logging level
-  --log-cli-format:string                                 # Log format used by the logging module
-  --log-cli-date-format:string                            # Log date format used by the logging module
-  --log-file:path                                         # Path to a file when logging will be written to
-  --log-file-mode:string@"nu-complete --log-file-mode"    # Log file open mode
-  --log-file-level:string@"nu-complete --log-level"       # Log file logging level
-  --log-file-format:string                                # Log format used by the logging module
-  --log-file-date-format:string                           # Log date format used by the logging module
-  --log-auto-indent:int                                   # Auto-indent multiline messages passed to the logging module. Accepts true|on, false|off or an integer.
-  --log-disable:string                                    # Disable a logger by name. Can be passed multiple times.
+const PYTEST_LOG_LEVELS = [DEBUG INFO WARNING ERROR CRITICAL NOTSET]
+
+# The markers pytest itself registers.
+const PYTEST_BUILTIN_MARKERS = [
+    [value description];
+    [skip "Skip the test"]
+    [skipif "Skip the test if a condition is true"]
+    [xfail "Expect the test to fail"]
+    [parametrize "Run the test with several sets of arguments"]
+    [usefixtures "Use these fixtures"]
+    [filterwarnings "Add a warning filter to the test"]
 ]
+
+# What a warning filter does with the warnings it matches.
+const PYTEST_WARNING_ACTIONS = {
+    default: "Print the first occurrence at each location"
+    error: "Turn the warnings into exceptions"
+    ignore: "Never print the warnings"
+    always: "Always print the warnings"
+    module: "Print the first occurrence in each module"
+    once: "Print only the first occurrence"
+}
+
+# The warning categories of Python and pytest.
+const PYTEST_WARNING_CATEGORIES = [
+    [value description];
+    [Warning "Base class of all warning categories"]
+    [UserWarning "Warnings generated by user code"]
+    [DeprecationWarning "Deprecated feature warnings for developers"]
+    [PendingDeprecationWarning "Future deprecation warnings"]
+    [SyntaxWarning "Dubious Python syntax warnings"]
+    [RuntimeWarning "Dubious runtime behavior warnings"]
+    [FutureWarning "Deprecated feature warnings for end users"]
+    [ImportWarning "Probable module import mistakes"]
+    [UnicodeWarning "Unicode-related warnings"]
+    [BytesWarning "Bytes and bytearray warnings"]
+    [EncodingWarning "Text encoding warnings"]
+    [ResourceWarning "Unclosed file or socket resource warnings"]
+    [PytestWarning "Base class for all pytest warnings"]
+    [PytestConfigWarning "Warning emitted for pytest configuration issues"]
+    [PytestCollectionWarning "Warning emitted when pytest cannot collect a symbol"]
+    [PytestDeprecationWarning "Deprecated pytest feature"]
+    [PytestExperimentalApiWarning "Unstable experimental pytest feature"]
+    [PytestReturnNotNoneWarning "Test function returned a non-None value"]
+    [PytestUnknownMarkWarning "Unregistered custom marker used on a test"]
+    [PytestUnraisableExceptionWarning "Unraisable exception caught during test"]
+    [PytestUnhandledThreadExceptionWarning "Unhandled exception raised in background thread"]
+]
+
+# The plugins pytest ships with.
+const PYTEST_BUILTIN_PLUGINS = [
+    [value description];
+    [cacheprovider "The cache of --last-failed and --stepwise"]
+    [capture "Capturing of output"]
+    [debugging "The --pdb debugger"]
+    [doctest "Doctests"]
+    [faulthandler "Tracebacks of crashes and timeouts"]
+    [junitxml "JUnit XML reports"]
+    [logging "Capturing and printing of log messages"]
+    [pastebin "Uploads to bpaste.net"]
+    [pytester "Fixtures to test plugins"]
+    [setuponly "--setup-only and --setup-show"]
+    [setupplan "--setup-plan"]
+    [stepwise "--stepwise"]
+    [terminal "The terminal reporter"]
+    [threadexception "Reports of exceptions in threads"]
+    [tmpdir "The tmp_path fixtures"]
+    [unraisableexception "Reports of unraisable exceptions"]
+    [warnings "Capturing of warnings"]
+]
+
+# The outcomes `-r` can add to the short summary, one letter each.
+const PYTEST_REPORT_CHARS = {
+    f: "Failed"
+    E: "Error"
+    s: "Skipped"
+    x: "Expected to fail (xfailed)"
+    X: "Passed though expected to fail (xpassed)"
+    p: "Passed"
+    P: "Passed, with output"
+    w: "Warnings"
+    a: "All but passed"
+    A: "All"
+    N: "None: reset the list"
+}
+
+# The ini options, with the values each one takes.
+const PYTEST_INI_OPTIONS = [
+    [key description values];
+    [addopts "Extra command-line options appended by default" []]
+    [assertion_text_diff_style "Diff style for string equality assertions" [ndiff udiff cdiff auto]]
+    [cache_dir "Directory where `.pytest_cache` state is stored" [.pytest_cache]]
+    [collect_imported_tests "Collect tests imported from outside testpaths" [true false]]
+    [consider_namespace_packages "Resolve PEP 420 namespace packages on import" [true false]]
+    [console_output_style "Terminal progress indicator style" [classic progress count times progress-even-when-capture-no]]
+    [doctest_encoding "Text encoding of doctest files" [utf-8]]
+    [doctest_optionflags "Standard doctest flags" [ELLIPSIS NORMALIZE_WHITESPACE IGNORE_EXCEPTION_DETAIL DONT_ACCEPT_TRUE_FOR_1]]
+    [empty_parameter_set_mark "Action on empty parametrize value sets" [skip xfail fail_at_collect]]
+    [enable_assertion_pass_hook "Enable `pytest_assertion_pass` hook" [true false]]
+    [faulthandler_exit_on_timeout "Exit process immediately on faulthandler timeout" [true false]]
+    [faulthandler_timeout "Seconds before dumping thread tracebacks" []]
+    [filterwarnings "Newline-separated warning filter specifications" []]
+    [junit_duration_report "Duration recorded in JUnit XML" [total call]]
+    [junit_family "JUnit XML schema dialect" [xunit2 xunit1]]
+    [junit_log_passing_tests "Include captured logs of passing tests in XML" [true false]]
+    [junit_logging "Captured output written to JUnit XML" [no log system-out system-err out-err all]]
+    [junit_suite_name "Root test suite name in JUnit XML" [pytest]]
+    [log_auto_indent "Auto-indent multiline log records" [true false on off]]
+    [log_cli "Enable live logging during test execution" [true false]]
+    [log_cli_date_format "Timestamp format for live logging" []]
+    [log_cli_format "Message format for live logging" []]
+    [log_cli_level "Minimum level for live logging" [DEBUG INFO WARNING ERROR CRITICAL]]
+    [log_date_format "Timestamp format for captured logs" []]
+    [log_file "File path for captured logs" []]
+    [log_file_date_format "Timestamp format for log file" []]
+    [log_file_format "Message format for log file" []]
+    [log_file_level "Minimum level written to log file" [DEBUG INFO WARNING ERROR CRITICAL]]
+    [log_file_mode "File mode for log file" [w a]]
+    [log_format "Message format for captured logs" []]
+    [log_level "Minimum level for log capture" [DEBUG INFO WARNING ERROR CRITICAL]]
+    [markers "Registered custom test markers" []]
+    [max_warnings "Fail run when warning count exceeds threshold" []]
+    [minversion "Minimum required pytest version" []]
+    [norecursedirs "Directory globs skipped during collection" []]
+    [parametrize_long_str_id_strategy "Strategy for long string IDs in parametrize" [short sha256 legacy disallow]]
+    [python_classes "Class name prefixes/globs collected as test suites" [Test]]
+    [python_files "File globs collected as test modules" [test_*.py *_test.py]]
+    [python_functions "Function/method prefixes collected as tests" [test]]
+    [pythonpath "Directories prepended to `sys.path`" []]
+    [pytester_example_dir "Directory holding pytester example files" []]
+    [required_plugins "Plugins required before running" []]
+    [strict "Enable all strictness checks" [true false]]
+    [strict_config "Raise error on config parsing warnings" [true false]]
+    [strict_markers "Raise error on unregistered markers" [true false]]
+    [strict_parametrization_ids "Require unique parametrize IDs" [true false]]
+    [strict_xfail "Treat unexpected passes on xfail tests as failures" [true false]]
+    [testpaths "Default directories searched for tests" [tests]]
+    [tmp_path_retention_count "Number of sessions to retain `tmp_path` dirs" [3]]
+    [tmp_path_retention_policy "Which `tmp_path` dirs to retain" [all failed none]]
+    [truncation_limit_chars "Character threshold before assertion diff truncation" []]
+    [truncation_limit_lines "Line threshold before assertion diff truncation" []]
+    [usefixtures "Fixtures applied automatically to every test" []]
+    [verbosity_assertions "Verbosity override for assertion diffs" [auto 0 1 2]]
+    [verbosity_subtests "Verbosity override for subtest reporting" [auto 0 1 2]]
+    [verbosity_test_cases "Verbosity override for test execution lines" [auto 0 1 2]]
+    [xfail_strict "Alias for `strict_xfail`" [true false]]
+]
+
+# The warning categories, as a command so that a filter may name another one.
+@refresh once
+def pytest-warning-categories []: nothing -> table<value: string, description: string> {
+    $PYTEST_WARNING_CATEGORIES
+}
+
+# The plugins pytest ships with, as a command so that `-p` may name another one.
+@refresh once
+def pytest-plugins []: nothing -> table<value: string, description: string> {
+    $PYTEST_BUILTIN_PLUGINS
+}
+
+# The ini options, as a command so that `-o` may name a plugin's.
+@refresh once
+def pytest-ini-keys []: nothing -> table<key: string, description: string> {
+    $PYTEST_INI_OPTIONS | select key description
+}
+
+# The values of each ini option, narrowed by the `key` written before `=`.
+@refresh once
+def pytest-ini-values []: nothing -> table<key: string, value: string, description: string> {
+    $PYTEST_INI_OPTIONS
+    | each {|o|
+        $o.values | each {|v|
+            {key: $o.key, value: ($v | into string), description: $o.description}
+        }
+    }
+    | flatten
+}
+
+# The markers registered in pyproject.toml, pytest.ini, tox.ini or setup.cfg (or the file
+# --config-file names), then pytest's own.
+@refresh --watch [pyproject.toml pytest.ini tox.ini setup.cfg]
+export def pytest-markers [--config-file(-c): path]: nothing -> table<value: string, description: string> {
+    let cfg = if $config_file != null { [$config_file] } else { [pyproject.toml pytest.ini tox.ini setup.cfg] }
+    let from_pyproject = if 'pyproject.toml' in $cfg or ($config_file != null and ($config_file | str ends-with '.toml')) {
+        try {
+            open ($config_file | default pyproject.toml)
+            | get -o tool.pytest.ini_options.markers
+            | default []
+        } catch { [] }
+    } else { [] }
+    let from_ini = $cfg
+    | where {|f| not ($f | into string | str ends-with '.toml') and ($f | path exists) }
+    | each {|f|
+        try {
+            open --raw $f | lines
+            | skip until {|l| $l =~ '^\s*markers\s*=' } | skip 1
+            | take while {|l| $l =~ '^\s+\S' } | str trim
+        } catch { [] }
+    }
+    | flatten
+    let registered = $from_pyproject ++ $from_ini
+    | each {|m| $m | parse --regex '^(?<value>[\w.]+)(?:\([^)]*\))?\s*:?\s*(?<description>.*)$' }
+    | flatten
+    $registered ++ $PYTEST_BUILTIN_MARKERS | uniq-by value
+}
+
+# The test files below the working directory (`test_*.py`, `*_test.py`) and their directories.
+@refresh 30sec
+export def pytest-targets []: nothing -> table<file: string, description: string> {
+    let files = try {
+        glob --depth 4 '**/{test_*,*_test}.py' --exclude ['**/.*/**' '**/node_modules/**' '**/__pycache__/**']
+        | each {|f| $f | path relative-to $env.PWD }
+    } catch { [] }
+    let dirs = $files | path dirname | where $it != '' and $it != '.' | uniq
+    ($dirs | each {|d| {file: $"($d)/", description: 'Test directory'} }) ++ ($files | each {|f| {file: $f, description: 'Test file'} })
+}
+
+# The tests written in the test files: `file`, the node id part after `::` as `test`, and the bare
+# function or class `name` for -k.
+@refresh 30sec
+export def pytest-tests []: nothing -> table<file: string, test: string, name: string, description: string> {
+    pytest-targets | where description == 'Test file' | get file | each {|file|
+        let defs = try {
+            open --raw $file | lines
+            | parse --regex '^(?<indent>\s*)(?<kind>class|def|async def)\s+(?<name>(?:Test|test)\w*)'
+        } catch { [] }
+        mut class = ''
+        mut rows = []
+        for d in $defs {
+            if $d.kind == 'class' {
+                $class = if $d.indent == '' { $d.name } else { $class }
+                $rows = $rows ++ [{file: $file, test: $d.name, name: $d.name, description: 'Test class'}]
+            } else if $d.indent == '' {
+                $class = ''
+                $rows = $rows ++ [{file: $file, test: $d.name, name: $d.name, description: 'Test function'}]
+            } else if $class != '' {
+                $rows = $rows ++ [{file: $file, test: $"($class)::($d.name)", name: $d.name, description: $"Test method of ($class)"}]
+            }
+        }
+        $rows
+    } | flatten
+}
+
+# A test node id: a file or directory, then optionally `::Class::test` and `[parameters]`.
+type pytest-node = [
+    file: string@pytest-targets.file
+    ("::" test: string@pytest-tests.test ("[" param: text "]")?)?
+]
+
+# A mark expression: markers joined with `and`/`or`, each optionally negated with `not`.
+type pytest-mark-expr = [
+    ("not ")? string@pytest-markers
+    ((" and " | " or ") ("not ")? string@pytest-markers)*
+]
+
+# A keyword expression: test names joined with `and`/`or`, each optionally negated with `not`.
+type pytest-keyword-expr = [
+    ("not ")? string@pytest-tests.name
+    ((" and " | " or ") ("not ")? string@pytest-tests.name)*
+]
+
+# A warning filter, `action:message:category:module:lineno`, as Python's -W takes it.
+type pytest-warning-filter = [
+    action: string@$PYTEST_WARNING_ACTIONS
+    (":" (message: text)?
+        (":" (category: string@pytest-warning-categories)?
+            (":" (module: text)?
+                (":" (lineno: int)?)?
+            )?
+        )?
+    )?
+]
+
+# An ini option and its value, `name=value`.
+type pytest-ini-override = [
+    key: string@pytest-ini-keys.key "=" (value: string@pytest-ini-values.value)?
+]
+
+# A plugin to load early, or `no:plugin` to disable one.
+type pytest-plugin-spec = ["no:" plugin: string@pytest-plugins] | string@pytest-plugins
+
+# A debugger class, `module:class`.
+type pytest-pdb-class = [module: text ":" class: text]
+
+# The outcomes -r adds to the summary, as letters: `fE`, `sxX`.
+type pytest-report-chars = [(char: string@$PYTEST_REPORT_CHARS)+]
+
+# Run Python tests.
+@example "Run tests from specific files" "pytest <path_to_test_file1_py> <path_to_test_file2_py>"
+@example "Run tests with names matching a specific keyword expression" "pytest -k <expression>"
+@example "Exit as soon as a test fails or encounters an error" "pytest -x"
+@example "Run tests matching or excluding markers" "pytest -m <marker_name1_and_not_marker_name2>"
+@example "Run until a test failure, continuing from the last failing test" "pytest --sw"
+@example "Run tests without capturing output" "pytest -s"
+@example "Run tests with increased verbosity, displaying individual test names" "pytest -v"
+export extern pytest [
+    -k: pytest-keyword-expr                               # Run only the tests matching this keyword expression
+    -m: pytest-mark-expr                                  # Run only the tests matching this mark expression
+    (
+        --verbose(-v)*                                    # More verbose output (repeatable)
+        | --quiet(-q)*                                    # Less verbose output (repeatable)
+    )?
+    --verbosity: int                                 # Set the verbosity level (default 0)
+    --exitfirst(-x)                                       # Stop at the first error or failure
+    --maxfail: int                                        # Stop after this many failures or errors
+    (
+        --last-failed(--lf)                               # Run only the tests that failed last time
+        | --failed-first(--ff)                            # Run the last failures first, then the rest
+        | --new-first(--nf)                               # Run tests from new files first
+    )?
+    --last-failed-no-failures(--lfnf): string@[all none]  # What to run when nothing failed last time
+    (
+        --stepwise(--sw)                                  # Stop at a failure and continue from it next time
+        | --stepwise-skip(--sw-skip)                      # Like --stepwise, but skip the first failure
+    )?
+    --stepwise-reset(--sw-reset)                          # Forget the --stepwise state and start over
+    --cache-clear                                         # Clear the cache before running
+    --runxfail                                            # Report xfail tests as if they were not marked
+    --pdb                                                 # Start the Python debugger on errors
+    --pdbcls: pytest-pdb-class                            # Debugger class for --pdb: module:class
+    --trace                                               # Break into the debugger at the start of each test
+    --capture: string@[fd sys no tee-sys]                 # How to capture output
+    -s                                                    # Don't capture output (--capture=no)
+    --durations: int                                 # Show the N slowest durations (0: all)
+    --durations-min: float                           # Least duration in seconds to show (default 0.005)
+    --no-header                                           # Don't print the header
+    --no-summary                                          # Don't print the summary
+    --no-fold-skipped                                     # Don't fold skipped tests in the short summary
+    --force-short-summary                                 # Print the short summary at any verbosity
+    -r: pytest-report-chars                               # Outcomes to add to the short summary (default fE)
+    --disable-warnings(--disable-pytest-warnings)         # Don't show the warnings summary
+    --[no-]showlocals(-l)                                 # Show local variables in tracebacks
+    --tb: string@[auto long short line native no]         # Traceback style
+    --xfail-tb                                            # Show tracebacks of xfail tests
+    --show-capture: string@[no stdout stderr log all]     # Captured output to show on failure
+    --full-trace(--fulltrace)                             # Don't cut tracebacks
+    --color: string@[yes no auto]                         # Colour the output
+    --code-highlight: string@[yes no]                     # Highlight code (with --color)
+    --pastebin: string@[failed all]                       # Send this output to the bpaste.net pastebin
+    --junit-xml(--junitxml): path                         # Write a JUnit XML report to this file
+    --junit-prefix(--junitprefix): string                 # Prefix for class names in the JUnit XML report
+    --pythonwarnings(-W)*: pytest-warning-filter          # Warning filter, as Python's -W takes it
+    --max-warnings: int                              # Fail when there are more warnings than this
+    --strict-config                                       # Fail on warnings in the pytest configuration
+    --strict-markers                                      # Fail on markers that are not registered
+    --strict                                              # Turn on every strictness option
+    --config-file(-c): path                               # Use this configuration file
+    --rootdir: directory                                  # Root directory of the tests
+    --continue-on-collection-errors                       # Run tests even when collection fails
+    --collect-only(--collectonly --co)                    # Collect the tests without running them
+    --pyargs                                              # Read arguments as Python packages
+    --ignore*: path                                       # Ignore this path while collecting
+    --ignore-glob*: glob                                  # Ignore paths matching this pattern while collecting
+    --deselect*: pytest-node                              # Leave out this node id
+    --confcutdir: directory                               # Only load conftest.py files below this directory
+    --noconftest                                          # Don't load any conftest.py files
+    --keep-duplicates(--keepduplicates)                   # Keep duplicate tests
+    --collect-in-virtualenv                               # Collect tests in a local virtualenv too
+    --import-mode: string@[prepend append importlib]      # How test modules are imported
+    --doctest-modules                                     # Run the doctests of every module
+    --doctest-report: string@[none cdiff ndiff udiff only_first_failure]  # Diff format of doctest failures
+    --doctest-glob*: glob                                 # Doctest files to run (default test*.txt)
+    --doctest-ignore-import-errors                        # Ignore doctest import errors
+    --doctest-continue-on-failure                         # Keep running a doctest after its first failure
+    --basetemp: directory                                 # Base temporary directory (emptied first)
+    -p*: pytest-plugin-spec                               # Load this plugin early (no:NAME disables one)
+    --disable-plugin-autoload                             # Don't load installed plugins automatically
+    --trace-config(--traceconfig)                         # Trace how conftest.py files are found
+    --debug?: path                                        # Write internal debug information (to pytestdebug.log by default)
+    --override-ini(-o)*: pytest-ini-override              # Override an ini option: name=value
+    --assert: string@[plain rewrite]                      # How assertions are inspected
+    --setup-only(--setuponly)                             # Only set up fixtures, run no tests
+    --setup-show(--setupshow)                             # Show fixture setup while running tests
+    --setup-plan(--setupplan)                             # Show the fixtures and tests that would run
+    --log-level: string@$PYTEST_LOG_LEVELS                # Level of log messages to capture
+    --log-format: string                             # Format of log messages
+    --log-date-format: string                        # Date format of log messages
+    --log-cli-level: string@$PYTEST_LOG_LEVELS            # Level of live log messages
+    --log-cli-format: string                         # Format of live log messages
+    --log-cli-date-format: string                    # Date format of live log messages
+    --log-file: path                                      # Write log messages to this file
+    --log-file-mode: string@[w a]                         # Open the log file to write (w) or append (a)
+    --log-file-level: string@$PYTEST_LOG_LEVELS           # Level of messages in the log file
+    --log-file-format: string                        # Format of messages in the log file
+    --log-file-date-format: string                   # Date format of messages in the log file
+    --log-auto-indent: string@[on off true false]         # Indent multi-line log messages: on, off or a width
+    --log-disable*: string                           # Disable this logger
+    ...tests: [file: string@pytest-targets.file ("::" test: string@pytest-tests.test ("[" param: text "]")?)?]  # Files, directories or node ids (file::Class::test) to run
+]
+
+# Print help, the version, or what is registered.
+export extern pytest [
+    (
+        --help(-h)                # Print help
+        | --version(-V)*          # Print the version and plugins
+        | --markers               # List the registered markers
+        | --fixtures(--funcargs)  # List the available fixtures
+        | --fixtures-per-test     # List the fixtures of each test
+        | --cache-show?*: glob    # Show the cache contents
+    )
+]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.

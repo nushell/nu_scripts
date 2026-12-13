@@ -17,15 +17,18 @@
 ### Method 2: Selectively copy
 
 
-- Copy the _lftp-completions.nu_ to Nu standard place.
+- Copy the _lftp-completions.nu_ to Nu standard place, with the _ssh/ssh-hosts.nu_ it reads hosts from.
 
   ```nu
-  cp custom-completions/lftp/lftp-completions.nu ($nu.data-dir | path join 'completions')
+  let dir = $nu.data-dir | path join 'completions'
+  mkdir ($dir | path join lftp) ($dir | path join ssh)
+  cp custom-completions/lftp/lftp-completions.nu ($dir | path join lftp)
+  cp custom-completions/ssh/ssh-hosts.nu ($dir | path join ssh)
   ```
 
 - Open `$nu.config-path` file and add this:
 
   ```nu
-  source lftp-completions.nu
+  use lftp/lftp-completions.nu *
   ```
 
