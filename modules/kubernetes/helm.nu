@@ -8,13 +8,13 @@ export def record-to-set-json [value] {
     | str join ','
 }
 
-def "nu-complete helm list" [context: string, offset: int] {
-    let ctx = $context | argx parse
+def "nu-complete helm list" [buffer: string] {
+    let ctx = $buffer | argx parse
     kgh -n $ctx.namespace? | each {|x| {value: $x.name  description: $x.updated} }
 }
 
-def "nu-complete helm charts" [context: string, offset: int] {
-    let ctx = $context | argx parse
+def "nu-complete helm charts" [buffer: string] {
+    let ctx = $buffer | argx parse
     let path = $ctx | get _pos.chart?
     let paths = do -i { ls ($"($path)*" | into glob) | each {|x| if $x.type == dir { $"($x.name)/"} else { $x.name }} }
     helm repo list | from ssv -a | rename value description
