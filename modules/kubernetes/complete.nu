@@ -46,29 +46,29 @@ export def "nu-complete kube kind" [] {
     }
 }
 
-export def "nu-complete kube res" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube res" [buffer: string] {
+    let ctx = $buffer | argx parse
     let kind = $ctx | get _args.1
     let ns = if ($ctx.namespace? | is-empty) { [] } else { [-n $ctx.namespace] }
     kubectl get ...$ns $kind | from ssv -a | get NAME
 }
 
-export def "nu-complete kube res via name" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube res via name" [buffer: string] {
+    let ctx = $buffer | argx parse
     let kind = $env.KUBERNETES_RESOURCE_ABBR | get ($ctx | get _args.0 | str substring (-1..))
     let ns = if ($ctx.namespace? | is-empty) { [] } else { [-n $ctx.namespace] }
     kubectl get ...$ns $kind | from ssv -a | get NAME
 }
 
-export def "nu-complete kube jsonpath" [context: string] {
-    let ctx = $context | argx parse
+export def "nu-complete kube jsonpath" [buffer: string] {
+    let ctx = $buffer | argx parse
     let kind = $ctx | get _args.1
     let res = $ctx | get _args.2
     let path = $ctx.jsonpath?
     let ns = if ($ctx.namespace? | is-empty) { [] } else { [-n $ctx.namespace] }
     mut r = []
     if ($path | is-empty) {
-        if ($context | str ends-with '-p ') {
+        if ($buffer | str ends-with '-p ') {
             $r = ['.']
         } else {
             $r = ['']
@@ -99,20 +99,20 @@ export def "nu-complete kube jsonpath" [context: string] {
 }
 
 
-export def "nu-complete kube nodes" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube nodes" [buffer: string] {
+    let ctx = $buffer | argx parse
     kubectl get nodes -o wide | from ssv -a
     | each {|x| {value: $x.NAME, description: $"($x.INTERNAL-IP)(char tab)($x.ROLES)"} }
 }
 
-export def "nu-complete kube deploys" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube deploys" [buffer: string] {
+    let ctx = $buffer | argx parse
     let ns = $ctx.namespace? | with-flag -n
     kubectl get ...$ns deployments | from ssv -a | get NAME
 }
 
-export def "nu-complete kube deploys and pods" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube deploys and pods" [buffer: string] {
+    let ctx = $buffer | argx parse
     let ns = $ctx.namespace? | with-flag -n
     let all_pods = ($ctx.a? | default false) or ($ctx.all-pods? | default false)
     if $all_pods or ($ctx._pos.pod? | default '' | str ends-with '-') {
@@ -122,8 +122,8 @@ export def "nu-complete kube deploys and pods" [context: string, offset: int] {
     }
 }
 
-export def "nu-complete kube ctns" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube ctns" [buffer: string] {
+    let ctx = $buffer | argx parse
     let ns = $ctx.namespace? | with-flag -n
     let pod = $ctx | get _args.1
     kubectl get ...$ns pod $pod -o jsonpath={.spec.containers[*].name} | split row ' '
@@ -133,8 +133,8 @@ export def "nu-complete port forward type" [] {
     [pod svc]
 }
 
-export def "nu-complete kube port" [context: string, offset: int] {
-    let ctx = $context | argx parse
+export def "nu-complete kube port" [buffer: string] {
+    let ctx = $buffer | argx parse
     let kind = $ctx | get _args.1
     let ns = if ($ctx.namespace? | is-empty) { [] } else { [-n $ctx.namespace] }
     let res = $ctx | get _args.2
@@ -149,8 +149,8 @@ export def "nu-complete kube port" [context: string, offset: int] {
     }
 }
 
-export def "nu-complete kube cp" [cmd: string, offset: int] {
-    let ctx = $cmd | str substring ..$offset | argx parse
+export def "nu-complete kube cp" [buffer: string, place: record] {
+    let ctx = $buffer | str substring ..$place.cursor | argx parse
     let p = $ctx._args | get (($ctx._args | length) - 1)
     let ns = $ctx.namespace? | with-flag -n
     let c = $ctx.container? | with-flag -c
