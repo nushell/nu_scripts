@@ -171,7 +171,7 @@ export def "scoop list" [
 ] {
   let result = (^scoop list ($query | default "") | complete)
   if $result.exit_code == 0 {
-    ($result.stdout | decode utf-8)
+    (if ($result.stdout | describe) == "binary" { $result.stdout | decode utf-8 } else { $result.stdout })
     | lines
     | skip 4
     | parse -r '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<updated>\S+\s+\S+)\s+(?P<info>\S+)?'
