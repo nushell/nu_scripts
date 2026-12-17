@@ -4,13 +4,10 @@
 # works with quoted and unquoted .env files
 def "from env" []: string -> record {
   lines
-    | split column '#' # remove comments
-    | get column0
-    | parse "{key}={value}"
+    # A hash inside a quoted value is data. Only discard a comment outside it.
+    | parse -r r#'^\s*(?<key>[^#=\s][^=#]*?)\s*=\s*(?<value>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^#]*?)\s*(?:#.*)?$'#
     | update value {
-        str trim                        # Trim whitespace between value and inline comments
-          | str trim -c '"'             # unquote double-quoted values
-          | str trim -c "'"             # unquote single-quoted values
+        str replace -r r#'^"(.*)"$|^'(.*)'$'# '$1$2'
           | str replace -a "\\n" "\n"   # replace `\n` with newline char
           | str replace -a "\\r" "\r"   # replace `\r` with carriage return
           | str replace -a "\\t" "\t"   # replace `\t` with tab

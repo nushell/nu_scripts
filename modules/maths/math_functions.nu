@@ -1,3 +1,9 @@
+# Get the nth column of a table as a list of values, by position rather
+# than name. Used internally by `scale-minmax-table`.
+def column2 [n] {
+	transpose | get $n | transpose | get column1 | skip 1
+}
+
 #Root with a custom denominator
 export def root [ denominator, num ] {
 	$num ** ( 1 / $denominator ) | math round  -p 10
@@ -155,7 +161,7 @@ export def scale-minmax-table [a, b,input?] {
 	0..($n_cols - 1)
 	| each {|i|
 		($x | column2 $i) | scale-minmax $a $b | wrap ($name_cols | get $i)
-	} | reduce {|it, acc| $acc | merge {$it}}
+	} | reduce {|it, acc| $acc | merge $it}
 }
 
 
@@ -185,8 +191,8 @@ export def scale-minmax-table [a, b,input?] {
 # ```
 export def "cartesian product" [
     ...iters: list<any>  # the iterables you want the cartesian product of
-]: nothing -> list<list<any>> {
-    def aux [a: list<list<any>>]: nothing -> list<list<any>> {
+]: nothing -> list<any> {
+    def aux [a: list<list<any>>]: nothing -> list<any> {
         if ($a | is-empty) {
             return []
         }
@@ -209,7 +215,7 @@ export def "cartesian product" [
 
 #[test]
 def cartesian_product [] {
-    use std assert
+    use std/assert
 
     # emptiness
     assert equal (cartesian product [] []) []
@@ -271,7 +277,7 @@ export def ways-to-add-up-to [n: int]: [ nothing -> list<list<int>> ] {
 
 #[test]
 def test [] {
-    use std assert
+    use std/assert
     for it in [
         [n, expected];
 

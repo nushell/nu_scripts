@@ -135,7 +135,7 @@ def scoopCommands [] {
 }
 
 def scoopAliases [] {
-  scoop alias list | str trim | lines | slice 2.. | split column " " | get column1
+  scoop alias list | str trim | lines | slice 2.. | split column " " | get column0
 }
 
 def batStyles [] {
@@ -166,21 +166,17 @@ export extern "scoop" [
 ################################################################
 # scoop list
 ################################################################
-
-# Lists all installed apps, or the apps matching the supplied query.
 export def "scoop list" [
-  query?: string@scoopInstalledApps # string that will be matched
+  query?: string@scoopInstalledApps
 ] {
-  ^scoop list ($query | default "")
-  | complete
-  | if $in.exit_code == 0 {
-    $in.stdout
+  let result = (^scoop list ($query | default "") | complete)
+  if $result.exit_code == 0 {
+    (if ($result.stdout | describe) == "binary" { $result.stdout | decode utf-8 } else { $result.stdout })
     | lines
     | skip 4
     | parse -r '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<updated>\S+\s+\S+)\s+(?P<info>\S+)?'
   }
 }
-
 ################################################################
 # scoop uninstall
 ################################################################

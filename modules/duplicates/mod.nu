@@ -3,14 +3,16 @@ export def duplicates  [
     column: string # Column to look duplicates at
     --count(-c) # set it to display the number of times the value is repeated.
 ] {
-    group-by {get $column | into string} |
-    transpose |
-    insert count { $in.column1 | flatten | length } |
-    where count > 1 |
-    reject column0 |
-    if  ($count | is-empty) { reject count } else { each { $in } }  |
-    flatten |
-    flatten
+    group-by { get $column | into string }
+    | values
+    | where {|rows| ($rows | length) > 1 }
+    | each --flatten {|rows|
+        if $count {
+            $rows | upsert count ($rows | length)
+        } else {
+            $rows
+        }
+    }
 }
 
 # duplicates files recursively finds duplicate files in the current working folder.
