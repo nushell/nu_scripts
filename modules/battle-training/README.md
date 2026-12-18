@@ -17,6 +17,19 @@ $games | where outcome == loss | select opponent reason score opponent_score rep
 
 Open a link in the `replay` column to watch that game. An empty table means the completed games in this sample contained no losses. The limit counts recent sets, including unfinished ones. It defaults to 20 and accepts 1 through 50.
 
+## Compare both sides of a set
+
+Pick a `match_id` from the game rows. The following uses the first completed set in the sample, so it needs at least one result.
+
+```nu
+let id = $games | first | get match_id
+battle-training stats $id | select bot refused blocked timeouts exceptions
+```
+
+`stats` makes one public request for that set. It returns two rows in A/B order, even when your bot is B. Each counter covers the entire set, including games with swapped spawns. Use each distinct match ID once when comparing sets. A missing sandbox measurement stays null so you can distinguish it from a measured zero.
+
+To review the same counters offline, save the response from `GET https://api.battle.training/api/matches/<id>` as `detail.json`. Run `open detail.json | battle-training stats`. The list endpoint omits the counters, so a row from that list cannot substitute for the detail response.
+
 ## Review a saved response offline
 
 Save the [public matches response](https://api.battle.training/api/matches?bot=house-starter&limit=10) as `matches.json`. Pipe its `matches` list into `results` using the same bot name.

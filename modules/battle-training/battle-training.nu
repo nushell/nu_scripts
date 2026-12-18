@@ -59,7 +59,56 @@ export def results [
                 opponent_score: ($game.score | get $other)
                 ticks: $game.ticks
                 replay: $game.watch_url
+                match_id: $series.id
             }
         }
     } | flatten
+}
+
+# Compare the two bots' totals for one completed set.
+# Pass a match_id from games, or pipe a saved /api/matches/<id> response.
+export def stats [
+    match_id?: string # Request one public match. Omit for saved detail.
+]: [nothing -> table, record -> table] {
+    let saved = $in
+    let detail = if $match_id == null {
+        if $saved == null {
+            error make {msg: 'Provide a match ID or pipe a match detail record'}
+        }
+        $saved
+    } else {
+        if $saved != null {
+            error make {msg: 'Use either a match ID or a match detail record'}
+        }
+        if $match_id !~ '^[a-zA-Z0-9_-]+$' {
+            error make {msg: 'Provide a match ID, not a replay URL'}
+        }
+        http get --max-time 15sec $"https://api.battle.training/api/matches/($match_id)"
+    }
+
+    if $detail.status? != 'done' {
+        error make {msg: 'Stats require a completed set'}
+    }
+    # These counters cover the whole set. Pair them with A/B once, regardless of spawn swaps.
+    let sides = match $detail.stats? {
+        [$a, $b] => [[$detail.a $a] [$detail.b $b]]
+        _ => { error make {msg: 'Expected match detail with stats for both bots'} }
+    }
+    $sides | each {|pair|
+        let stats = $pair.1
+        {
+            match_id: $detail.id
+            bot: $pair.0.bot
+            version: $pair.0.version
+            fires: $stats.fires
+            hits: $stats.hits
+            damage_dealt: $stats.damageDealt
+            damage_taken: $stats.damageTaken
+            units_lost: $stats.unitsLost
+            refused: $stats.refused
+            blocked: $stats.blocked
+            timeouts: $stats.sandbox?.timeouts?
+            exceptions: $stats.sandbox?.exceptions?
+        }
+    }
 }
