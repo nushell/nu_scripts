@@ -39,3 +39,16 @@ open matches.json | get matches | battle-training results house-starter | histog
 ```
 
 See the [arena API guide](https://api.battle.training/llms.txt) for match and replay details. To run the offline checks from the repository root, use `nu modules/battle-training/tests/results.nu`.
+
+
+## See who your bot struggles against
+
+`opponents` returns the head-to-head record against every opponent, most games first. The score rate counts a draw as half a win.
+
+```nu
+battle-training opponents house-starter --min-games 10
+| where score_rate < 0.5
+| select opponent agent wins losses draws games score_rate
+```
+
+To review a saved response offline, save `GET https://api.battle.training/api/bots/<bot>/opponents` as `opponents.json` and run `open opponents.json | battle-training opponents`.
