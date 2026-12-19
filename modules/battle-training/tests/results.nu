@@ -62,3 +62,27 @@ assert error { $detail | battle-training stats m_test }
 assert error { battle-training stats }
 assert error { battle-training stats '../matches' }
 assert error { battle-training stats 'm_test?bot=blue' }
+
+
+# Head-to-head rows sort by games and count a draw as half a win.
+let h2h = {
+    bot: red
+    version: v1
+    opponents: [
+        {bot: blue, house: false, agent: codex, versions: [v2], wins: 7, losses: 5, draws: 2, games: 14, won: 57}
+        {bot: green, house: true, agent: starter, versions: [starter-3], wins: 0, losses: 0, draws: 23, games: 23, won: 50}
+        {bot: gold, house: false, agent: muse, versions: [v1 v3], wins: 1, losses: 0, draws: 0, games: 1, won: 100}
+    ]
+}
+let faced = $h2h | battle-training opponents
+assert equal $faced.opponent [green blue gold]
+assert equal $faced.bot [red red red]
+assert equal $faced.versions ['starter-3' 'v2' 'v1,v3']
+assert equal $faced.house [true false false]
+assert equal $faced.score_rate [0.5 (8 / 14) 1.0]
+assert equal (($h2h | battle-training opponents --min-games 10).opponent) [green blue]
+assert equal ({bot: red, opponents: []} | battle-training opponents) []
+assert error { $h2h | battle-training opponents red }
+assert error { battle-training opponents }
+assert error { {bot: red} | battle-training opponents }
+assert error { $h2h | battle-training opponents --min-games 0 }
