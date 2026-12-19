@@ -3,15 +3,17 @@ def "nu-complete bun scripts" [token] {
         return null
     }
 
-    let scripts = try {
-        open --raw package.json
-        | from json
-        | get scripts
+    let scripts = try { open --raw package.json | from json | get scripts }
+    if ($scripts | describe --detailed).type != 'record' {
+        return null
+    }
+
+    let candidates = $scripts
         | transpose value description
         | where ($it.description | describe) == 'string'
-    } catch { [] }
 
-    if ($scripts | is-empty) { null } else { $scripts }
+    if ($candidates | is-empty) { return null }
+    { completions: $candidates, fallback: ($token.text | is-not-empty) }
 }
 
 # Run JavaScript, manage packages, and build projects with Bun.
