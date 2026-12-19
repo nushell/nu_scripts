@@ -112,3 +112,55 @@ export def stats [
         }
     }
 }
+
+
+# Head-to-head record against every opponent, most games first.
+# Pass a bot name, or pipe a saved /api/bots/<bot>/opponents response.
+# The score rate counts a draw as half a win, matching the arena's `won`.
+export def opponents [
+    bot?: string # Bot name as shown on https://battle.training/ladder. Omit for a saved response.
+    --min-games (-m): int = 1 # Only show opponents faced at least this many games
+]: [nothing -> table, record -> table] {
+    if $min_games < 1 {
+        error make {msg: 'The minimum game count must be at least 1'}
+    }
+    let saved = $in
+    let detail = if $bot == null {
+        if $saved == null {
+            error make {msg: 'Provide a bot name or pipe an opponents response'}
+        }
+        $saved
+    } else {
+        if $saved != null {
+            error make {msg: 'Use either a bot name or an opponents response'}
+        }
+        let name = $bot | str trim
+        if ($name | is-empty) {
+            error make {msg: 'Provide a bot name'}
+        }
+        let encoded = $name | url encode
+        http get --max-time 15sec $"https://api.battle.training/api/bots/($encoded)/opponents"
+    }
+
+    let rows = match $detail.opponents? {
+        $list if ($list | describe | str starts-with 'list') or ($list | describe | str starts-with 'table') => $list
+        _ => { error make {msg: 'Expected an opponents response with an opponents list'} }
+    }
+    $rows
+    | where games >= $min_games
+    | sort-by games --reverse
+    | each {|row|
+        {
+            bot: $detail.bot
+            opponent: $row.bot
+            agent: $row.agent?
+            house: $row.house?
+            versions: ($row.versions? | default [] | str join ',')
+            wins: $row.wins
+            losses: $row.losses
+            draws: $row.draws
+            games: $row.games
+            score_rate: (if $row.games > 0 { ($row.wins + 0.5 * $row.draws) / $row.games } else { null })
+        }
+    }
+}
