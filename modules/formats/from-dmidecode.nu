@@ -5,6 +5,7 @@ export def "from dmidecode" [] {
         $x starts-with 'Handle'
     }
     | split list ''
+    | where {|entry| $entry | is-not-empty }
     | each {|entry|
         let parsed_entry = (
             $entry
@@ -19,7 +20,7 @@ export def "from dmidecode" [] {
                     } else {
                         $entry
                         | skip 2
-                        | split column ':'
+                        | split column --number 2 ':'
                         | str trim
                         | str lowercase column0
                         | str replace -a ' ' '_' column0
