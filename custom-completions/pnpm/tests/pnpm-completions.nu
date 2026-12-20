@@ -23,6 +23,7 @@ optionalDependencies:
     "optionalDependencies":{"a":"1","c":"1"},"peerDependencies":{"d":"1"}}' | save package.json
   assert equal (nu-complete get scripts) [[value description]; [test "echo test"]]
   assert equal (nu-complete get deps) [a b c]
+  assert equal ('pnpm remove a c' | commandline complete --detailed | get value) [c]
 
   # Never fall through to a different package while the selected file is being edited.
   for contents in ['{' '{}' '{"scripts":[],"dependencies":42}'] {
