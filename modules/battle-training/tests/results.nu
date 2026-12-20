@@ -107,3 +107,46 @@ assert error { $board | battle-training ladder --limit 0 }
 assert error { $board | battle-training ladder --limit 501 }
 assert error { $board | battle-training ladder --min-games -1 }
 assert error { {bots: []} | battle-training ladder }
+
+# Ladders index surfaces theater/cup prizes and applies filters cleanly.
+let index = {
+    ladders: [
+        {slug: public, name: 'Public ladder', kind: public, status: open, theater: armor, rules_version: s3.0.1, enrolled: 500, prize: null, starts_at: null, ends_at: null, url: 'https://battle.training/cup/public'}
+        {slug: air, name: 'Air', kind: preview, status: open, theater: air, rules_version: air-s1.0.0-proto.6, enrolled: 56, prize: null, starts_at: null, ends_at: null, url: 'https://battle.training/ladders/air'}
+        {slug: dec-cup, name: 'December Cup', kind: cup, status: closed, theater: armor, rules_version: s3.0.1, enrolled: 397, prize: {total_usd: 1000, currency: USDC, network: Base}, starts_at: 100, ends_at: 200, url: 'https://battle.training/cup'}
+    ]
+}
+let all_ladders = $index | battle-training ladders
+assert equal $all_ladders.slug [public air dec-cup]
+assert equal $all_ladders.prize_usd [null null 1000]
+assert equal $all_ladders.prize_network [null null Base]
+assert equal (($index | battle-training ladders --status open).slug) [public air]
+assert equal (($index | battle-training ladders --theater air).slug) [air]
+assert equal (($index | battle-training ladders --kind cup).slug) [dec-cup]
+assert equal ({ladders: []} | battle-training ladders) []
+assert error { {entries: []} | battle-training ladders }
+
+# Meta compositions sort by win rate and apply pick threshold before limit.
+let meta_sample = {
+    theater: armor
+    days: 7
+    compositions: [
+        {key: 'mbt+mbt+scout+scout', label: '2x mbt + 2x scout', picks: 27000, pick_rate: 0.22, wins: 12900, losses: 13200, draws: 900, win_rate: 0.495}
+        {key: 'mbt+mbt+mbt', label: '3x mbt', picks: 28500, pick_rate: 0.24, wins: 14400, losses: 13900, draws: 200, win_rate: 0.509}
+        {key: 'drone+drone+drone', picks: 12, pick_rate: 0.01, wins: 9, losses: 3, draws: 0, win_rate: 0.75}
+    ]
+}
+let top_meta = $meta_sample | battle-training meta --min-picks 100 --limit 1
+assert equal $top_meta.key ['mbt+mbt+mbt']
+assert equal $top_meta.theater [armor]
+assert equal $top_meta.days [7]
+let fallback_label = $meta_sample | battle-training meta --limit 1
+assert equal $fallback_label.label ['drone+drone+drone']
+assert equal ({theater: sub, days: 14, compositions: []} | battle-training meta) []
+assert error { $meta_sample | battle-training meta --theater space }
+assert error { $meta_sample | battle-training meta --days 0 }
+assert error { $meta_sample | battle-training meta --days 91 }
+assert error { $meta_sample | battle-training meta --min-picks -1 }
+assert error { $meta_sample | battle-training meta --limit 0 }
+assert error { $meta_sample | battle-training meta --limit 101 }
+assert error { {compositions: 'bad'} | battle-training meta }

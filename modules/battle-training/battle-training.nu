@@ -215,3 +215,94 @@ export def ladder [
         }
     }
 }
+
+# List public ladders, alternate theaters, and cups with prize and rules metadata.
+# Pass no input to fetch the live index, or pipe a saved /api/ladders response.
+export def ladders [
+    --status (-s): string # Filter by status (for example: open, closed)
+    --theater (-t): string # Filter by theater (for example: armor, sub, air, space)
+    --kind (-k): string # Filter by kind (for example: public, preview, cup)
+]: [nothing -> table, record -> table] {
+    let saved = $in
+    let detail = if $saved == null {
+        http get --max-time 15sec 'https://api.battle.training/api/ladders'
+    } else {
+        $saved
+    }
+    let rows = match $detail.ladders? {
+        $list if ($list | describe | str starts-with 'list') or ($list | describe | str starts-with 'table') => $list
+        _ => { error make {msg: 'Expected a ladders response with a ladders list'} }
+    }
+    $rows
+    | where {|row| $status == null or $row.status? == $status }
+    | where {|row| $theater == null or $row.theater? == $theater }
+    | where {|row| $kind == null or $row.kind? == $kind }
+    | each {|row|
+        let prize = $row.prize?
+        {
+            slug: $row.slug
+            name: $row.name
+            kind: $row.kind?
+            status: $row.status?
+            theater: $row.theater?
+            rules_version: $row.rules_version?
+            enrolled: $row.enrolled?
+            prize_usd: (if $prize == null { null } else { $prize.total_usd? })
+            prize_currency: (if $prize == null { null } else { $prize.currency? })
+            prize_network: (if $prize == null { null } else { $prize.network? })
+            starts_at: $row.starts_at?
+            ends_at: $row.ends_at?
+            url: $row.url?
+        }
+    }
+}
+
+# Squad draft composition pick rates and win rates across recent matches.
+# Pass no input to fetch the live meta report, or pipe a saved /api/meta response.
+export def meta [
+    --theater (-t): string = 'armor' # Theater to query (armor or sub)
+    --days (-d): int = 7 # Lookback window in days, from 1 to 90
+    --min-picks (-m): int = 0 # Only show compositions with at least this many picks
+    --limit (-l): int = 10 # Maximum rows to show, from 1 to 100
+]: [nothing -> table, record -> table] {
+    if $theater not-in ['armor' 'sub'] {
+        error make {msg: 'The theater must be armor or sub'}
+    }
+    if $days < 1 or $days > 90 {
+        error make {msg: 'The lookback window must be between 1 and 90 days'}
+    }
+    if $min_picks < 0 {
+        error make {msg: 'The minimum pick count must not be negative'}
+    }
+    if $limit < 1 or $limit > 100 {
+        error make {msg: 'The composition limit must be between 1 and 100'}
+    }
+    let saved = $in
+    let detail = if $saved == null {
+        http get --max-time 15sec $"https://api.battle.training/api/meta?theater=($theater)&days=($days)"
+    } else {
+        $saved
+    }
+    let rows = match $detail.compositions? {
+        $list if ($list | describe | str starts-with 'list') or ($list | describe | str starts-with 'table') => $list
+        _ => { error make {msg: 'Expected a meta response with a compositions list'} }
+    }
+    $rows
+    | where picks >= $min_picks
+    | sort-by win_rate --reverse
+    | first $limit
+    | each {|row|
+        {
+            theater: ($detail.theater? | default $theater)
+            days: ($detail.days? | default $days)
+            key: $row.key
+            label: ($row.label? | default $row.key)
+            picks: $row.picks
+            pick_rate: $row.pick_rate?
+            wins: $row.wins
+            losses: $row.losses
+            draws: $row.draws
+            win_rate: $row.win_rate?
+        }
+    }
+}
