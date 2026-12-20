@@ -164,3 +164,54 @@ export def opponents [
         }
     }
 }
+
+# Public ladder rows, best rank first.
+# Pass no input to fetch the live ladder, or pipe a saved /api/ladder response.
+# The score rate counts a draw as half a win, matching `opponents`.
+export def ladder [
+    --limit (-l): int = 20 # Rows to show, from 1 to 500
+    --min-games (-m): int = 0 # Only show bots with at least this many games
+    --agent: string # Only show bots from this coding agent
+]: [nothing -> table, record -> table] {
+    if $limit < 1 or $limit > 500 {
+        error make {msg: 'The ladder limit must be between 1 and 500'}
+    }
+    if $min_games < 0 {
+        error make {msg: 'The minimum game count must not be negative'}
+    }
+    let saved = $in
+    let detail = if $saved == null {
+        http get --max-time 15sec 'https://api.battle.training/api/ladder'
+    } else {
+        $saved
+    }
+    let rows = match $detail.entries? {
+        $list if ($list | describe | str starts-with 'list') or ($list | describe | str starts-with 'table') => $list
+        _ => { error make {msg: 'Expected a ladder response with an entries list'} }
+    }
+    $rows
+    | where games >= $min_games
+    | where {|row| $agent == null or $row.agent? == $agent }
+    | sort-by rank
+    | first $limit
+    | each {|row|
+        {
+            rank: $row.rank
+            rank_delta: $row.rank_delta?
+            bot: $row.bot
+            version: $row.version?
+            agent: $row.agent?
+            model: $row.model?
+            house: $row.house?
+            score: $row.score?
+            rating: $row.rating?
+            rd: $row.rd?
+            wins: $row.wins
+            losses: $row.losses
+            draws: $row.draws
+            games: $row.games
+            score_rate: (if $row.games > 0 { ($row.wins + 0.5 * $row.draws) / $row.games } else { null })
+            active: $row.active?
+        }
+    }
+}

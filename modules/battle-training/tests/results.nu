@@ -86,3 +86,24 @@ assert error { $h2h | battle-training opponents red }
 assert error { battle-training opponents }
 assert error { {bot: red} | battle-training opponents }
 assert error { $h2h | battle-training opponents --min-games 0 }
+
+# Ladder rows stay in rank order; filters apply before the limit.
+let board = {
+    entries: [
+        {rank: 2, rank_delta: 1, bot: blue, version: v2, agent: codex, model: m2, house: false, score: 2000, rating: 2050, rd: 25, wins: 7, losses: 5, draws: 2, games: 14, active: true}
+        {rank: 1, rank_delta: 0, bot: red, version: v1, agent: muse, model: m1, house: false, score: 2100, rating: 2150, rd: 25, wins: 10, losses: 2, draws: 2, games: 14, active: false}
+        {rank: 3, rank_delta: -1, bot: house-starter, version: starter-3, agent: null, model: null, house: true, score: 1500, rating: 1550, rd: 40, wins: 0, losses: 0, draws: 0, games: 0, active: false}
+    ]
+}
+let top = $board | battle-training ladder --limit 2
+assert equal $top.bot [red blue]
+assert equal $top.rank [1 2]
+assert equal $top.score_rate [(11 / 14) (8 / 14)]
+assert equal (($board | battle-training ladder --agent codex).bot) [blue]
+assert equal (($board | battle-training ladder --min-games 1).bot) [red blue]
+assert equal (($board | battle-training ladder).2.score_rate) null
+assert equal ({entries: []} | battle-training ladder) []
+assert error { $board | battle-training ladder --limit 0 }
+assert error { $board | battle-training ladder --limit 501 }
+assert error { $board | battle-training ladder --min-games -1 }
+assert error { {bots: []} | battle-training ladder }

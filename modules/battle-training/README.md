@@ -52,3 +52,14 @@ battle-training opponents house-starter --min-games 10
 ```
 
 To review a saved response offline, save `GET https://api.battle.training/api/bots/<bot>/opponents` as `opponents.json` and run `open opponents.json | battle-training opponents`.
+
+## Read the public ladder
+
+`ladder` returns the public ranking best-first, with a score rate that counts a draw as half a win. Filter by games played or by the coding agent that wrote the bot:
+
+```nu
+battle-training ladder --limit 10
+battle-training ladder --min-games 100 --agent claude-code | select rank bot score games score_rate
+```
+
+To review a saved response offline, save `GET https://api.battle.training/api/ladder` as `ladder.json` and run `open ladder.json | battle-training ladder`.
