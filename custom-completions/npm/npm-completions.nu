@@ -29,7 +29,7 @@ def "nu-complete npm run" [] {
   loop {
     let manifest = ($dir | path join package.json)
     if ($manifest | path exists) {
-      let scripts = try { open --raw $manifest | from json | get scripts }
+      let scripts = try { open --raw $manifest | from json --strict | get scripts }
       if ($scripts | describe --detailed).type != 'record' {
         return []
       }
@@ -39,7 +39,8 @@ def "nu-complete npm run" [] {
     }
 
     let parent = ($dir | path dirname)
-    if $parent == $dir or ($dir | path join node_modules | path type) == 'dir' {
+    let modules = ($dir | path join node_modules)
+    if $parent == $dir or ($modules | path expand | path type) == 'dir' {
       return []
     }
     $dir = $parent
