@@ -1,18 +1,34 @@
+# Read the current package without invoking pnpm on every keystroke.
+def read-pnpm-manifest [] {
+  let manifest = try {
+    if ('package.json' | path exists) {
+      open --raw package.json | from json --strict
+    } else if ('package.json5' | path exists) {
+      # Nu has no JSON5 parser. Only accept the JSON subset, never a lower-priority manifest.
+      open --raw package.json5 | from json --strict
+    } else if ('package.yaml' | path exists) {
+      open --raw package.yaml | from yaml
+    }
+  }
+  if ($manifest | describe --detailed).type == 'record' { $manifest } else { {} }
+}
 
 export def "nu-complete get scripts" [] {
-  open package.json 
-  | get scripts
-  #| describe record<start: string, build: string, test: string, eject: string>
-  | transpose # to convert the record<start: string, build: string, test: string, eject: string> into a table
-  | rename value description
+  let scripts = (read-pnpm-manifest | get -o scripts)
+  if ($scripts | describe --detailed).type != 'record' { return [] }
+
+  $scripts | transpose value description | where ($it.description | describe) == 'string'
 }
 
 export def "nu-complete get deps" [] {
-  let packagejson = (open ./package.json)
-  let deps = try { $packagejson | get dependencies | columns } catch { [] }
-  let devDeps = try { $packagejson | get devDependencies | columns } catch { [] }
-
-  $deps | append $devDeps
+  let manifest = read-pnpm-manifest
+  [dependencies devDependencies optionalDependencies]
+  | each {|key|
+    let deps = ($manifest | get -o $key)
+    if ($deps | describe --detailed).type == 'record' { $deps | columns }
+  }
+  | flatten
+  | uniq
 }
 
 def "nu-complete pnpm" [] {
@@ -58,7 +74,7 @@ export extern "pnpm run" [
 ]
 
 export extern "pnpm remove" [
-  command?: string@"nu-complete get deps"
+  ...packages: string@"nu-complete get deps"
   --help(-h)                         # Print help information
 ]
 
