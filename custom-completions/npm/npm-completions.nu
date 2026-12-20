@@ -24,10 +24,26 @@ export extern "npm" [
 ]
 
 def "nu-complete npm run" [] {
-  open ./package.json
-  | get scripts
-  | transpose
-  | rename value description
+  # Match npm's local prefix search without running npm on every keystroke.
+  mut dir = $env.PWD
+  loop {
+    let manifest = ($dir | path join package.json)
+    if ($manifest | path exists) {
+      let scripts = try { open --raw $manifest | from json | get scripts }
+      if ($scripts | describe --detailed).type != 'record' {
+        return []
+      }
+      return ($scripts
+        | transpose value description
+        | where ($it.description | describe) == 'string')
+    }
+
+    let parent = ($dir | path dirname)
+    if $parent == $dir or ($dir | path join node_modules | path type) == 'dir' {
+      return []
+    }
+    $dir = $parent
+  }
 }
 
 export extern "npm run" [
