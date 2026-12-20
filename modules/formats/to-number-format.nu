@@ -12,37 +12,24 @@ export def number-format [
         | split row "."
     )
 
-    let whole_part = (
+    let sign = if ($parts.0 | str starts-with '-') { '-' } else { '' }
+    let grouped = (
         $parts.0
+        | str replace -r '^-' ''
         | split chars
         | reverse
-        | reduce -f [] {
-            |it, acc| if ((($it.index + 1) mod 3) == 0) {
-                $acc.item
-                | append $it.item
-                | append $thousands_delim
-            } else {
-                $acc.item
-                | append $it.item
-            }
-        }
+        | chunks 3
+        | each { reverse | str join }
         | reverse
+        | str join $thousands_delim
     )
+    let whole_part = $"($sign)($grouped)"
 
-    let whole_part2 = (
-        if ($whole_part | first) == $thousands_delim {
-            ($whole_part | skip 1)
+    let padded = (
+        if $whole_part_length == 0 {
+            $whole_part
         } else {
             $whole_part
-        }
-        | str join ''
-    )
-
-    let whole_part3 = (
-        if $whole_part_length == 0 {
-            $whole_part2
-        } else {
-            $whole_part2
             | fill -w $whole_part_length -c ' ' -a r
         }
     )
@@ -59,10 +46,10 @@ export def number-format [
         if $decimal_digits == 0 {
             ""
         } else {
-            $".($dec_part)" | fill -w ($decimal_digits + 1) -c '0' -a l
+            $".($dec_part | str substring ..<$decimal_digits)" | fill -w ($decimal_digits + 1) -c '0' -a l
         }
     )
 
-    let out = $"(ansi green)($whole_part3)($dec_part2)(ansi reset)(ansi green_bold)($denom)(ansi reset)"
+    let out = $"(ansi green)($padded)($dec_part2)(ansi reset)(ansi green_bold)($denom)(ansi reset)"
     $out
 }
