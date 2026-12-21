@@ -18,7 +18,7 @@ export def duplicates  [
 # duplicates files recursively finds duplicate files in the current working folder.
 # It uses a heuristic based on duplicate files having the same size.
 export def "duplicates files" [] {
-    do -i {ls **/*} | duplicates size
+    do -i {ls **/*} | where type == file | duplicates size
 }
 
 
