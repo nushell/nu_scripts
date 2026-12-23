@@ -7,6 +7,7 @@
   capital letters to lowercase with space before them and appended doc urls like:
   `someImportantKey` -> `some important key\nhttps://some/documentation`
 - `type` properties are generated from input property values
+- Array schemas include all observed item types and allow repeated items when the input contains duplicates.
 - `minimum` properties are generated for input properties containing `width`/
   `height`/`size` word
 - `default` properties are generated for input properties not starting with
@@ -62,7 +63,7 @@ Output JSON schema:
       "title": "files",
       "description": "files\nhttps://my-doc",
       "type": "array",
-      "uniqueItems": true,
+      "uniqueItems": false,
       "items": {
         "description": "A file\nhttps://my-doc",
         "type": "string"

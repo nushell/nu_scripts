@@ -38,7 +38,7 @@ def to-json-schema [schema: int, url: string, json: string] {
                     end +
                     if .value | type == "array" then
                         {
-                            uniqueItems: true,
+                            uniqueItems: (.value | length == (unique | length)),
                             items: {
                                 description: .key | to_description | to_singular
                             }
@@ -46,7 +46,7 @@ def to-json-schema [schema: int, url: string, json: string] {
                         if .value | length > 0 then
                             {
                                 items: {
-                                    type: .value[0] | type
+                                    type: (.value | map(type) | unique | if length == 1 then .[0] else . end)
                                 }    
                             }
                         else
