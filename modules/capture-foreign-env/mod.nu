@@ -2,7 +2,7 @@
 export def main [
   --shell (-s): string = /bin/sh
   # The shell to run the script in
-  # (has to support '-c' argument and POSIX 'env', 'echo', 'eval' commands)
+  # (has to support '-c' argument and 'env -0', 'printf' and 'eval')
   --arguments (-a): list<string> = []
   # Additional command line arguments to pass to the foreign shell
 ] {
@@ -10,12 +10,12 @@ export def main [
   let env_out = with-env { SCRIPT_TO_SOURCE: $script_contents } {
     ^$shell ...$arguments -c `
     env -0
-    echo -n '<ENV_CAPTURE_EVAL_FENCE>'
-    eval "$SCRIPT_TO_SOURCE"
-    echo -n '<ENV_CAPTURE_EVAL_FENCE>'
+    printf '\000'
+    eval "$SCRIPT_TO_SOURCE" >/dev/null
     env -0 -u _ -u _AST_FEATURES -u SHLVL`
   }
-  | split row '<ENV_CAPTURE_EVAL_FENCE>'
+  # env -0 terminates each entry. A second NUL cannot occur inside a value.
+  | split row $"(char nul)(char nul)"
   | {
     before: ($in | first | str trim --char (char nul) | split row (char nul))
     after: ($in | last | str trim --char (char nul) | split row (char nul))
