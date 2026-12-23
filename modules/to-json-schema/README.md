@@ -1,3 +1,10 @@
+Generate a Draft 4 or Draft 7 schema from a JSON object using only Nushell built-ins.
+
+```nu
+source to-json-schema.nu
+to-json-schema 7 'https://my-doc' '{"files":["a","b"]}' | from json
+```
+
 # Notes
 
 - `title` properties are generated from input property names converting all

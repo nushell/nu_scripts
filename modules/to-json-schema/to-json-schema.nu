@@ -7,73 +7,58 @@ def to-json-schema [schema: int, url: string, json: string] {
         error make { msg: "Documentation url can't be empty." }
     }
 
-    let schema = $"http://json-schema.org/draft-0($schema)/schema"
+    def json-type [value: any] {
+        match ($value | describe --detailed | get type) {
+            nothing => 'null'
+            bool => 'boolean'
+            int | float => 'number'
+            list => 'array'
+            record => 'object'
+            _ => 'string'
+        }
+    }
 
-    $json | jq 'def to_title: . | gsub("(?<x>[A-Z])"; " \(.x)") | ascii_downcase;
-    def to_description: . | to_title + "\n" + $url;
-    
-    def to_singular:
-        if . | test("^[aeiouy]"; "i") then
-            . | sub("^(?<x>.*?)s\n"; "An \(.x)\n")
-        else
-            . | sub("^(?<x>.*?)s\n"; "A \(.x)\n")
-        end;
-    
-    def wrap: {
-        type: "object",
-        properties: with_entries(
-            if .value | type != "object" then
-                {
-                    key,
-                    value: ({
-                        title: .key | to_title,
-                        description: .key | to_description,
-                        type: (.value | type),
-                        
-                    } +
-                    if .key | test("width|height|size") then
-                        { minimum: 0 }
-                    else
-                        {}
-                    end +
-                    if .value | type == "array" then
-                        {
-                            uniqueItems: (.value | length == (unique | length)),
-                            items: {
-                                description: .key | to_description | to_singular
-                            }
-                        } *
-                        if .value | length > 0 then
-                            {
-                                items: {
-                                    type: (.value | map(type) | unique | if length == 1 then .[0] else . end)
-                                }    
-                            }
-                        else
-                            {}
-                        end
-                    else
-                        {}
-                    end +
-                    if .key | test("^([Mm]y|[Ss]ample|[Ee]xample)[A-Z]") then
-                        { examples: [.value] }
-                    else
-                        { default: .value }
-                    end)
+    def properties [data: record, url: string] {
+        if ($data | is-empty) { return {} }
+
+        $data | items {|key, value|
+            let title = ($key | str replace -ra '[A-Z]' { $" ($in | str lowercase)" })
+            let description = $"($title)\n($url)"
+            let type = (json-type $value)
+            mut prop = {title: $title, description: $description, type: $type}
+
+            if $type == 'object' {
+                $prop.properties = (properties $value $url)
+                $prop.additionalProperties = false
+            } else {
+                if $key =~ 'width|height|size' { $prop.minimum = 0 }
+                if $type == 'array' {
+                    let article = if $title =~ '^[aeiouy]' { 'An' } else { 'A' }
+                    let singular = ($title | str replace -r '^(.*)s$' ($article + ' $1'))
+                    mut item = {description: $"($singular)\n($url)"}
+                    let types = ($value | each {|v| json-type $v } | uniq | sort)
+                    if ($types | is-not-empty) {
+                        $item.type = if ($types | length) == 1 { $types.0 } else { $types }
+                    }
+                    # JSON numbers such as 1 and 1.0 compare equal even though uniq distinguishes them.
+                    $prop.uniqueItems = ($value | sort-by {|v| $v } | window 2 | all {|pair| $pair.0 != $pair.1 })
+                    $prop.items = $item
                 }
-            else
-                .value = {
-                    title: .key | to_title,
-                    description: .key | to_description
-                } + (.value | wrap) + {
-                    additionalProperties: false
+                if $key =~ '^([Mm]y|[Ss]ample|[Ee]xample)[A-Z]' {
+                    $prop.examples = [$value]
+                } else {
+                    $prop.default = $value
                 }
-            end)
-        };
-    
+            }
+            {name: $key, schema: $prop}
+        } | transpose --header-row --ignore-titles --as-record
+    }
+
     {
-        "$schema": $schema,
-        title: "config",
-        description: "A config"
-    } + (. | wrap)' --arg url $url --arg schema $schema
+        '$schema': $"http://json-schema.org/draft-0($schema)/schema"
+        title: 'config'
+        description: 'A config'
+        type: 'object'
+        properties: (properties ($json | from json --strict) $url)
+    } | to json
 }
