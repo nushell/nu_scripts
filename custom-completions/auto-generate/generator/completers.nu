@@ -123,7 +123,10 @@ export def nu-word []: string -> string {
     } else if not ($text | str contains "'") {
         $"'($text)'"
     } else {
-        $"r#'($text)'#"
+        # A raw string ends at the first quote with as many `#` after it as it starts with: one more
+        # than any quote of the text has.
+        let hashes = $text | parse --regex "'(?<run>#*)" | get run | sort | last | $"($in)#"
+        $"r($hashes)'($text)'($hashes)"
     }
 }
 

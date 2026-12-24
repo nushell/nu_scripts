@@ -472,8 +472,8 @@ export extern \"tool\" [
     {
         name: "completers: quotes words nushell reads as other types"
         run: {||
-            assert equal (["always" "refs/heads/" "1kb" "0x10" "5sec" "2024-01-01" "a,b" "true"] | each { nu-word }) [
-                "always" "refs/heads/" "'1kb'" "'0x10'" "'5sec'" "'2024-01-01'" "'a,b'" "'true'"
+            assert equal (["always" "refs/heads/" "1kb" "0x10" "5sec" "2024-01-01" "a,b" "true" "it's" "it'#s"] | each { nu-word }) [
+                "always" "refs/heads/" "'1kb'" "'0x10'" "'5sec'" "'2024-01-01'" "'a,b'" "'true'" "r#'it's'#" "r##'it'#s'##"
             ]
         }
     }
