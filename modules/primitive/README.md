@@ -27,9 +27,13 @@ $receipts | primitive reconcile [$result] | select key copies next
 ```
 
 The first row is `ready` with two copies. The second is `missing`.
-To check your own files, pipe a JSON array of saved receipts into
-`primitive reconcile (open runs.json)`. Supply one saved run response per ID,
-in any order. An unrelated response cannot satisfy a missing receipt.
+To check your own files, pipe a JSON array of 1–25 receipts from one
+project into `primitive reconcile (open runs.json)`. Each receipt needs
+`projectId`, `key`, `job`, `versionId` and `id`. A local worker's status
+and output digest alone can't identify the project or version.
+
+Supply one saved run response per ID, in any order. An unrelated response
+cannot satisfy a missing receipt.
 
 ## Check existing Primitive jobs
 
