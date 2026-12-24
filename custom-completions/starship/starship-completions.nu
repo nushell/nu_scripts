@@ -292,8 +292,8 @@ export extern "starship explain" [
 
 # Print the shell function used to execute starship.
 @example "Print the starship integration code for the specified shell" "starship init <bash_elvish_fish_ion_powershell_tcsh_zsh>"
-@example "Append the `starship` integration code to `~/.bashrc`" "starship init <bash> >><bashrc>"
-@example "Append the `starship` integration code to `~/.zshrc`" "starship init <zsh> >><zshrc>"
+@example "Append the `starship` integration code to `~/.bashrc`" "starship init <bash> o>> <bashrc>"
+@example "Append the `starship` integration code to `~/.zshrc`" "starship init <zsh> o>> <zshrc>"
 @example "Display help" "starship init --help"
 @example "Print the starship integration code for the specified shell" "starship init <bash_elvish_fish_ion_powershell_tcsh_zsh_nu_xonsh_cmd>"
 export extern "starship init" [

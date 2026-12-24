@@ -184,7 +184,7 @@ export extern git-cliff [
 # Generate changelog files from Git history
 @at-most-one [--latest --current --unreleased]
 @at-most-one [--body --body-file]
-@example "Generate a changelog from all commits in a Git repository and save it to `CHANGELOG.md`" "git cliff ><CHANGELOG_md>"
+@example "Generate a changelog from all commits in a Git repository and save it to `CHANGELOG.md`" "git cliff o> <CHANGELOG_md>"
 @example "Generate a changelog from commits starting from the latest tag and print it to `stdout`" "git cliff -l"
 @example "Generate a changelog from commits that belong to the current tag (use `git checkout` on a tag before this)" "git cliff --current"
 @example "Generate a changelog from commits that do not belong to a tag" "git cliff -u"

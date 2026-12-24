@@ -509,8 +509,8 @@ export extern "conda env create" [
 ]
 
 # Export a Conda environment's specification
-@example "Export an activated environment" "conda env export > <environment.yml>"
-@example "Export an activated environment, listing only manually installed packages (no dependencies)" "conda env export --from-history > <environment.yml>"
+@example "Export an activated environment" "conda env export o> <environment.yml>"
+@example "Export an activated environment, listing only manually installed packages (no dependencies)" "conda env export --from-history o> <environment.yml>"
 export extern "conda env export" [
     ...conda-target-env
     ...conda-channel-flags
@@ -682,7 +682,7 @@ export extern "conda install" [
 @example "List packages in the named environment" "conda list -n <environment>"
 @example "List packages installed in a given path" "conda list -p <path_to_environment>"
 @example "Filter installed packages using `regex`" "conda list <regex>"
-@example "Save packages for future use" "conda list -e ><path_to_package-list_txt>"
+@example "Save packages for future use" "conda list -e o> <path_to_package-list_txt>"
 @example "List all packages in an environment" "conda list --name <environment_name>"
 export extern "conda list" [
     ...conda-target-env

@@ -360,7 +360,7 @@ export extern "flux build artifact" [
 
 # Build a Flux Kustomization overlay locally including variable substitutions and SOPS/patches
 @example "Build a Kustomization" "flux build kustomization <name> --path <path_to_kustomization>"
-@example "Build a Kustomization and output the manifests to a file" "flux build kustomization <name> --path <path_to_kustomization> ><path_to_manifests_yaml>"
+@example "Build a Kustomization and output the manifests to a file" "flux build kustomization <name> --path <path_to_kustomization> o> <path_to_manifests_yaml>"
 @example "Build a Kustomization and pipe it directly to `kubectl`" "flux build kustomization <name> --path <path_to_kustomization> | kubectl apply -f -"
 export extern "flux build kustomization(ks)" [
   name: string@flux-resources.name(kind: Kustomization) | string # Flux Kustomization resource name
@@ -877,7 +877,7 @@ export extern "flux export image update" [
 
 # Export Flux Kustomization resource(s) as YAML
 @example "Export a Kustomization" "flux export kustomization <kustomization_name>"
-@example "Export all Kustomization resources and save them to a file" "flux export kustomization --all ><path_to_kustomizations_yaml>"
+@example "Export all Kustomization resources and save them to a file" "flux export kustomization --all o> <path_to_kustomizations_yaml>"
 export extern "flux export kustomization(ks)" [
   name?: string@flux-resources.name(kind: Kustomization) | string # Kustomization name (or --all)
   --all # Export all Kustomization resources in the namespace

@@ -652,19 +652,6 @@ type cargo-compile-flags = (
 # --- cargo ----------------------------------------------------------------------------------------
 
 # `cargo --version`, `--list`, and `--explain` stand alone.
-@example "Install a package from <https://crates.io>" "cargo binstall <package>"
-@example "Install a specific version of a package (latest by default)" "cargo binstall <package>@<version>"
-@example "Install a package and disable confirmation prompts" "cargo binstall -y <package>"
-@example "Create a Debian package from a project" "cargo deb"
-@example "Write the `.deb` file to the specified file or directory" "cargo deb -o <path_to_file_or_directory>"
-@example "Compile for the specified Rust target triple" "cargo deb --target <x86_64-unknown-linux-gnu>"
-@example "Select which package to use in a Cargo workspace" "cargo deb -p <package_name>"
-@example "Immediately install the created package" "cargo deb --install"
-@example "Display the MSRVs of dependencies (as specified in their `Cargo.toml`)" "cargo msrv list"
-@example "Find the MSRV of the project by trying to compile it with various toolchains" "cargo msrv find"
-@example "Show the MSRV of the project as specified in `Cargo.toml`" "cargo msrv show"
-@example "Set the MSRV in `Cargo.toml` to a given Rust version" "cargo msrv set <version>"
-@example "Verify whether the MSRV is satisfiable by compiling the project using the specified version of Rust" "cargo msrv verify"
 @example "Build the Rust project in the current directory using the nightly compiler (requires `rustup`)" "cargo +nightly b"
 export extern cargo [
     +<toolchain>: string@cargo-toolchains  # Run with this rustup toolchain
@@ -1330,7 +1317,7 @@ export extern "cargo verify-project" [
 
 # Vendor all dependencies of a project locally.
 @at-most-one [--verbose --quiet]
-@example "Vendor dependencies and configure `cargo` to use the vendored sources in the current project" "cargo vendor <path_to_directory> >.cargo/config.toml"
+@example "Vendor dependencies and configure `cargo` to use the vendored sources in the current project" "cargo vendor <path_to_directory> o> .cargo/config.toml"
 export extern "cargo vendor" [
     path?: directory  # Directory to vendor crates into (default: vendor)
     --no-delete  # Do not delete older crates in the vendor directory

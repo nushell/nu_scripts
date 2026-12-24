@@ -256,7 +256,7 @@ export extern "terraform validate" [
 @example "Specify values for input variables" "terraform plan -var '<name1>=<value1>' -var '<name2>=<value2>'"
 @example "Focus Terraform's attention on only a subset of resources" "terraform plan -target <resource_type_resource_name_instance_index>"
 @example "Output a plan as JSON" "terraform plan -json"
-@example "Write a plan to a specific file" "terraform plan -no-color ><path_to_file>"
+@example "Write a plan to a specific file" "terraform plan -no-color o> <path_to_file>"
 export extern "terraform plan" [
     ...tf-plan-common-flags
     -destroy(--destroy)                    # Create a plan to destroy all managed remote objects
@@ -343,7 +343,7 @@ export extern "terraform get" [
 ]
 
 # Produce a DOT representation of dependencies between Terraform resources
-@example "Generate a graph and render it to a PNG file using GraphViz" "terraform graph | dot -Tpng ><path_to_graph_png>"
+@example "Generate a graph and render it to a PNG file using GraphViz" "terraform graph | dot -Tpng o> <path_to_graph_png>"
 @example "Generate a graph from a saved plan file" "terraform graph -plan=<path_to_tfplan>"
 @example "Generate a graph highlighting dependency cycles" "terraform graph -draw-cycles"
 @example "Generate a graph of a specific type (plan, apply, etc.)" "terraform graph -type=<plan_plan-refresh-only_plan-destroy_apply>"
@@ -470,7 +470,7 @@ export extern "terraform refresh" [
 @example "Show a specific plan file" "terraform show <path_to_file_tfplan>"
 @example "Output in JSON format" "terraform show -json"
 @example "Output a plan file in JSON format" "terraform show -json <path_to_file_tfplan>"
-@example "Write to a file without color codes" "terraform show -no-color ><path_to_file>"
+@example "Write to a file without color codes" "terraform show -no-color o> <path_to_file>"
 export extern "terraform show" [
     -no-color(--no-color)                  # Disable color output
     -json(--json)                          # Render plan or state in machine-readable JSON format

@@ -956,8 +956,8 @@ export extern "go telemetry" [
 @example "Running and Comparing Benchmarks" "go test -bench=. -benchtime=500x ./... # Run each benchmark test for exactly 500 iterations"
 @example "Running and Comparing Benchmarks" "go test -bench=. -count=3 ./... # Repeat each benchmark test 3 times over"
 @example "Running and Comparing Benchmarks" "go test -bench=. -cpu=1,4,8 ./... # Run benchmarks with GOMAXPROCS set to 1, 4 and 8"
-@example "Comparing changes between benchmarks" "go test -run=^$ -bench=. -benchmem ./... > /tmp/old.txt # Measure benchmark before changes"
-@example "Comparing changes between benchmarks" "go test -run=^$ -bench=. -benchmem ./... > /tmp/new.txt # Measure benchmark after changes"
+@example "Comparing changes between benchmarks" "go test -run=^$ -bench=. -benchmem ./... o> /tmp/old.txt # Measure benchmark before changes"
+@example "Comparing changes between benchmarks" "go test -run=^$ -bench=. -benchmem ./... o> /tmp/new.txt # Measure benchmark after changes"
 @example "Trace generation" "go test -run=^$ -bench=^BenchmarkFoo$ -trace=/tmp/trace.out ."
 export extern "go test" [
     ...packages: go-pkg-arg            # Packages to test

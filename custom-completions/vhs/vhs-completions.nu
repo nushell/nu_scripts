@@ -40,8 +40,8 @@ export extern vhs [
 ]
 
 # Record interactive terminal actions into a new `.tape` script on stdout.
-@example "Record inputs to a tape file" "vhs record ><path_to_file_tape>"
-@example "Record inputs to a tape file using a specific shell" "vhs record -s <shell> ><path_to_file_tape>"
+@example "Record inputs to a tape file" "vhs record o> <path_to_file_tape>"
+@example "Record inputs to a tape file using a specific shell" "vhs record -s <shell> o> <path_to_file_tape>"
 export extern "vhs record" [
     --shell(-s): string@$VHS_SHELLS | string  # Shell executable to launch for recording
     --help(-h)                              # Print help information

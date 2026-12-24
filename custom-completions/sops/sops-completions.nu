@@ -95,7 +95,7 @@ type sops-rotate-key-flags = (
 @global [--config]
 @at-most-one [--in-place --output]
 @at-most-one [--unencrypted-suffix --encrypted-suffix --unencrypted-regex --encrypted-regex --unencrypted-comment-regex --encrypted-comment-regex]
-@example "Encrypt a file" "sops -e <path_to_file_json> ><path_to_file_enc_json>"
+@example "Encrypt a file" "sops -e <path_to_file_json> o> <path_to_file_enc_json>"
 @example "Decrypt a file to `stdout`" "sops -d <path_to_file_enc_json>"
 @example "Rotate data keys for a `sops` file" "sops -r <path_to_file_enc_yaml>"
 @example "Change the extension of the file once encrypted" "sops -d --input-type json <path_to_file_enc_json>"

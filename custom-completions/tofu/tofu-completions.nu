@@ -261,7 +261,7 @@ export extern "tofu validate" [
 @example "Specify values for input variables" "tofu plan -var '<name1>=<value1>' -var '<name2>=<value2>'"
 @example "Focus Tofu's attention on only a subset of resources" "tofu plan -target <resource_type_resource_name>"
 @example "Output a plan as JSON" "tofu plan -json"
-@example "Write a plan to a specific file" "tofu plan -no-color ><path_to_file>"
+@example "Write a plan to a specific file" "tofu plan -no-color o> <path_to_file>"
 export extern "tofu plan" [
     ...tofu-plan-common-flags
     -destroy(--destroy)                    # Create a plan to destroy all managed remote objects

@@ -854,7 +854,7 @@ type gh-jq-template-opts = (
 @example "Verify an artifact, requiring it was signed by a specific reusable workflow for enhanced security" "gh at verify <path_to_artifact_bin> -o <organization_name> --signer-workflow <owner>/<repository>/<path_to_workflow_yml>"
 @example "Verify an artifact and output the detailed verification results as JSON for use in policy engines" "gh at verify <path_to_artifact_bin> -o <organization_name> --format json"
 @example "Perform a fully offline verification using a downloaded bundle and a custom trusted root file" "gh at verify <path_to_artifact_bin> -b <path_to_bundle_jsonl> --custom-trusted-root <path_to_trusted_root_jsonl>"
-@example "Save the trusted root of signing certificates to a file for offline verification" "gh at trusted-root ><path_to_trusted_root_jsonl>"
+@example "Save the trusted root of signing certificates to a file for offline verification" "gh at trusted-root o> <path_to_trusted_root_jsonl>"
 @example "Create a codespace in GitHub interactively" "gh cs create"
 @example "List all available codespaces" "gh cs ls"
 @example "Connect to a codespace via SSH interactively" "gh cs ssh"
@@ -889,7 +889,7 @@ type gh-jq-template-opts = (
 @example 'Run the "starfield" screensaver with a specific density and speed' "gh screensaver -s starfield -- --density <500> --speed <10>"
 @example "List available screensavers" "gh screensaver -l"
 @example "Search issues without a certain label (PowerShell)" 'gh --% search issues -- "<search_query> -label:<label_name>"'
-@example "Set a secret from a file for the current repository" "gh <<path_to_file> secret set <name>"
+@example "Set a secret from a file for the current repository" "open --raw <path_to_file> | gh secret set <name>"
 @example "Generate a skyline STL file for the current year and authenticated user" "gh skyline"
 @example "Generate a skyline for a specific user and year" "gh skyline -u <username> -y <year>"
 @example "Generate a skyline for a range of years" "gh skyline -u <username> -y <first_year>-<last_year>"
@@ -2159,8 +2159,8 @@ export extern "gh cache delete" [
 # --- Other command groups -------------------------------------------------------------------------
 
 @example "Print a completion script" "gh completion -s <bash_zsh_fish_powershell>"
-@example "Append the `gh` completion script to `~/.bashrc`" "gh completion -s bash >>~/.bashrc"
-@example "Append the `gh` completion script to `~/.zshrc`" "gh completion -s zsh >>~/.zshrc"
+@example "Append the `gh` completion script to `~/.bashrc`" "gh completion -s bash o>> ~/.bashrc"
+@example "Append the `gh` completion script to `~/.zshrc`" "gh completion -s zsh o>> ~/.zshrc"
 export extern "gh completion" [
     --shell(-s): string@[bash zsh fish powershell]  # Shell type
     --help  # Show help for command

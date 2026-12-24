@@ -8,9 +8,9 @@
 @example "Turn assignments converted with `gron` back into `JSON`" "gron -u <path_to_file_url>"
 @example "Process individual lines of input as separate `JSON` objects" "gron -s <path_to_file_url>"
 @example "Represent processed data as a `JSON` stream" "gron -j <path_to_file_url>"
-@example "Convert a JSON file to gron format (flatten JSON)" "gron input.json > output.gron"
+@example "Convert a JSON file to gron format (flatten JSON)" "gron input.json o> output.gron"
 @example "Search for a specific key/value in a JSON file using grep after flattening" "gron input.json | grep 'specificKey'"
-@example "Convert gron format back to JSON" "gron --ungron < output.gron > output.json"
+@example "Convert gron format back to JSON" "gron --ungron < output.gron o> output.json"
 @example "Use gron to quickly verify structure in a large JSON file" "gron large_input.json | less"
 export extern gron [
     (

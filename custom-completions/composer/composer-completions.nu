@@ -513,7 +513,7 @@ export extern "composer check-platform-reqs" [
 # Audit the installed packages for security advisories and other policies.
 @example "Omit dev dependencies in the audit" "composer audit --no-dev"
 @example "Filter vulnerabilities by output format" "composer audit --format <table_plain_json_summary>"
-@example "Output audit results to a file in JSON format" "composer audit --format json >audit_report.json"
+@example "Output audit results to a file in JSON format" "composer audit --format json o> audit_report.json"
 @example "Verify whether a specific package in your project is affected by security issues" "composer audit <vendor>/<package>"
 export extern "composer audit" [
     --no-dev                                       # Leave out the require-dev packages

@@ -74,7 +74,7 @@ const BAT_NO_PRINTING_AS_TEXT = {
 
 # Information about bat instead of printing files.
 @example "Pretty print the contents of one or more files to `stdout`" "bat <path_to_file1> <path_to_file2>"
-@example "Concatenate several files into the target file" "bat <path_to_file1> <path_to_file2> ><path_to_target_file>"
+@example "Concatenate several files into the target file" "bat <path_to_file1> <path_to_file2> o> <path_to_target_file>"
 @example "Remove decorations and disable paging" "bat -pp <path_to_file>"
 @example "Highlight a specific line or a range of lines with a different background color" "bat -H <10_5_10_10_10_10_5> <path_to_file>"
 @example "Show non-printable characters like space, tab, or newline" "bat -A <path_to_file>"

@@ -155,8 +155,8 @@ type mods-duration = [(amount: int unit: string@$MODS_DURATION_UNITS)+]
 @at-most-one [--settings --show --show-last --delete --delete-older-than --list --continue --continue-last --reset-settings --mcp-list --mcp-list-tools]
 @example "Ask a generic question" 'mods "<write_me_a_poem_about_platypuses>"'
 @example "Open settings in your `$EDITOR`" "mods --settings"
-@example "Ask for comments on your code, in markdown format" 'mods <<path_to_file> -f "<what_are_your_thoughts_on_improving_this_code>"'
-@example "Ask for help with your documentation, in markdown format" 'mods <<README_md> -f "<write_a_new_section_to_this_readme_for_a_feature_that_sends_you_a_free_rabbit_if_you_hit_r>"'
+@example "Ask for comments on your code, in markdown format" 'open --raw <path_to_file> | mods -f "<what_are_your_thoughts_on_improving_this_code>"'
+@example "Ask for help with your documentation, in markdown format" 'open --raw <README_md> | mods -f "<write_a_new_section_to_this_readme_for_a_feature_that_sends_you_a_free_rabbit_if_you_hit_r>"'
 @example "Display help" "mods --help"
 export extern mods [
     --model(-m): string@mods-models.name            # Model ID or alias to query (narrows when --api is set)

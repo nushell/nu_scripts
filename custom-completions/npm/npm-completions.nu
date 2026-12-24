@@ -1420,9 +1420,9 @@ export extern "npm doctor" [
 ]
 
 # Output shell tab-completion script.
-@example "Add completion to the shell profile (Bash)" "npm completion >>~/.bashrc"
-@example "Add completion to the shell profile (Zsh)" "npm completion >>~/.zshrc"
-@example "Write completions script to a specific file" "npm completion ><path_to_file>"
+@example "Add completion to the shell profile (Bash)" "npm completion o>> ~/.bashrc"
+@example "Add completion to the shell profile (Zsh)" "npm completion o>> ~/.zshrc"
+@example "Write completions script to a specific file" "npm completion o> <path_to_file>"
 export extern "npm completion" [
     --help(-h)  # Print usage
 ]

@@ -638,7 +638,7 @@ export extern "pnpm init" [
 
 # Check the installed packages for known security issues.
 @example "Automatically fix vulnerabilities" "pnpm audit fix"
-@example "Generate a security report in JSON format" "pnpm audit --json ><path_to_audit-report_json>"
+@example "Generate a security report in JSON format" "pnpm audit --json o> <path_to_audit-report_json>"
 @example "Audit only dev dependencies" "pnpm audit -D"
 @example "Audit only production dependencies" "pnpm audit -P"
 @example "Exclude optional dependencies from the audit" "pnpm audit --no-optional"

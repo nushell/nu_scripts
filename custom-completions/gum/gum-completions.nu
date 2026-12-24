@@ -1056,7 +1056,7 @@ export extern "gum table" [
 ]
 
 # Prompt for multi-line long-form text in a textarea.
-@example "Interactively prompt for multi-line text and write the input to a file" "gum write ><path_to_file>"
+@example "Interactively prompt for multi-line text and write the input to a file" "gum write o> <path_to_file>"
 export extern "gum write" [
     --help(-h)                                      # Show context-sensitive help
     --width: int                                    # Textarea width in columns (0 for terminal width)

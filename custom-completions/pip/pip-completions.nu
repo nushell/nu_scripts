@@ -410,12 +410,12 @@ export extern "pip uninstall" [
 # Output installed packages in pinned requirements format
 @at-most-one [--path --user]
 @at-most-one [--path --local]
-@example "Write installed packages to the `requirements.txt` file" "pip freeze >requirements.txt"
+@example "Write installed packages to the `requirements.txt` file" "pip freeze o> requirements.txt"
 @example "List installed packages in a virtual environment, excluding globally installed packages" "pip freeze -l"
 @example "List installed packages in the user-site" "pip freeze --user"
 @example "List all packages, including `pip`, `distribute`, `setuptools`, and `wheel` (they are skipped by default)" "pip freeze --all"
-@example "Save installed packages to file" "pip freeze ><requirements_txt>"
-@example "Output and install packages in a requirement file" "pip freeze > requirements.txt"
+@example "Save installed packages to file" "pip freeze o> <requirements_txt>"
+@example "Output and install packages in a requirement file" "pip freeze o> requirements.txt"
 export extern "pip freeze" [
     --requirement(-r)*: path                           # Preserve ordering and comments from an existing requirements file
     --local(-l)                                        # Omit globally installed packages inside virtualenvs with global access
@@ -429,7 +429,7 @@ export extern "pip freeze" [
 # Inspect the Python environment and emit a JSON report
 @at-most-one [--path --user]
 @at-most-one [--path --local]
-@example "Inspect and save output to a file" "pip inspect ><environment_report_json>"
+@example "Inspect and save output to a file" "pip inspect o> <environment_report_json>"
 @example "Inspect only locally installed packages (not global)" "pip inspect --local"
 @example "Inspect only user-installed packages" "pip inspect --user"
 @example "Inspect packages in a specific path" "pip inspect --path <path_to_environment>"

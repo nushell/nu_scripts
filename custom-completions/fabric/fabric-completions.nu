@@ -211,7 +211,7 @@ type fabric-variable = [key: string ":" value: text]
 @requires [--image-size --image-quality --image-compression --image-background] [--image-file]
 @example "Run the setup to configure fabric" "fabric -S"
 @example "List all available patterns" "fabric -l"
-@example "Run a pattern with input from a file" "fabric <<path_to_input_file> -p <pattern_name>"
+@example "Run a pattern with input from a file" "open --raw <path_to_input_file> | fabric -p <pattern_name>"
 @example "Run a pattern on a YouTube video URL" 'fabric -y "<https_www_youtube_com_watch_v_video_id>" -p <pattern_name>'
 @example "Chain patterns together by piping output from one to another" "fabric -p <pattern1> | fabric -p <pattern2>"
 @example "Run a custom user-defined pattern" "fabric -p <custom_pattern_name>"

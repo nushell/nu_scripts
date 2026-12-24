@@ -1642,7 +1642,7 @@ export extern "aws s3 website" [
 @example "Delete a bucket" "aws s3api delete-bucket --bucket <bucket_name>"
 @example "List the objects inside of a bucket and only show each object's key and size" "aws s3api list-objects --bucket <bucket_name> --query '<Contents_Key_Key_Size_Size>}'"
 @example "Apply an Amazon S3 bucket policy to a specified bucket" "aws s3api put-bucket-policy --bucket <bucket_name> --policy file://<path_to_bucket_policy_json>"
-@example "Download the Amazon S3 bucket policy from a specified bucket" "aws s3api get-bucket-policy --bucket <bucket_name> --query Policy --output <json_table_text_yaml_yaml-stream> ><path_to_bucket_policy>"
+@example "Download the Amazon S3 bucket policy from a specified bucket" "aws s3api get-bucket-policy --bucket <bucket_name> --query Policy --output <json_table_text_yaml_yaml-stream> o> <path_to_bucket_policy>"
 export extern "aws s3api" [
     operation?: string@aws-operations.operation(service: s3api)  # The operation to run
     ...parameters: string  # The operation's parameters

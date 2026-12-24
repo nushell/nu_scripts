@@ -78,8 +78,8 @@ def mysql-databases [
 @example "Connect to a database on another host" "mysql -h <database_host> <database_name>"
 @example "Connect to a database through a Unix socket" "mysql -S <path_to_socket_sock>"
 @example "Execute SQL statements in a script file (batch file)" 'mysql -e "source <filename_sql>" <database_name>'
-@example "Restore a database from a backup created with `mysqldump` (user will be prompted for a password)" "mysql <<path_to_backup_sql> -u <user> -p <database_name>"
-@example "Restore all databases from a backup (user will be prompted for a password)" "mysql <<path_to_backup_sql> -u <user> -p"
+@example "Restore a database from a backup created with `mysqldump` (user will be prompted for a password)" "open --raw <path_to_backup_sql> | mysql -u <user> -p <database_name>"
+@example "Restore all databases from a backup (user will be prompted for a password)" "open --raw <path_to_backup_sql> | mysql -u <user> -p"
 @example "Connect to a database" "mysql -h <host> -u <username> -p"
 @example "Restore all databases" "mysql -u <username> -p  < ~/fulldump.sql"
 @example "Create database" 'mysql -u <user> -p -e "create database <database> character set UTF8mb4 collate utf8mb4_bin"'

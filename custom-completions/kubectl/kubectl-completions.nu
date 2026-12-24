@@ -1687,7 +1687,7 @@ export extern "kubectl wait" [
 # Build a kustomization target and print the result.
 @example "Build resources from a specific directory" "kubectl kustomize <path_to_directory>"
 @example "Build resources from a remote URL" "kubectl kustomize <https_github_com_user_repo_path>"
-@example "Build resources and save to a file" "kubectl kustomize <path_to_directory> ><output_yaml>"
+@example "Build resources and save to a file" "kubectl kustomize <path_to_directory> o> <output_yaml>"
 @example "Build resources with load restrictor disabled" "kubectl kustomize --load-restrictor <LoadRestrictionsNone> <path_to_directory>"
 export extern "kubectl kustomize" [
     --output(-o): path                          # Write to this file or directory
@@ -1748,11 +1748,9 @@ export extern "kubectl annotate" [
 
 # Print a shell completion script.
 @example "Print the completion script for Bash, Zsh, fish, or PowerShell" "kubectl completion <bash_zsh_fish_powershell>"
-@example "Append Bash completion script to `~/.bashrc`" "kubectl completion bash >>~/.bashrc"
+@example "Append Bash completion script to `~/.bashrc`" "kubectl completion bash o>> ~/.bashrc"
 @example "Write Zsh completion script to a file in the `fpath`" 'kubectl completion zsh >"${fpath[1]}/_kubectl"'
-@example "Persist fish completions" "kubectl completion fish >~/.config/fish/completions/kubectl.fish"
-@example "Load PowerShell completions into the current shell session" "kubectl completion powershell | Out-String | Invoke-Expression"
-@example "Persist PowerShell completions" "kubectl completion powershell >>$PROFILE"
+@example "Persist fish completions" "kubectl completion fish o> ~/.config/fish/completions/kubectl.fish"
 export extern "kubectl completion" [
     shell: string@[bash zsh fish powershell]  # Shell to print the script for
 ]

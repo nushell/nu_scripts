@@ -152,8 +152,8 @@ type fclones-dedupe-flags = (
 
 # Efficient duplicate file finder and deduplicator.
 @global [--progress --quiet]
-@example "Move the duplicate files in a TXT file to a different directory" "fclones <<path_to_file_txt> move <path_to_target_directory>"
-@example "Simulate soft links in a TXT file without actually linking" "fclones <<path_to_file_txt> link --soft --dry-run 2 >/dev/null"
+@example "Move the duplicate files in a TXT file to a different directory" "open --raw <path_to_file_txt> | fclones move <path_to_target_directory>"
+@example "Simulate soft links in a TXT file without actually linking" "open --raw <path_to_file_txt> | fclones link --soft --dry-run 2 o> /dev/null"
 export extern fclones [
     --progress[=]: string@$FCLONES_PROGRESS      # Control stderr progress reporting
     --quiet(-q)                                     # Suppress progress output
@@ -166,7 +166,7 @@ export extern fclones [
 @at-most-one [--rf-over --rf-under --unique]
 @example "Search for duplicate files in the current directory" "fclones group ."
 @example "Search multiple directories for duplicate files and cache the results" "fclones group --cache <path_to_directory1> <path_to_directory2>"
-@example "Search only the specified directory for duplicate files, skipping subdirectories, and save the results into a file" "fclones group <path_to_directory> --depth 1 ><path_to_file_txt>"
+@example "Search only the specified directory for duplicate files, skipping subdirectories, and save the results into a file" "fclones group <path_to_directory> --depth 1 o> <path_to_file_txt>"
 @example "Delete the newest duplicates from the current directory without storing them in a file" "fclones group . | fclones remove --priority newest"
 @example "Preprocess JPEG files in the current directory by using an external command to strip their EXIF data before matching for duplicates" "fclones group . --name '*.jpg' -i --transform 'exiv2 -d a $IN' --in-place"
 export extern "fclones group" [
