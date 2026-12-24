@@ -87,7 +87,7 @@ def cargo-criterion-benches [
             let bdir = ($m | path dirname) | path join benches
             let autodisc = if ($bdir | path exists) {
                 try {
-                    ls $bdir | where type == file and ($it.name | str ends-with ".rs") | each {|f|
+                    %ls $bdir | where type == file and ($it.name | str ends-with ".rs") | each {|f|
                         let stem = $f.name | path parse | get stem
                         {value: $stem, package: $pkg, description: $"($pkg) · benches/($stem).rs"}
                     }

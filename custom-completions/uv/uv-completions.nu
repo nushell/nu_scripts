@@ -309,7 +309,7 @@ def uv-run-targets [--project: path]: nothing -> table<value: string, descriptio
     let root = uv-find-up (uv-start $project) pyproject.toml | default (uv-start $project)
     let bin = $root | path join .venv bin
     let entries = try {
-        ls $bin
+        %ls $bin
         | where type in [file symlink]
         | get name
         | path basename
@@ -318,7 +318,7 @@ def uv-run-targets [--project: path]: nothing -> table<value: string, descriptio
         | each {|name| {value: $name, description: 'in .venv'} }
     } catch { [] }
     let files = try {
-        ls (('.' | path expand) | path join '*.py' | into glob)
+        %ls (('.' | path expand) | path join '*.py' | into glob)
         | get name
         | path basename
         | each {|name| {value: $name, description: 'Python script'} }

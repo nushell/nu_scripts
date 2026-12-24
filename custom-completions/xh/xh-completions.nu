@@ -98,7 +98,7 @@ const XH_PRINT_PARTS = {
 @refresh 30sec
 def xh-interfaces []: nothing -> list<string> {
     if ('/sys/class/net' | path exists) {
-        ls /sys/class/net | get name | path basename
+        %ls /sys/class/net | get name | path basename
     } else {
         []
     }

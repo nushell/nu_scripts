@@ -29,7 +29,7 @@ def emacs-sockets []: nothing -> table<value: string, description: string> {
     }
     if $dir == "" { return [] }
     try {
-        ls -a $dir
+        %ls -a $dir
         | where { ($in.name | path basename) !~ '^\.' }
         | each {|entry|
             {

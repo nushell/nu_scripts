@@ -172,7 +172,7 @@ def ansible-pb-parse-inv-source [src: string]: nothing -> list<record<value: str
   }
   let ptype = (try { $src | path type } catch { "file" })
   let files = if $ptype == "dir" {
-    try { ls $src | where type == file | get name } catch { [] }
+    try { %ls $src | where type == file | get name } catch { [] }
   } else {
     [$src]
   }
@@ -240,7 +240,7 @@ def ansible-pb-candidate-files [playbooks_param: any, buf: string]: nothing -> l
     $explicit
   } else {
     try {
-      ls
+      %ls
       | where type == file
       | get name
       | each {|f| $f | path basename }

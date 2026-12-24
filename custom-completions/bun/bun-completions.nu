@@ -258,7 +258,7 @@ export def bun-dependencies []: nothing -> table<name: string, version: string, 
 @refresh --watch [node_modules/.bin]
 def bun-bins []: nothing -> table<name: string, description: string> {
     try {
-        ls ($env.PWD | path join "node_modules/.bin")
+        %ls ($env.PWD | path join "node_modules/.bin")
         | each {|entry| {name: ($entry.name | path basename), description: "node_modules/.bin executable"} }
     } catch { [] }
 }

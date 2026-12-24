@@ -103,7 +103,7 @@ export def claude-agents []: nothing -> table<agent: string, description: string
 export def claude-sessions []: nothing -> table<session: string, description: string> {
     let slug = $env.PWD | str replace --all --regex '[^A-Za-z0-9]' '-'
     try {
-        ls (claude-config-dir | path join projects $slug "*.jsonl" | into glob)
+        %ls (claude-config-dir | path join projects $slug "*.jsonl" | into glob)
         | sort-by modified --reverse
         | first 50
         | each {|f| {session: ($f.name | path parse | get stem), description: $"saved ($f.modified | date humanize)"} }

@@ -119,7 +119,7 @@ def rbenv-removable-versions []: nothing -> table<value: string, description: st
     if ($vdir | path exists) {
         let entries = (
             try {
-                ls -s $vdir
+                %ls -s $vdir
                 | where type in [dir symlink]
                 | get name
                 | each {|n| {value: $n, description: $"installed in ($vdir)"} }
@@ -174,7 +174,7 @@ def rbenv-definitions []: nothing -> table<value: string, description: string> {
         if ($dir | path exists) {
             let defs = (
                 try {
-                    ls -s $dir
+                    %ls -s $dir
                     | where type == file
                     | get name
                     | each {|n| {value: $n, description: "ruby-build definition"} }
@@ -197,7 +197,7 @@ def rbenv-shim-commands []: nothing -> table<value: string, description: string>
     if ($shims_dir | path exists) {
         let found = (
             try {
-                ls -s $shims_dir
+                %ls -s $shims_dir
                 | where not ($it.name | str starts-with ".")
                 | get name
                 | each {|n| {value: $n, description: "rbenv shim"} }

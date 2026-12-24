@@ -32,7 +32,7 @@ def trunk-features []: nothing -> table<value: string, description: string> {
 # The crate's examples: those of Cargo.toml and of examples/.
 def trunk-examples []: nothing -> table<value: string, description: string> {
     let declared = trunk-cargo | get -o example | default [] | where { get -o name | is-not-empty } | each {|e| {value: $e.name, description: 'Example'} }
-    let files = if ('examples' | path exists) { ls examples | where type == file and ($it.name | str ends-with .rs) | each {|f| {value: ($f.name | path parse | get stem), description: 'Example'} } } else { [] }
+    let files = if ('examples' | path exists) { %ls examples | where type == file and ($it.name | str ends-with .rs) | each {|f| {value: ($f.name | path parse | get stem), description: 'Example'} } } else { [] }
     $declared ++ $files | uniq-by value
 }
 

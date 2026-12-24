@@ -331,7 +331,7 @@ def meson-tests [-C: string]: nothing -> table<name: string, suite: string, desc
 # Discover subproject names from `subprojects/*.wrap` files and subdirectories.
 def meson-subprojects []: nothing -> table<name: string, description: string> {
     if not ("subprojects" | path exists) { return [] }
-    let entries = (try { ls subprojects } catch { [] })
+    let entries = (try { %ls subprojects } catch { [] })
     mut rows = []
     for e in $entries {
         let base = ($e.name | path basename)

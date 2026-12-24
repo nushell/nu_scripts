@@ -37,7 +37,7 @@ def nnn-bookmarks []: nothing -> table<value: string, description: string> {
     let bm_dir = ((nnn-config-dir) | path join "bookmarks")
     let from_dir = if ($bm_dir | path exists) {
         try {
-            ls -a $bm_dir
+            %ls -a $bm_dir
             | where ($it.name | path basename) not-in ["." ".."]
             | each {|e| {value: ($e.name | path basename), description: $"Bookmark in ($bm_dir)"} }
         } catch { [] }
@@ -52,7 +52,7 @@ def nnn-plugins []: nothing -> table<value: string, description: string> {
     let plug_dir = ((nnn-config-dir) | path join "plugins")
     let installed = if ($plug_dir | path exists) {
         try {
-            ls $plug_dir | each {|e| $e.name | path basename }
+            %ls $plug_dir | each {|e| $e.name | path basename }
         } catch { [] }
     } else {
         []
@@ -83,7 +83,7 @@ def nnn-sessions []: nothing -> table<value: string, description: string> {
         return []
     }
     try {
-        ls -a $ssn_dir
+        %ls -a $ssn_dir
         | each {|e| $e.name | path basename }
         | where $it not-in ["." ".."]
         | each {|name|

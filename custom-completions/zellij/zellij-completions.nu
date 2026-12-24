@@ -324,7 +324,7 @@ def kdl-files-in [dirs: list<path>, builtins: table<value: string, description: 
     let files = $dirs
     | each { path expand }
     | where {|d| $d | path exists }
-    | each {|d| try { ls $d | where name =~ '\.kdl$' and name !~ '\.swap\.kdl$' | get name } catch { [] } }
+    | each {|d| try { %ls $d | where name =~ '\.kdl$' and name !~ '\.swap\.kdl$' | get name } catch { [] } }
     | flatten
     | each {|f| {value: ($f | path basename | str replace --regex '\.kdl$' ''), description: $f} }
     $files ++ ($builtins | where value not-in $files.value)

@@ -111,7 +111,7 @@ def dx-bins []: nothing -> table<value: string, description: string> {
 # The examples of the package.
 def dx-examples []: nothing -> table<value: string, description: string> {
     let declared = dx-cargo | get -o example | default [] | where { get -o name | is-not-empty } | each {|e| {value: $e.name, description: 'Example'} }
-    let files = if ('examples' | path exists) { ls examples | where type == file and ($it.name | str ends-with .rs) | each {|f| {value: ($f.name | path parse | get stem), description: 'Example'} } } else { [] }
+    let files = if ('examples' | path exists) { %ls examples | where type == file and ($it.name | str ends-with .rs) | each {|f| {value: ($f.name | path parse | get stem), description: 'Example'} } } else { [] }
     $declared ++ $files | uniq-by value
 }
 
@@ -142,7 +142,7 @@ def dx-base-paths []: nothing -> table<value: string, description: string> {
 def dx-installed-components []: nothing -> table<value: string, description: string> {
     let dir = dx-config | get -o components.components_dir | default src/components
     if not ($dir | path exists) { return [] }
-    ls $dir | where type == dir | each {|d| {value: ($d.name | path basename), description: $"In ($dir)"} }
+    %ls $dir | where type == dir | each {|d| {value: ($d.name | path basename), description: $"In ($dir)"} }
 }
 
 # The platform to build for

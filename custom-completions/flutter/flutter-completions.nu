@@ -286,7 +286,7 @@ def flutter-flavors []: nothing -> table<flavor: string, description: string> {
     let schemes = [ios macos] | each {|platform|
         let dir = $'($platform)/Runner.xcodeproj/xcshareddata/xcschemes'
         if ($dir | path exists) {
-            ls $dir | get name | where ($it | str ends-with '.xcscheme') | path parse | get stem | where $it != Runner
+            %ls $dir | get name | where ($it | str ends-with '.xcscheme') | path parse | get stem | where $it != Runner
             | each {|n| {flavor: $n, description: $'Xcode scheme ($platform)'} }
         } else { [] }
     }

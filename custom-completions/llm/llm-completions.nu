@@ -79,7 +79,7 @@ def llm-user-dir []: nothing -> path {
 export def llm-templates []: nothing -> table<name: string, description: string> {
     let dir = (llm-user-dir | path join "templates")
     try {
-        ls ($dir | path join "*.yaml" | into glob)
+        %ls ($dir | path join "*.yaml" | into glob)
         | each {|f|
             let stem = ($f.name | path parse | get stem)
             {name: $stem, description: $"Saved template (($f.name | path basename))"}

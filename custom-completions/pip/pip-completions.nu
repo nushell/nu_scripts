@@ -180,7 +180,7 @@ def pip-installed [--python: path, --path: directory]: nothing -> table<name: st
     | uniq
     | each {|sp|
         try {
-            ls $sp
+            %ls $sp
             | where ($it.name | str ends-with ".dist-info")
             | each {|entry|
                 let stem = ($entry.name | path basename | str replace --regex '\.dist-info$' '')

@@ -17,7 +17,7 @@ const LUA_STDLIB_MODULES = [
 # Fast shallow scan (up to 2 package levels) turning .lua/.so/.dll files into dotted module names.
 def lua-scan-root [root: string, desc: string]: nothing -> list<record<value: string, description: string>> {
     if not ($root | path exists) { return [] }
-    let lvl1 = try { ls --short-names $root } catch { return [] }
+    let lvl1 = try { %ls --short-names $root } catch { return [] }
     let top_mods = (
         $lvl1
         | where type == file and name =~ '\.(lua|so|dll)$'
@@ -27,7 +27,7 @@ def lua-scan-root [root: string, desc: string]: nothing -> list<record<value: st
         $lvl1
         | where type == dir and not ($it.name | str starts-with ".")
         | each {|d|
-            let sub = try { ls --short-names ($root | path join $d.name) } catch { [] }
+            let sub = try { %ls --short-names ($root | path join $d.name) } catch { [] }
             $sub
             | where type == file and name =~ '\.(lua|so|dll)$'
             | each {|f|
@@ -44,7 +44,7 @@ def lua-scan-root [root: string, desc: string]: nothing -> list<record<value: st
 # Discover Lua modules from lua_modules/, src/, lib/, the current directory, and standard libraries.
 def lua-modules []: nothing -> table<value: string, description: string> {
     let local_top = try {
-        ls --short-names . | where type == file and name =~ '\.lua$' | each {|e|
+        %ls --short-names . | where type == file and name =~ '\.lua$' | each {|e|
             {value: ($e.name | str replace --regex '\.lua$' ''), description: "Local Lua module"}
         }
     } catch { [] }
@@ -52,14 +52,14 @@ def lua-modules []: nothing -> table<value: string, description: string> {
     let lib_mods = (lua-scan-root "lib" "Project Lua module (lib/)")
     let rock_share = if ("lua_modules/share/lua" | path exists) {
         try {
-            ls --short-names "lua_modules/share/lua" | where type == dir | each {|v|
+            %ls --short-names "lua_modules/share/lua" | where type == dir | each {|v|
                 lua-scan-root $"lua_modules/share/lua/($v.name)" "Installed LuaRocks module (lua_modules/)"
             } | flatten
         } catch { [] }
     } else { [] }
     let rock_lib = if ("lua_modules/lib/lua" | path exists) {
         try {
-            ls --short-names "lua_modules/lib/lua" | where type == dir | each {|v|
+            %ls --short-names "lua_modules/lib/lua" | where type == dir | each {|v|
                 lua-scan-root $"lua_modules/lib/lua/($v.name)" "Installed LuaRocks C module (lua_modules/)"
             } | flatten
         } catch { [] }

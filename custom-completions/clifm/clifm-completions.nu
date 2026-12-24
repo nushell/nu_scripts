@@ -117,7 +117,7 @@ def clifm-color-schemes [--config-dir(-D): directory]: nothing -> table<value: s
     let colors_dir = ((clifm-base-dir $config_dir) | path join "colors")
     let local_schemes = if ($colors_dir | path exists) {
         try {
-            ls $colors_dir
+            %ls $colors_dir
             | each {|e| $e.name | path basename }
             | where ($it | str ends-with ".clifm")
             | each {|n| {value: ($n | str replace --regex '\.clifm$' ''), description: $"User color scheme in ($colors_dir)"} }
@@ -137,7 +137,7 @@ def clifm-profiles [--config-dir(-D): directory]: nothing -> table<value: string
     let prof_dir = ((clifm-base-dir $config_dir) | path join "profiles")
     let local_profs = if ($prof_dir | path exists) {
         try {
-            ls $prof_dir
+            %ls $prof_dir
             | where $it.type == dir
             | each {|e| {value: ($e.name | path basename), description: $"CliFM profile in ($prof_dir)"} }
         } catch { [] }

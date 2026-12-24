@@ -126,7 +126,7 @@ def atac-dir [directory?: directory]: nothing -> path {
 export def atac-collections [--directory(-d): directory]: nothing -> table<name: string, description: string> {
     let dir = (atac-dir $directory)
     try {
-        ls $dir
+        %ls $dir
         | where type == file
         | where ($it.name | str ends-with ".json") or ($it.name | str ends-with ".yaml") or ($it.name | str ends-with ".yml")
         | each {|f|
@@ -143,7 +143,7 @@ export def atac-collections [--directory(-d): directory]: nothing -> table<name:
 export def atac-requests [--directory(-d): directory]: nothing -> table<target: string, description: string> {
     let dir = (atac-dir $directory)
     try {
-        ls $dir
+        %ls $dir
         | where type == file
         | where ($it.name | str ends-with ".json") or ($it.name | str ends-with ".yaml") or ($it.name | str ends-with ".yml")
         | each {|f|
@@ -165,7 +165,7 @@ export def atac-requests [--directory(-d): directory]: nothing -> table<target: 
 export def atac-envs [--directory(-d): directory]: nothing -> table<name: string, description: string> {
     let dir = (atac-dir $directory)
     try {
-        ls -a $dir
+        %ls -a $dir
         | where type == file
         | each {|f| $f.name | path basename }
         | where ($it | str starts-with ".env.")

@@ -87,12 +87,12 @@ def elm-known-packages []: nothing -> table<author: string, pkg: string, descrip
             let elm_home = ($env.ELM_HOME? | default "~/.elm" | path expand)
             let pkgs_root = ($elm_home | path join "0.19.1" "packages")
             if ($pkgs_root | path exists) {
-                ls --short-names $pkgs_root
+                %ls --short-names $pkgs_root
                 | where type == dir
                 | get name
                 | each {|author|
                     let author_dir = ($pkgs_root | path join $author)
-                    ls --short-names $author_dir
+                    %ls --short-names $author_dir
                     | where type == dir
                     | get name
                     | each {|pkg| {author: $author, pkg: $pkg, description: "Cached in ELM_HOME"} }

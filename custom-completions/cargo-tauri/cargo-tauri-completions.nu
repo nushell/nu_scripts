@@ -173,7 +173,7 @@ def cargo-tauri-capabilities []: nothing -> table<value: string, description: st
     let cap_dir = $dir | path join capabilities
     if not ($cap_dir | path exists) { return [] }
     try {
-        ls $cap_dir | where type == file | each {|f|
+        %ls $cap_dir | where type == file | each {|f|
             if ($f.name | str ends-with ".json") or ($f.name | str ends-with ".toml") {
                 let parsed = try { open $f.name } catch { {} }
                 let id = $parsed.identifier? | default ($f.name | path parse | get stem)
@@ -192,7 +192,7 @@ def cargo-tauri-permissions []: nothing -> table<value: string, description: str
     let local_perms = try {
         let pdir = $dir | path join permissions
         if ($pdir | path exists) {
-            ls $pdir | where type == file | each {|f|
+            %ls $pdir | where type == file | each {|f|
                 if ($f.name | str ends-with ".json") or ($f.name | str ends-with ".toml") {
                     let parsed = try { open $f.name } catch { {} }
                     let items = $parsed.permission? | default []
@@ -208,7 +208,7 @@ def cargo-tauri-permissions []: nothing -> table<value: string, description: str
     let cap_perms = try {
         let cdir = $dir | path join capabilities
         if ($cdir | path exists) {
-            ls $cdir | where type == file | each {|f|
+            %ls $cdir | where type == file | each {|f|
                 let parsed = try { open $f.name } catch { {} }
                 ($parsed.permissions? | default []) | each {|p|
                     if (($p | describe) == "string") {

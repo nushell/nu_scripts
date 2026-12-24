@@ -141,7 +141,7 @@ def git-lfs-log-files []: nothing -> table<log: string, description: string> {
         return []
     }
     try {
-        ls ".git/lfs/logs"
+        %ls ".git/lfs/logs"
         | where type == file
         | each {|f| {log: ($f.name | path basename), description: $"($f.size)"} }
     } catch { [] }

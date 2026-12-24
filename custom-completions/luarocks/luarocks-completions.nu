@@ -122,14 +122,14 @@ const LUAROCKS_SUBCOMMANDS = [
 def luarocks-scan-tree [tree_dir: string, label: string]: nothing -> list<record<rock: string, version: string, description: string>> {
     let base = ($tree_dir | path join "lib" "luarocks")
     if not ($base | path exists) { return [] }
-    let ver_dirs = try { ls --short-names $base | where type == dir and name =~ '^rocks-' } catch { return [] }
+    let ver_dirs = try { %ls --short-names $base | where type == dir and name =~ '^rocks-' } catch { return [] }
     $ver_dirs | each {|vd|
         let lua_v = ($vd.name | str replace 'rocks-' '')
         let vpath = ($base | path join $vd.name)
-        let rocks = try { ls --short-names $vpath | where type == dir } catch { [] }
+        let rocks = try { %ls --short-names $vpath | where type == dir } catch { [] }
         $rocks | each {|r|
             let rpath = ($vpath | path join $r.name)
-            let vers = try { ls --short-names $rpath | where type == dir } catch { [] }
+            let vers = try { %ls --short-names $rpath | where type == dir } catch { [] }
             $vers | each {|ver|
                 {rock: $r.name, version: $ver.name, description: $"Installed in ($label) \(Lua ($lua_v))"}
             }
@@ -155,7 +155,7 @@ def luarocks-local-specs []: nothing -> table<value: string, description: string
     let dirs = ["." "rockspec" "rockspecs"]
     $dirs | each {|d|
         if ($d | path exists) {
-            let entries = try { ls --short-names $d | where type == file and name =~ '\.(rockspec|rock)$' } catch { [] }
+            let entries = try { %ls --short-names $d | where type == file and name =~ '\.(rockspec|rock)$' } catch { [] }
             $entries | each {|e|
                 let p = if $d == "." { $e.name } else { $"($d)/($e.name)" }
                 let kind = if ($e.name | str ends-with ".rockspec") { "Local rockspec" } else { "Local rock archive" }
@@ -168,10 +168,10 @@ def luarocks-local-specs []: nothing -> table<value: string, description: string
 # Discover installed Lua modules for `luarocks which`.
 def luarocks-modules []: nothing -> table<value: string, description: string> {
     if not ("lua_modules/share/lua" | path exists) { return [] }
-    let vdirs = try { ls --short-names "lua_modules/share/lua" | where type == dir } catch { return [] }
+    let vdirs = try { %ls --short-names "lua_modules/share/lua" | where type == dir } catch { return [] }
     $vdirs | each {|vd|
         let root = $"lua_modules/share/lua/($vd.name)"
-        let lvl1 = try { ls --short-names $root } catch { [] }
+        let lvl1 = try { %ls --short-names $root } catch { [] }
         let top = (
             $lvl1
             | where type == file and name =~ '\.lua$'
@@ -181,7 +181,7 @@ def luarocks-modules []: nothing -> table<value: string, description: string> {
             $lvl1
             | where type == dir
             | each {|d|
-                let files = try { ls --short-names ($root | path join $d.name) | where type == file and name =~ '\.lua$' } catch { [] }
+                let files = try { %ls --short-names ($root | path join $d.name) | where type == file and name =~ '\.lua$' } catch { [] }
                 $files | each {|f|
                     let stem = ($f.name | str replace --regex '\.lua$' '')
                     let mod = if $stem == "init" { $d.name } else { $"($d.name).($stem)" }

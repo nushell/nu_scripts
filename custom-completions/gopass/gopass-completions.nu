@@ -74,7 +74,7 @@ def gopass-stores []: nothing -> list<string> {
     let xdg = ($env.XDG_DATA_HOME? | default ($nu.home-dir | path join ".local" "share"))
     let stores_dir = ($xdg | path join "gopass" "stores")
     if ($stores_dir | path exists) {
-        try { ls $stores_dir | where type == dir | get name | path basename } catch { ["root"] }
+        try { %ls $stores_dir | where type == dir | get name | path basename } catch { ["root"] }
     } else {
         ["root"]
     }

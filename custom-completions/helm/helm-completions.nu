@@ -192,7 +192,7 @@ def helm-charts [--repository-config: string, --repository-cache: string, buffer
     | where {|p| $p | path exists }
     | append (
       try {
-        ls charts
+        %ls charts
         | where type == dir
         | each {|d|
           let c1 = ($d.name | path join "Chart.yaml")
@@ -263,7 +263,7 @@ def helm-charts [--repository-config: string, --repository-cache: string, buffer
   )
   let from_indices = (
     $cache_dirs | each {|cd|
-      let idx_files = (try { ls $cd | where type == file | get name | where {|n| ($n | path basename) =~ '-index\.ya?ml$' } } catch { [] })
+      let idx_files = (try { %ls $cd | where type == file | get name | where {|n| ($n | path basename) =~ '-index\.ya?ml$' } } catch { [] })
       $idx_files | each {|idx_f|
         let repo_name = (($idx_f | path basename) | str replace -r '-index\.ya?ml$' '')
         try {

@@ -72,7 +72,7 @@ def git-cliff-templates [--templates-dir: directory]: nothing -> table<template:
     let dir = $templates_dir | default ($env.GIT_CLIFF_TEMPLATES_DIR? | default '')
     let custom = if ($dir | is-not-empty) and ($dir | path exists) {
         try {
-            ls $dir
+            %ls $dir
             | where type == file
             | get name
             | where {|p| ($p | path parse | get extension | str lowercase) == 'toml' }

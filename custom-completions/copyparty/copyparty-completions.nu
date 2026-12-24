@@ -127,7 +127,7 @@ const COPYPARTY_DU_WHO = {
 @refresh 30sec
 def copyparty-interfaces []: nothing -> list<string> {
     let nics = if ('/sys/class/net' | path exists) {
-        ls /sys/class/net | get name | path basename
+        %ls /sys/class/net | get name | path basename
     } else {
         []
     }

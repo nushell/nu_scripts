@@ -92,7 +92,7 @@ def cb-clipboards []: nothing -> table<name: string, description: string> {
 
     let tmp_rows = if ($tmp_dir | path exists) {
         try {
-            ls -s $tmp_dir
+            %ls -s $tmp_dir
             | where type == dir
             | each {|d| {name: $d.name, description: "Temporary clipboard"} }
         } catch { [] }
@@ -100,7 +100,7 @@ def cb-clipboards []: nothing -> table<name: string, description: string> {
 
     let persist_rows = if ($persist_dir | path exists) {
         try {
-            ls -s $persist_dir
+            %ls -s $persist_dir
             | where type == dir
             | each {|d| {name: $d.name, description: "Persistent clipboard"} }
         } catch { [] }

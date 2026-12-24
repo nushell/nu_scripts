@@ -92,7 +92,7 @@ def pls-icon-packs []: nothing -> table<name: string, description: string> {
 
     $candidates | each {|root|
         if not ($root | path exists) { return [] }
-        let dirs = try { ls $root | where type == dir } catch { return [] }
+        let dirs = try { %ls $root | where type == dir } catch { return [] }
         $dirs | each {|d|
             let id = ($d.name | path basename)
             let pkg_json = ($d.name | path join "extension" "package.json")

@@ -171,7 +171,7 @@ def cargo-embed-workspace [--manifest-path: string, --work-dir: string]: nothing
             let ex_dir = $dir | path join "examples"
             let ex_rows = if ($ex_dir | path exists) {
                 try {
-                    ls $ex_dir | where type == file and ($it.name | str ends-with ".rs") | each {|e|
+                    %ls $ex_dir | where type == file and ($it.name | str ends-with ".rs") | each {|e|
                         {name: ($e.name | path parse | get stem), kind: example, description: $"Example in ($pkg)"}
                     }
                 } catch { [] }

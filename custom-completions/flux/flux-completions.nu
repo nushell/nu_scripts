@@ -153,7 +153,7 @@ def flux-kube-namespaces [--kubeconfig: string, buffer?: string]: nothing -> tab
 def flux-resources []: nothing -> table<name: string, kind: string, description: string> {
   let yaml_files = (
     try {
-      ls
+      %ls
       | where type == file
       | get name
       | each {|f| $f | path basename }

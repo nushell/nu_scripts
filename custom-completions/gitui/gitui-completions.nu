@@ -11,7 +11,7 @@ def gitui-themes []: nothing -> table<name: string, description: string> {
     } else { '' }
     let found = if ($base != '') and ($base | path exists) {
         try {
-            ls $base
+            %ls $base
             | where type == file and ($it.name | str ends-with '.ron')
             | each {|row|
                 let fname = ($row.name | path basename)

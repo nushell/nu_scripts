@@ -25,7 +25,7 @@ def scoop-global-root []: nothing -> path {
 # The names of the entries of a directory, or none when it doesn't exist.
 def entries-of [dir: path]: nothing -> list<string> {
     if not ($dir | path exists) { return [] }
-    try { ls $dir | get name | path basename } catch { [] }
+    try { %ls $dir | get name | path basename } catch { [] }
 }
 
 # The installed apps, the global ones marked.

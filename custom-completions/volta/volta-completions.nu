@@ -56,7 +56,7 @@ export def volta-tool-versions []: nothing -> table<tool: string, version: strin
         let kind_dir = ($image_dir | path join $kind)
         if ($kind_dir | path exists) {
             try {
-                ls $kind_dir
+                %ls $kind_dir
                 | where type == dir
                 | each {|entry|
                     let ver = ($entry.name | path basename)
@@ -75,7 +75,7 @@ export def volta-packages []: nothing -> table<tool: string, description: string
     let pkg_dir = ((volta-resolve-home) | path join "tools" "user" "packages")
     if not ($pkg_dir | path exists) { return [] }
     try {
-        ls $pkg_dir
+        %ls $pkg_dir
         | where {|e| ($e.name | str ends-with ".json") }
         | each {|entry|
             let data = (try { open $entry.name } catch { {} })
@@ -92,7 +92,7 @@ export def volta-shims []: nothing -> table<name: string, description: string> {
     let bin_dir = ((volta-resolve-home) | path join "bin")
     if not ($bin_dir | path exists) { return [] }
     try {
-        ls $bin_dir
+        %ls $bin_dir
         | each {|entry|
             let n = ($entry.name | path basename)
             {name: $n, description: "Volta toolchain shim"}

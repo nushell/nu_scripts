@@ -98,7 +98,7 @@ def mix-tasks-in [dir: string, description: string]: nothing -> table<value: str
 @refresh --watch [mix.exs mix.lock lib/mix/tasks]
 def mix-project-tasks []: nothing -> table<value: string, description: string> {
     let own = mix-tasks-in lib/mix/tasks "Project task"
-    let deps = try { ls deps | where type == dir | get name } catch { [] }
+    let deps = try { %ls deps | where type == dir | get name } catch { [] }
         | each {|dep| mix-tasks-in ($dep | path join lib mix tasks) $"Task of ($dep | path basename)" }
         | flatten
     let tasks = $own ++ $deps

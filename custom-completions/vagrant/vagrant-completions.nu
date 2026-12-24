@@ -43,7 +43,7 @@ def vagrant-machines []: nothing -> table<machine: string, description: string> 
 
     let from_state = (if (".vagrant/machines" | path exists) {
         try {
-            ls .vagrant/machines
+            %ls .vagrant/machines
             | where type == dir
             | each {|d| {machine: ($d.name | path basename), description: "Provisioned VM (.vagrant/machines)"} }
         } catch { [] }
@@ -115,7 +115,7 @@ def vagrant-boxes []: nothing -> table<box_name: string, description: string> {
     let boxes_dir = (($env.VAGRANT_HOME? | default "~/.vagrant.d") | path expand | path join "boxes")
     let from_home = (if ($boxes_dir | path exists) {
         try {
-            ls $boxes_dir
+            %ls $boxes_dir
             | where type == dir
             | each {|d|
                 let decoded = (($d.name | path basename) | str replace --all "-VAGRANTSLASH-" "/")

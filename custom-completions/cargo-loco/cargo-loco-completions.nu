@@ -131,7 +131,7 @@ def loco-environments []: nothing -> table<value: string, description: string> {
     if $root == null { return [] }
     let dir = $root | path join config
     if not ($dir | path exists) { return [] }
-    ls $dir | where type == file and ($it.name | str ends-with '.yaml')
+    %ls $dir | where type == file and ($it.name | str ends-with '.yaml')
     | each {|f|
             let name = $f.name | path basename | str replace --regex '(\.local)?\.yaml$' ''
             {value: $name, description: ($f.name | path relative-to $root)}
@@ -146,7 +146,7 @@ def loco-tasks []: nothing -> table<value: string, description: string> {
     if $root == null { return [] }
     let dir = $root | path join src tasks
     if not ($dir | path exists) { return [] }
-    ls $dir | where type == file and ($it.name | str ends-with '.rs') and ($it.name | path basename) != mod.rs
+    %ls $dir | where type == file and ($it.name | str ends-with '.rs') and ($it.name | path basename) != mod.rs
     | each {|f|
             let text = try { open --raw $f.name } catch { '' }
             let name = $text | parse --regex 'name:\s*"(?<v>[^"]+)"' | get -o 0.v
@@ -182,7 +182,7 @@ def loco-templates []: nothing -> table<value: string, description: string> {
     if $version == null { return [] }
     let registry = $env.CARGO_HOME? | default ($nu.home-dir | path join .cargo) | path join registry src
     if not ($registry | path exists) { return [] }
-    let templates = ls $registry | get name | each {|r| $r | path join $"loco-gen-($version)" src templates }
+    let templates = %ls $registry | get name | each {|r| $r | path join $"loco-gen-($version)" src templates }
     | where ($it | path exists) | get -o 0
     if $templates == null { return [] }
     glob ($templates | path join '**' '*')

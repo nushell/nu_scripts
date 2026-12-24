@@ -50,7 +50,7 @@ def cargo-update-installed [
 @refresh 1min
 def cargo-update-toolchains []: nothing -> list<string> {
     let dir = $env.RUSTUP_HOME? | default ($nu.home-dir | path join .rustup) | path join toolchains
-    let installed = if ($dir | path exists) { try { ls $dir | get name | path basename } catch { [] } } else { [] }
+    let installed = if ($dir | path exists) { try { %ls $dir | get name | path basename } catch { [] } } else { [] }
     [stable beta nightly] ++ $installed | uniq
 }
 

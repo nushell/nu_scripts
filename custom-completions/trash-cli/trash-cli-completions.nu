@@ -25,7 +25,7 @@ def trash-items [--trash-dir: directory]: nothing -> table<path: string, descrip
         return []
     }
 
-    let files = try { ls $info_dir | where ($it.name | str ends-with ".trashinfo") } catch { return [] }
+    let files = try { %ls $info_dir | where ($it.name | str ends-with ".trashinfo") } catch { return [] }
     $files | each {|f|
         let raw = try { open --raw $f.name } catch { "" }
         if ($raw | is-empty) { return null }

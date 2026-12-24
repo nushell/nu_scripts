@@ -17,7 +17,7 @@ def kubens-kubeconfig-paths []: nothing -> list<string> {
 
 def kubens-yaml-docs [file: string]: nothing -> list<any> {
   try {
-    let info = (ls -D $file | first)
+    let info = (%ls -D $file | first)
     if ($info.size > 262144b) {
       return []
     }

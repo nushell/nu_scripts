@@ -157,7 +157,7 @@ def lla-plugins [--plugins-dir: directory]: nothing -> table<name: string, descr
 
     let from_fs = ($search_dirs | each {|dir|
         if not ($dir | path exists) { return [] }
-        let entries = try { ls $dir } catch { return [] }
+        let entries = try { %ls $dir } catch { return [] }
         $entries | each {|entry|
             let base = ($entry.name | path basename)
             if $entry.type == dir {
@@ -228,7 +228,7 @@ def lla-themes []: nothing -> table<name: string, description: string> {
     let themes_dir = ("~/.config/lla/themes" | path expand)
     let custom = if ($themes_dir | path exists) {
         try {
-            ls $themes_dir
+            %ls $themes_dir
             | where ($it.name | str ends-with ".toml")
             | each {|f| {name: ($f.name | path parse | get stem), description: "Installed theme"} }
         } catch { [] }

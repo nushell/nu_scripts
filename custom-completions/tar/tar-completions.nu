@@ -202,7 +202,7 @@ def tar-members [
 ]: nothing -> table<value: string, description: string> {
     let archive = tar-archive $file $directory
     if $archive == null { return [] }
-    ls $archive | ignore
+    %ls $archive | ignore
     let listed = try { ^tar -tvf $archive | complete } catch { return [] }
     if $listed.exit_code != 0 { return [] }
     let members = $listed.stdout | lines | each {|line| tar-member $line } | compact

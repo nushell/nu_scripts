@@ -110,7 +110,7 @@ def vcpkg-triplets []: nothing -> table<name: string, description: string> {
     }
     for d in $dirs {
         if ($d | path exists) {
-            let files = (try { ls $d } catch { [] })
+            let files = (try { %ls $d } catch { [] })
             for f in $files {
                 let base = ($f.name | path basename)
                 if ($base | str ends-with ".cmake") {
@@ -168,7 +168,7 @@ def vcpkg-catalog []: nothing -> table<port: string, feature: string, descriptio
         []
     }
     for pd in $port_dirs {
-        let entries = (try { ls $pd | first 400 } catch { [] })
+        let entries = (try { %ls $pd | first 400 } catch { [] })
         for e in $entries {
             if $e.type == "dir" {
                 let pname = ($e.name | path basename)

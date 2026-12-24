@@ -30,7 +30,7 @@ const TERMSHARK_DEBUG = {
 @refresh 30sec
 def termshark-interfaces []: nothing -> list<string> {
     let sys_ifaces = if ('/sys/class/net' | path exists) {
-        ls /sys/class/net | get name | path basename
+        %ls /sys/class/net | get name | path basename
     } else {
         []
     }
@@ -44,10 +44,10 @@ def termshark-profiles []: nothing -> list<string> {
     let ws = ($cfg | path join "wireshark" "profiles")
     mut names = ["default"]
     if ($ts | path exists) {
-        $names = ($names | append (ls $ts | where type == dir | get name | path basename))
+        $names = ($names | append (%ls $ts | where type == dir | get name | path basename))
     }
     if ($ws | path exists) {
-        $names = ($names | append (ls $ws | where type == dir | get name | path basename))
+        $names = ($names | append (%ls $ws | where type == dir | get name | path basename))
     }
     $names | uniq
 }

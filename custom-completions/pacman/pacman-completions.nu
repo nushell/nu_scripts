@@ -14,7 +14,7 @@ export def pacman-installed [
     let local = ($dbpath | default /var/lib/pacman | path join local)
     let prefix = $token.text? | default ''
     try {
-        ls $local | where type == dir | get name | path basename
+        %ls $local | where type == dir | get name | path basename
         | where $it starts-with $prefix
         | parse --regex '^(?<value>.+)-(?<description>[^-]+-[^-]+)$'
     } catch { [] }

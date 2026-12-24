@@ -76,7 +76,7 @@ export def tldr-languages []: nothing -> list<string> {
     try {
         let dir = ^tldr --show-paths | complete | get stdout | lines
             | parse --regex '^Pages dir:\s+(?<dir>.+?)\s*$' | get dir.0
-        ls $dir | where type == dir | get name | path basename
+        %ls $dir | where type == dir | get name | path basename
         | where $it starts-with 'pages.' | str replace 'pages.' ''
     } catch { [] }
 }

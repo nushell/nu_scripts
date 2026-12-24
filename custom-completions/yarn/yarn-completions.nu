@@ -43,7 +43,7 @@ def yarn-runnables []: nothing -> table<value: string, description: string> {
 def yarn-binaries []: nothing -> table<value: string, description: string> {
     let live = yarn-ndjson bin --json | each {|b| {value: $b.name, description: $b.source} }
     if ($live | is-not-empty) { return $live }
-    try { ls node_modules/.bin | each {|f| {value: ($f.name | path basename), description: 'node_modules/.bin'} } } catch { [] }
+    try { %ls node_modules/.bin | each {|f| {value: ($f.name | path basename), description: 'node_modules/.bin'} } } catch { [] }
 }
 
 # Dependencies declared in ./package.json, with their semver range and section.

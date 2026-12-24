@@ -63,7 +63,7 @@ const kw_config_sections = [build deploy kworkflow mail notification vm]
 @refresh --watch [arch]
 export def kw-arches []: nothing -> list<string> {
     try {
-        ls arch | where type == dir | get name | path basename
+        %ls arch | where type == dir | get name | path basename
     } catch {
         []
     }

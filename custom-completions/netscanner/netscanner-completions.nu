@@ -3,7 +3,7 @@
 @refresh 30sec
 def netscanner-interfaces []: nothing -> list<string> {
     if ('/sys/class/net' | path exists) {
-        ls /sys/class/net | get name | path basename
+        %ls /sys/class/net | get name | path basename
     } else {
         []
     }

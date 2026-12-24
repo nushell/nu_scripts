@@ -92,7 +92,7 @@ const TRIP_SHELLS = {
 @refresh 30sec
 def trip-interfaces []: nothing -> list<string> {
     if ('/sys/class/net' | path exists) {
-        ls /sys/class/net | get name | path basename
+        %ls /sys/class/net | get name | path basename
     } else {
         []
     }

@@ -92,7 +92,7 @@ def lfk-sessions []: nothing -> list<string> {
     let sess_dir = ($state_dir | path join "sessions")
     if not ($sess_dir | path exists) { return [] }
     try {
-        ls $sess_dir
+        %ls $sess_dir
         | where type == "file"
         | get name
         | each {|f| $f | path parse | get stem }

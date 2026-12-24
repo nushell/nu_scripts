@@ -41,7 +41,7 @@ def haxe-installed-libs []: nothing -> table<lib: string, ver: string, descripti
     try {
         let repo = (haxe-repo-dir)
         if ($repo | is-empty) or not ($repo | path exists) { return [] }
-        ls --short-names $repo
+        %ls --short-names $repo
         | where type == dir
         | get name
         | where {|n| not ($n | str starts-with ".") }
@@ -57,7 +57,7 @@ def haxe-installed-libs []: nothing -> table<lib: string, ver: string, descripti
             } else { [] }
             let ver_rows = (
                 try {
-                    ls --short-names $lib_dir
+                    %ls --short-names $lib_dir
                     | where type == dir
                     | get name
                     | where {|rv| not ($rv | str starts-with ".") }

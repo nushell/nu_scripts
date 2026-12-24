@@ -155,7 +155,7 @@ def conda-envs [
             let envs_dir = ($root | path join "envs")
             let sub_entries = if ($envs_dir | path exists) {
                 try {
-                    ls $envs_dir
+                    %ls $envs_dir
                     | where type in [dir symlink]
                     | get name
                     | where {|d| ($d | path join "conda-meta" | path exists) }
@@ -202,7 +202,7 @@ def conda-installed [
         return []
     }
     try {
-        ls ($target_prefix | path join "conda-meta")
+        %ls ($target_prefix | path join "conda-meta")
         | where ($it.name | str ends-with ".json")
         | each {|entry|
             let stem = ($entry.name | path basename | str replace --regex '\.json$' '')

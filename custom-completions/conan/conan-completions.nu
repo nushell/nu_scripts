@@ -164,7 +164,7 @@ def conan-profiles []: nothing -> table<name: string, description: string> {
     mut rows = [[name description]; [default "Default Conan host/build profile"]]
     for d in $dirs {
         if ($d | path exists) {
-            let entries = (try { ls $d } catch { [] })
+            let entries = (try { %ls $d } catch { [] })
             for e in $entries {
                 if $e.type == "file" {
                     let pname = ($e.name | path basename)

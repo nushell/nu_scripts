@@ -48,7 +48,7 @@ def envio-profiles []: nothing -> table<profile: string, description: string> {
     envio-profile-dirs
     | each {|dir|
         try {
-            ls $dir
+            %ls $dir
             | where type == file
             | each {|f|
                 let parsed = ($f.name | path parse)
@@ -86,7 +86,7 @@ def envio-profile-vars []: nothing -> table<profile: string, key: string, descri
     envio-profile-dirs
     | each {|dir|
         try {
-            ls $dir
+            %ls $dir
             | where type == file
             | each {|f|
                 let parsed = ($f.name | path parse)

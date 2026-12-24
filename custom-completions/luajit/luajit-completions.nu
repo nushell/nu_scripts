@@ -158,7 +158,7 @@ const LUAJIT_BC_OSES = {
 # Shallow scan (up to 2 levels) turning local .lua/.so/.dll files into dotted module names.
 def luajit-scan-root [root: string, desc: string]: nothing -> list<record<value: string, description: string>> {
     if not ($root | path exists) { return [] }
-    let lvl1 = try { ls --short-names $root } catch { return [] }
+    let lvl1 = try { %ls --short-names $root } catch { return [] }
     let top_mods = (
         $lvl1
         | where type == file and name =~ '\.(lua|so|dll)$'
@@ -168,7 +168,7 @@ def luajit-scan-root [root: string, desc: string]: nothing -> list<record<value:
         $lvl1
         | where type == dir and not ($it.name | str starts-with ".")
         | each {|d|
-            let sub = try { ls --short-names ($root | path join $d.name) } catch { [] }
+            let sub = try { %ls --short-names ($root | path join $d.name) } catch { [] }
             $sub
             | where type == file and name =~ '\.(lua|so|dll)$'
             | each {|f|
@@ -185,7 +185,7 @@ def luajit-scan-root [root: string, desc: string]: nothing -> list<record<value:
 # Discover LuaJIT modules from lua_modules/, src/, lib/, the current directory, and built-in libraries.
 def luajit-modules []: nothing -> table<value: string, description: string> {
     let local_top = try {
-        ls --short-names . | where type == file and name =~ '\.lua$' | each {|e|
+        %ls --short-names . | where type == file and name =~ '\.lua$' | each {|e|
             {value: ($e.name | str replace --regex '\.lua$' ''), description: "Local Lua module"}
         }
     } catch { [] }

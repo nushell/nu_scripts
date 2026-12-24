@@ -74,7 +74,7 @@ def gh-extension-names []: nothing -> list<string> {
     }
     let dir = $base | path join extensions
     if not ($dir | path exists) { return [] }
-    ls $dir | where type in [dir symlink] | get name | path basename | where $it starts-with 'gh-' | str replace 'gh-' ''
+    %ls $dir | where type in [dir symlink] | get name | path basename | where $it starts-with 'gh-' | str replace 'gh-' ''
 }
 
 # gh's own top-level command aliases. Its subcommand aliases (`gh pr co`, `gh repo ls`) are
@@ -212,7 +212,7 @@ def gh-issue-templates []: nothing -> table<template: string, description: strin
     if $root == null { return [] }
     let dir = $root | path join .github ISSUE_TEMPLATE
     if not ($dir | path exists) { return [] }
-    ls $dir | where type == 'file' | get name
+    %ls $dir | where type == 'file' | get name
     | where {|f| ($f | path parse | get extension) in [md yml yaml] and ($f | path basename) != 'config.yml' }
     | each {|f|
             let name = try { open --raw $f | lines | where $it =~ '^name:' | get -o 0 } catch { null }

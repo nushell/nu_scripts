@@ -91,7 +91,7 @@ export def fnm-installed [--fnm-dir: string]: nothing -> table<version: string, 
     let versions_dir = ($base | path join "node-versions")
     if not ($versions_dir | path exists) { return [] }
     try {
-        ls $versions_dir
+        %ls $versions_dir
         | where type == dir
         | each {|entry|
             let ver = ($entry.name | path basename)
@@ -106,7 +106,7 @@ export def fnm-aliases [--fnm-dir: string]: nothing -> table<alias: string, desc
     let aliases_dir = ($base | path join "aliases")
     if not ($aliases_dir | path exists) { return [] }
     try {
-        ls -l $aliases_dir
+        %ls -l $aliases_dir
         | each {|entry|
             let name = ($entry.name | path basename)
             let target = ($entry | get -o target | default "")

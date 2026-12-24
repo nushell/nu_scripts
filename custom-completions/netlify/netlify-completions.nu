@@ -108,7 +108,7 @@ def netlify-functions []: nothing -> table<name: string, description: string> {
     let d = ($dir_info | get 0)
     let label = ($dir_info | get 1)
     if ($d | path exists) {
-      let entries = (try { ls $d } catch { [] })
+      let entries = (try { %ls $d } catch { [] })
       for item in $entries {
         let base = ($item.name | path basename)
         if ($base | str starts-with ".") or ($base | str starts-with "_") {

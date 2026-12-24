@@ -500,7 +500,7 @@ export def mise-configured-tools []: nothing -> table<tool: string, description:
     }
     let installs_dir = ((mise-resolve-data-dir) | path join "installs")
     if ($installs_dir | path exists) {
-        let dirs = (try { ls $installs_dir | where type == dir } catch { [] })
+        let dirs = (try { %ls $installs_dir | where type == dir } catch { [] })
         for d in $dirs {
             let t = ($d.name | path basename)
             $out = ($out | append {tool: $t, description: "Installed in mise data directory"})
@@ -515,10 +515,10 @@ export def mise-installed-versions []: nothing -> table<tool: string, version: s
     mut out = []
     let installs_dir = ((mise-resolve-data-dir) | path join "installs")
     if ($installs_dir | path exists) {
-        let tool_dirs = (try { ls $installs_dir | where type == dir } catch { [] })
+        let tool_dirs = (try { %ls $installs_dir | where type == dir } catch { [] })
         for td in $tool_dirs {
             let t = ($td.name | path basename)
-            let ver_entries = (try { ls $td.name } catch { [] })
+            let ver_entries = (try { %ls $td.name } catch { [] })
             for ve in $ver_entries {
                 let v = ($ve.name | path basename)
                 if not ($v | str starts-with ".") {
@@ -556,7 +556,7 @@ export def mise-installed-versions []: nothing -> table<tool: string, version: s
 export def mise-env-names []: nothing -> table<value: string, description: string> {
     mut out = []
     let root = (mise-find-project-root)
-    let tomls = (try { ls $root | where type == file } catch { [] })
+    let tomls = (try { %ls $root | where type == file } catch { [] })
     for f in $tomls {
         let base = ($f.name | path basename)
         # `mise.<ENV>.toml` or `mise.<ENV>.local.toml`, optionally dot-prefixed; plain `mise.toml` has none

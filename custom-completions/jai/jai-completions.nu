@@ -25,7 +25,7 @@ export def jai-plugins []: nothing -> table<name: string, description: string> {
     )
     let discovered = ($search_dirs | each {|dir|
         try {
-            ls $dir
+            %ls $dir
             | each {|entry|
                 let base = ($entry.name | path basename)
                 if $entry.type == dir {

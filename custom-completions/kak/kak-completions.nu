@@ -28,7 +28,7 @@ def kak-sessions []: nothing -> table<value: string, description: string> {
         $"/tmp/kakoune-($env.USER? | default '')"
     }
     try {
-        ls -a $dir
+        %ls -a $dir
         | where { ($in.name | path basename) !~ '^\.' }
         | each {|entry|
             {

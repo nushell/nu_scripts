@@ -226,7 +226,7 @@ def ansible-parse-inventory-source [src: string]: nothing -> list<record<value: 
   }
   let ptype = (try { $src | path type } catch { "file" })
   let files = if $ptype == "dir" {
-    try { ls $src | where type == file | get name } catch { [] }
+    try { %ls $src | where type == file | get name } catch { [] }
   } else {
     [$src]
   }

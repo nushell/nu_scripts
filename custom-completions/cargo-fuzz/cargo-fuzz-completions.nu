@@ -63,7 +63,7 @@ def cargo-fuzz-targets [--fuzz-dir: string]: nothing -> table<value: string, des
         let d = $fdir | path join $sub
         if ($d | path exists) {
             try {
-                ls $d | where type == file and ($it.name | str ends-with ".rs") | each {|f|
+                %ls $d | where type == file and ($it.name | str ends-with ".rs") | each {|f|
                     let stem = $f.name | path parse | get stem
                     {value: $stem, description: $"fuzz target · ($sub)/($stem).rs"}
                 }

@@ -104,7 +104,7 @@ def pipx-venvs [--global]: nothing -> table<name: string, description: string> {
     | where ($it | path exists)
     | each {|root|
         try {
-            ls $root
+            %ls $root
             | where type in [dir symlink]
             | each {|entry|
                 let name = ($entry.name | path basename)

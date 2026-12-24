@@ -129,7 +129,7 @@ def pulumi-stacks []: nothing -> table<value: string, description: string> {
   } else {
     ""
   }
-  let yaml_files = (try { ls | where type == file | get name } catch { [] })
+  let yaml_files = (try { %ls | where type == file | get name } catch { [] })
   $yaml_files
   | each {|f| $f | path basename }
   | where {|b| ($b =~ '^Pulumi\..+\.ya?ml$') and ($b != "Pulumi.yaml") and ($b != "Pulumi.yml") }
@@ -179,7 +179,7 @@ def pulumi-config-keys [--stack: string]: nothing -> table<value: string, descri
     } catch { [] }
   )
 
-  let all_files = (try { ls | where type == file | get name | each {|f| $f | path basename } } catch { [] })
+  let all_files = (try { %ls | where type == file | get name | each {|f| $f | path basename } } catch { [] })
   let stack_files = (
     $all_files
     | where {|b| ($b =~ '^Pulumi\..+\.ya?ml$') and ($b != "Pulumi.yaml") and ($b != "Pulumi.yml") }

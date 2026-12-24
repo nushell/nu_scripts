@@ -132,7 +132,7 @@ def npm-workspaces []: nothing -> table<name: string, description: string> {
 # The executables of ./node_modules/.bin, for `npm exec`.
 @refresh --watch [node_modules/.bin]
 def npm-bins []: nothing -> table<name: string, description: string> {
-    try { ls node_modules/.bin | each {|f| {name: ($f.name | path basename), description: 'node_modules/.bin'} } } catch { [] }
+    try { %ls node_modules/.bin | each {|f| {name: ($f.name | path basename), description: 'node_modules/.bin'} } } catch { [] }
 }
 
 # Top-level fields of ./package.json with a compact preview of each value.

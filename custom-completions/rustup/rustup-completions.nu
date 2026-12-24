@@ -29,7 +29,7 @@ def rustup-home []: nothing -> path {
 # installed or removed, or a new default, as soon as either changes on disk.
 def stamp-rustup-home []: nothing -> nothing {
     let home = rustup-home
-    try { ls ($home | path join toolchains) | ignore } catch { }
+    try { %ls ($home | path join toolchains) | ignore } catch { }
     try { open --raw ($home | path join settings.toml) | ignore } catch { }
 }
 
@@ -68,7 +68,7 @@ def toolchain-dir [toolchain_args: list<string>, ...subdir: string]: nothing -> 
 def toolchain-entries [toolchain_args: list<string>, ...subdir: string]: nothing -> list<string> {
     let dir = toolchain-dir $toolchain_args ...$subdir
     if $dir == null { return [] }
-    ls --short-names $dir | get name | path parse | get stem | uniq
+    %ls --short-names $dir | get name | path parse | get stem | uniq
 }
 
 # ------------------ user-facing data commands ------------------
@@ -198,11 +198,11 @@ def rustup-doc-topics [--toolchain: string]: nothing -> table<value: string, des
     if $html == null { return [] }
     let crates = [std core alloc proc_macro test] | where {|c| ($html | path join $c) | path exists }
     let modules = $crates | each {|crate|
-        ls --short-names ($html | path join $crate) | where type == dir
+        %ls --short-names ($html | path join $crate) | where type == dir
         | each {|dir| {value: $'($crate)::($dir.name)', description: $'module of ($crate)'} }
     } | flatten
     let bare = if 'std' in $crates {
-        ls --short-names ($html | path join std) | where type == file | get name
+        %ls --short-names ($html | path join std) | where type == file | get name
         | parse --regex '^(?<kind>keyword|primitive|macro)\.(?<name>\w+)\.html$'
         | each {|item| {value: $'($item.name)(if $item.kind == macro { "!" } else { "" })', description: $item.kind} }
     } else { [] }

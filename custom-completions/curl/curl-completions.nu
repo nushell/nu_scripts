@@ -464,7 +464,7 @@ def curl-header-values []: nothing -> table<name: string, value: string, descrip
 @refresh 30sec
 def curl-interfaces []: nothing -> table<value: string, description: string> {
     if ('/sys/class/net' | path exists) {
-        ls /sys/class/net | get name | each {|dir|
+        %ls /sys/class/net | get name | each {|dir|
             let state = try { open --raw ($dir | path join operstate) | str trim } catch { '' }
             {value: ($dir | path basename), description: $state}
         }

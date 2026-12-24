@@ -174,7 +174,7 @@ def gem-installed []: nothing -> table<value: string, description: string> {
 
     for dir in ($spec_dirs | uniq) {
         if ($dir | path exists) {
-            let specs = (try { ls -s $dir | where name =~ '\.gemspec$' | get name } catch { [] })
+            let specs = (try { %ls -s $dir | where name =~ '\.gemspec$' | get name } catch { [] })
             for s in $specs {
                 let parsed = ($s | parse --regex '^(?<name>.+?)-(?<ver>\d[0-9A-Za-z._-]*)\.gemspec$')
                 if ($parsed | is-not-empty) {

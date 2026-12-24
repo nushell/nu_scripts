@@ -262,14 +262,14 @@ def nerdctl-namespaces []: nothing -> list<string> {
     mut ns = ["default" "moby" "k8s.io"]
     let data_root = ($env.NERDCTL_DATA_ROOT? | default "/var/lib/nerdctl")
     if ($data_root | path exists) {
-        for sub in (try { ls $data_root | where type == "dir" | get name } catch { [] }) {
-            let children = try { ls $sub | where type == "dir" | get name | each {|p| $p | path basename } } catch { [] }
+        for sub in (try { %ls $data_root | where type == "dir" | get name } catch { [] }) {
+            let children = try { %ls $sub | where type == "dir" | get name | each {|p| $p | path basename } } catch { [] }
             $ns = ($ns | append $children)
         }
     }
     let task_dir = "/run/containerd/io.containerd.runtime.v2.task"
     if ($task_dir | path exists) {
-        let rt_ns = try { ls $task_dir | where type == "dir" | get name | each {|p| $p | path basename } } catch { [] }
+        let rt_ns = try { %ls $task_dir | where type == "dir" | get name | each {|p| $p | path basename } } catch { [] }
         $ns = ($ns | append $rt_ns)
     }
     $ns | uniq

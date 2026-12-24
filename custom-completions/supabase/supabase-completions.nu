@@ -91,7 +91,7 @@ def supabase-function-slugs []: nothing -> table<slug: string, description: stri
   mut rows = []
   let fn_dir = ("supabase" | path join "functions")
   if ($fn_dir | path exists) {
-    let entries = (try { ls $fn_dir | where type == dir } catch { [] })
+    let entries = (try { %ls $fn_dir | where type == dir } catch { [] })
     for item in $entries {
       let slug = ($item.name | path basename)
       if ($slug | str starts-with ".") or ($slug | str starts-with "_") {
@@ -124,7 +124,7 @@ def supabase-migration-versions []: nothing -> table<version: string, descriptio
   if not ($mig_dir | path exists) {
     return []
   }
-  let files = (try { ls $mig_dir | where type == file } catch { [] })
+  let files = (try { %ls $mig_dir | where type == file } catch { [] })
   mut rows = []
   for f in $files {
     let base = ($f.name | path basename)

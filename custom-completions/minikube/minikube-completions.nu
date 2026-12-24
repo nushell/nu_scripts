@@ -153,7 +153,7 @@ def minikube-profiles []: nothing -> table<name: string, description: string> {
   let profiles_dir = ($home | path join "profiles")
   let discovered = if ($profiles_dir | path exists) {
     try {
-      ls $profiles_dir
+      %ls $profiles_dir
       | where type == dir
       | each {|entry|
         let pname = ($entry.name | path basename)

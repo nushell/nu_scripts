@@ -170,7 +170,7 @@ def cargo-metadata [manifest_path?: string]: nothing -> record {
     } catch { {} }
     if ($meta | is-empty) { return {} }
     for file in ($meta.packages.manifest_path ++ [($meta.workspace_root | path join Cargo.lock)]) {
-        try { ls $file | ignore }
+        try { %ls $file | ignore }
     }
     $meta
 }

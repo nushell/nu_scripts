@@ -102,7 +102,7 @@ def espanso-installed-packages [
     if ($pkg_dir | is-empty) or (not ($pkg_dir | path exists)) {
         return []
     }
-    try { ls $pkg_dir } catch { [] }
+    try { %ls $pkg_dir } catch { [] }
     | where type == dir
     | each {|entry|
         let dir_name = ($entry.name | path basename)
@@ -161,7 +161,7 @@ def espanso-edit-targets [
     let match_dir = ($cfg | path join "match")
     if ($match_dir | path exists) {
         let match_files = (
-            try { ls $match_dir } catch { [] }
+            try { %ls $match_dir } catch { [] }
             | where type == file
             | where {|f|
                 let ext = (($f.name | path parse).extension | default "" | str lowercase)
@@ -186,7 +186,7 @@ def espanso-edit-targets [
     let sub_cfg_dir = ($cfg | path join "config")
     if ($sub_cfg_dir | path exists) {
         let cfg_files = (
-            try { ls $sub_cfg_dir } catch { [] }
+            try { %ls $sub_cfg_dir } catch { [] }
             | where type == file
             | where {|f|
                 let ext = (($f.name | path parse).extension | default "" | str lowercase)

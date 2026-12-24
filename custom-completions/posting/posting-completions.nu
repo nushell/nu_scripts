@@ -60,7 +60,7 @@ def posting-data-dir []: nothing -> path {
 @refresh 5sec
 export def posting-themes []: nothing -> table<name: string, description: string> {
     let custom = try {
-        ls (posting-data-dir | path join "themes")
+        %ls (posting-data-dir | path join "themes")
         | where type == file
         | where ($it.name | str ends-with ".yaml") or ($it.name | str ends-with ".yml")
         | each {|f|

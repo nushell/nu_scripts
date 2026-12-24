@@ -59,7 +59,7 @@ def galaxy-roles []: nothing -> table<value: string, description: string> {
   )
   let from_dir = if ("roles" | path exists) {
     try {
-      ls roles
+      %ls roles
       | where type == dir
       | each {|d|
         let rname = ($d.name | path basename)

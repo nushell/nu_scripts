@@ -26,7 +26,7 @@ export def choosenim-installed []: nothing -> table<name: string, description: s
         )
         let tc_dir = ([$base "toolchains"] | path join)
         if not ($tc_dir | path exists) { return [] }
-        ls $tc_dir
+        %ls $tc_dir
         | where type == dir
         | get name
         | path basename

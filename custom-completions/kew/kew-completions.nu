@@ -13,7 +13,7 @@ def kew-user-themes []: nothing -> list<string> {
     let config_root = ($env.XDG_CONFIG_HOME? | default ($nu.home-dir? | default "~" | path expand | path join ".config"))
     let themes_dir = ($config_root | path join "kew" "themes")
     try {
-        ls $themes_dir
+        %ls $themes_dir
         | where type == file and ($it.name | str ends-with ".theme")
         | get name
         | path basename

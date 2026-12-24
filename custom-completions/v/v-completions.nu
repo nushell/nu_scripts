@@ -166,7 +166,7 @@ export def v-mod-packages []: nothing -> table<value: string, description: strin
 export def v-targets []: nothing -> table<value: string, description: string> {
     mut rows = [{value: ".", description: "Current V project directory"}]
     let entries = (try {
-        ls | where {|e|
+        %ls | where {|e|
             ($e.type == dir and not ($e.name | str starts-with ".")) or ($e.name | str ends-with ".v") or ($e.name | str ends-with ".vsh")
         }
         | each {|e|

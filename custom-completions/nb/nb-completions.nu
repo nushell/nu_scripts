@@ -87,7 +87,7 @@ def nb-dir []: nothing -> path {
 export def nb-notebooks []: nothing -> table<name: string, description: string> {
     let root = (nb-dir)
     try {
-        ls $root
+        %ls $root
         | where type == dir
         | each {|d| $d.name | path basename }
         | where not ($it | str starts-with ".")
@@ -106,7 +106,7 @@ export def nb-selectors []: nothing -> table<selector: string, description: stri
             let nb_path = ($root | path join $nb.name)
             let prefix_row = [{selector: $"($nb.name):", description: $"Notebook ($nb.name)"}]
             let files = (try {
-                ls $nb_path
+                %ls $nb_path
                 | where type == file
                 | each {|f| $f.name | path basename }
                 | where not ($it | str starts-with ".")
@@ -134,7 +134,7 @@ export def nb-selectors []: nothing -> table<selector: string, description: stri
 export def nb-plugins []: nothing -> table<name: string, description: string> {
     let pdir = (nb-dir | path join ".plugins")
     try {
-        ls $pdir
+        %ls $pdir
         | where type == file
         | each {|f|
             let base = ($f.name | path basename)

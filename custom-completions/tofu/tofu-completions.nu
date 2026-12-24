@@ -128,7 +128,7 @@ def tofu-workspaces []: nothing -> table<ws_name: string, description: string> {
     } else { [] })
     let dirs = (if ("terraform.tfstate.d" | path exists) {
         try {
-            ls terraform.tfstate.d
+            %ls terraform.tfstate.d
             | where type == dir
             | each {|d| {ws_name: ($d.name | path basename), description: "Local state workspace"} }
         } catch { [] }

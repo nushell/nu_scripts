@@ -133,7 +133,7 @@ def fabric-config-dir []: nothing -> path {
 export def fabric-patterns []: nothing -> table<name: string, description: string> {
     let dir = (fabric-config-dir | path join "patterns")
     try {
-        ls $dir
+        %ls $dir
         | where type == dir
         | each {|d|
             let name = ($d.name | path basename)
@@ -147,7 +147,7 @@ export def fabric-patterns []: nothing -> table<name: string, description: strin
 export def fabric-contexts []: nothing -> table<name: string, description: string> {
     let dir = (fabric-config-dir | path join "contexts")
     try {
-        ls $dir
+        %ls $dir
         | where type == file
         | each {|f|
             let base = ($f.name | path basename)
@@ -162,7 +162,7 @@ export def fabric-contexts []: nothing -> table<name: string, description: strin
 export def fabric-sessions []: nothing -> table<name: string, description: string> {
     let dir = (fabric-config-dir | path join "sessions")
     try {
-        ls $dir
+        %ls $dir
         | where type == file
         | each {|f|
             let base = ($f.name | path basename)
@@ -176,7 +176,7 @@ export def fabric-sessions []: nothing -> table<name: string, description: strin
 @refresh 5sec
 export def fabric-strategies []: nothing -> table<name: string, description: string> {
     let custom = try {
-        ls (fabric-config-dir | path join "strategies")
+        %ls (fabric-config-dir | path join "strategies")
         | where type == file
         | each {|f|
             let stem = ($f.name | path parse | get stem)
@@ -191,7 +191,7 @@ export def fabric-strategies []: nothing -> table<name: string, description: str
 export def fabric-extensions []: nothing -> table<name: string, description: string> {
     let dir = (fabric-config-dir | path join "extensions")
     try {
-        ls $dir
+        %ls $dir
         | each {|f|
             let stem = ($f.name | path parse | get stem)
             {name: $stem, description: "Registered Fabric extension"}

@@ -44,7 +44,7 @@ export def winget-uninstall-package-name [] {
 def winget-cached-packages [] {
     let dir = ($env.TMP? | default $env.TEMP?)
     let path = if $dir != null { $dir | path join winget-packages.csv }
-    if $path != null and ($path | path exists) and (((date now) - (ls $path | first | get modified)) < 1day) {
+    if $path != null and ($path | path exists) and (((date now) - (%ls $path | first | get modified)) < 1day) {
         open $path
     } else {
         # Chinese characters break parsing; keep only the well-formed `winget` source rows

@@ -234,7 +234,7 @@ export def ssh-identities [
     | uniq
     | where {|file| $file | path exists }
     | each {|file|
-        let mode = try { ls -l $file | get 0.mode } catch { '' }
+        let mode = try { %ls -l $file | get 0.mode } catch { '' }
         let open_to_others = ($mode | str substring 3..) =~ '[rwx]'
         let kind = try { open --raw $"($file).pub" | split row ' ' | first } catch { 'private key' }
         {

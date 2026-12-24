@@ -499,7 +499,7 @@ export def go-packages []: nothing -> table<value: string, description: string> 
         {value: "tool", description: "All tools defined by tool directives in go.mod (Go 1.24+)"}
     ]
     let subdirs = (try {
-        ls | where type == dir | get name
+        %ls | where type == dir | get name
         | where {|d| not ($d | str starts-with ".") and $d != "vendor" and $d != "testdata" }
         | each {|d| {value: $"./($d)/...", description: $"Packages under ./($d)"} }
     } catch { [] })

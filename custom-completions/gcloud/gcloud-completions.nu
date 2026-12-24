@@ -214,7 +214,7 @@ def gcloud-configs []: nothing -> table<configuration: string, project: string, 
   let cfg_dir = ($dir | path join "configurations")
   mut rows = []
   if ($cfg_dir | path exists) {
-    let files = (try { ls $cfg_dir | where type == file | get name } catch { [] })
+    let files = (try { %ls $cfg_dir | where type == file | get name } catch { [] })
     for f in $files {
       let base = ($f | path basename)
       if ($base | str starts-with "config_") {
