@@ -923,7 +923,7 @@ export extern "docker container" [--help]
 @at-most-one [--rm --restart]
 export extern "docker container run" [
     image: docker-image-ref  # Image to create the container from
-    ...command: string@command  # Command and arguments to run inside the container
+    ...command: string@(remote image)  # Command and arguments to run inside the container
     --detach(-d)  # Run container in background and print container ID
     --detach-keys: string  # Override the key sequence for detaching a container
     --sig-proxy  # Proxy received signals to the process
@@ -934,14 +934,14 @@ export extern "docker container run" [
 @at-most-one [--rm --restart]
 export extern "docker container create" [
     image: docker-image-ref  # Image to create the container from
-    ...command: string@command  # Command and arguments for the container
+    ...command: string@(remote image)  # Command and arguments for the container
     ...docker-container-create-flags
 ]
 
 # Execute a command in a running container
 export extern "docker container exec" [
     container: string@docker-container-list.name(state: running)  # Running container
-    ...command: string@command  # Command and arguments to execute
+    ...command: string@(remote container)  # Command and arguments to execute
     --detach(-d)  # Run command in the background
     --detach-keys: string  # Override the key sequence for detaching
     --env(-e)*: docker-env  # Set environment variables
@@ -1987,7 +1987,7 @@ export extern "docker service" [--help]
 @example "Create a new service" "docker service create --name <service_name> <image>:<tag>"
 export extern "docker service create" [
     image: docker-image-ref  # Service container image
-    ...command: string@command  # Command and arguments for service tasks
+    ...command: string@(remote image)  # Command and arguments for service tasks
     --config*: string@docker-config-list.name  # Swarm configs to expose to the service
     --constraint*: string  # Placement constraints (e.g. node.role==worker)
     --container-label*: docker-kv  # Labels applied to service containers
@@ -2804,7 +2804,7 @@ export extern "docker compose events" [
 # Execute a command in a running service container
 export extern "docker compose exec" [
     service: string@docker-compose-services.service  # Target service
-    ...command: string@command  # Command and arguments to execute
+    ...command: string@(remote service)  # Command and arguments to execute
     --detach(-d)  # Run command in the background
     --env(-e)*: docker-env  # Set environment variables
     --index: int  # Container index if the service has multiple replicas
@@ -2969,7 +2969,7 @@ export extern "docker compose rm" [
 # Run a one-off command on a service
 export extern "docker compose run" [
     service: string@docker-compose-services.service  # Target service
-    ...command: string@command  # Command and arguments to run
+    ...command: string@(remote service)  # Command and arguments to run
     --build  # Build image before starting container
     --cap-add*: list<string@$DOCKER_CAPABILITIES>  # Add Linux capabilities
     --cap-drop*: list<string@$DOCKER_CAPABILITIES>  # Drop Linux capabilities

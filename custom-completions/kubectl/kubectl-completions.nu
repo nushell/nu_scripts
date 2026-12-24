@@ -553,7 +553,7 @@ export extern "kubectl create deployment(deploy)" [
     ...kubectl-flags-2
     name: string                           # Name of the deployment
     --                                          # Command and arguments follow
-    ...command: string@command                  # Command of the container
+    ...command: string@(remote name)            # Command of the container
 ]
 
 # Create a namespace.
@@ -650,7 +650,7 @@ export extern "kubectl create job" [
     ...kubectl-flags-2
     name: string                           # Name of the job
     --                                          # Command and arguments follow
-    ...command: string@command                  # Command of the container
+    ...command: string@(remote name)            # Command of the container
 ]
 
 # Create a cron job.
@@ -661,7 +661,7 @@ export extern "kubectl create cronjob(cj)" [
     ...kubectl-flags-2
     name: string                           # Name of the cron job
     --                                          # Command and arguments follow
-    ...command: string@command                  # Command of the container
+    ...command: string@(remote name)            # Command of the container
 ]
 
 # Create an ingress.
@@ -825,7 +825,7 @@ export extern "kubectl run" [
     --field-manager: string                    # Name of the field manager
     name: string                               # Name of the pod
     --                                              # Command or arguments follow
-    ...command: string@command                      # Command (with --command) or arguments of the container
+    ...command: string@(remote name)                # Command (with --command) or arguments of the container
 ]
 
 # Change fields of objects.
@@ -1375,7 +1375,7 @@ export extern "kubectl exec" [
     --filename(-f)*: path                       # File of the pod to run in
     object: [((kind: string@$kubectl_pod_kinds "/" name: string@kubectl-names) | pod: string@kubectl-pods)]  # Pod, or TYPE/NAME of a workload
     --                                          # The command follows
-    ...command: string@command                  # Command to run in the container
+    ...command: string@(remote object)          # Command to run in the container
 ]
 
 # Forward local ports to a pod.
@@ -1499,7 +1499,7 @@ export extern "kubectl debug" [
     --output(-o): kubectl-output                   # Output format
     object: [((kind: string@$kubectl_pod_kinds "/" name: string@kubectl-names) | pod: string@kubectl-pods)]  # Pod, node/NAME, or TYPE/NAME of a workload
     --                                             # The command follows
-    ...command: string@command                     # Command of the debug container
+    ...command: string@(remote object)             # Command of the debug container
 ]
 
 # List events.

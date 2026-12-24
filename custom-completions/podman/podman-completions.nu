@@ -1012,7 +1012,7 @@ export extern "podman container" [--help(-h)]
 @at-most-one [--detach --attach]
 export extern "podman container run" [
     image: podman-image-ref  # Image to create the container from
-    ...command: string@command  # Command and arguments to run inside the container
+    ...command: string@(remote image)  # Command and arguments to run inside the container
     --detach(-d)  # Run container in background and print container ID
     --detach-keys: string  # Key sequence for detaching a container
     --rmi  # Remove image after exit unless used by other containers (implies --rm)
@@ -1024,7 +1024,7 @@ export extern "podman container run" [
 @at-most-one [--rm --restart]
 export extern "podman container create" [
     image: podman-image-ref  # Image to create the container from
-    ...command: string@command  # Command and arguments for the container
+    ...command: string@(remote image)  # Command and arguments for the container
     --init-ctr: string@[always once]  # Make this a pod init container
     ...podman-container-create-flags
 ]
@@ -1032,7 +1032,7 @@ export extern "podman container create" [
 # Run a command in a running container
 export extern "podman container exec" [
     container: string@podman-container-list.name(state: running)  # Running container
-    ...command: string@command  # Command and arguments to execute
+    ...command: string@(remote container)  # Command and arguments to execute
     --cidfile: path  # Read the container ID from this file
     --detach(-d)  # Run the exec session in the background
     --detach-keys: string  # Key sequence for detaching
@@ -2278,7 +2278,7 @@ export extern "podman machine set" [
 @example "Connect to a running machine via SSH" "podman machine ssh <name>"
 export extern "podman machine ssh" [
     machine?: string@podman-machine-list.name(running: true)  # Running virtual machine
-    ...command: string@command  # Command to run inside the VM
+    ...command: string@(remote machine)  # Command to run inside the VM
     --username: string  # Username to use when connecting via SSH
     --help(-h)  # Print usage
 ]
@@ -3157,7 +3157,7 @@ export extern "podman compose events" [
 # Run a command in a running service container
 export extern "podman compose exec" [
     service: string@podman-compose-services.service  # Target service
-    ...command: string@command  # Command and arguments to execute
+    ...command: string@(remote service)  # Command and arguments to execute
     --detach(-d)  # Run command in the background
     --env(-e)*: podman-env  # Set environment variables
     --index: int  # Container index if multiple replicas
@@ -3296,7 +3296,7 @@ export extern "podman compose rm" [
 # Run a one-off command in a new service container
 export extern "podman compose run" [
     service: string@podman-compose-services.service  # Target service
-    ...command: string@command  # Command and arguments to run
+    ...command: string@(remote service)  # Command and arguments to run
     --build  # Build image before starting container
     --cap-add*: list<string@$PODMAN_CAPABILITIES>  # Add Linux capabilities
     --cap-drop*: list<string@$PODMAN_CAPABILITIES>  # Drop Linux capabilities

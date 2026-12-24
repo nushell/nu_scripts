@@ -111,8 +111,8 @@ type nu-plugin-arg = path | ["[" text "]"]
 export extern nu [
     --help(-h)                                          # Show CLI help message and exit
     --version(-v)                                       # Print Nushell version and exit
-    --commands(-c): string                              # Run the given Nushell commands and exit
-    --execute(-e): string                               # Run the given commands and enter an interactive shell
+    --commands(-c): string@(script nu)                  # Run the given Nushell commands and exit
+    --execute(-e): string@(script nu)                   # Run the given commands and enter an interactive shell
     --include-path(-I): nu-include-path                 # Set NU_LIB_DIRS search paths (colon- or semicolon-separated)
     --interactive(-i)                                   # Start as an interactive shell
     --login(-l)                                         # Start as a login shell

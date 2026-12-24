@@ -38,6 +38,29 @@ const SQLITE_THREADSAFE = {
     "2": "Multi-thread mode (SQLITE_CONFIG_MULTITHREAD)"
 }
 
+# What a statement or a dot-command begins with.
+const SQLITE_STATEMENTS = {options: {case_sensitive: false}, completions: {
+    ".tables": "List the tables and views"
+    ".schema": "Show the CREATE statements"
+    ".indexes": "List the indexes"
+    ".databases": "List the attached databases"
+    ".dump": "Write the database out as SQL"
+    ".import": "Read a file into a table"
+    ".read": "Run the SQL of a file"
+    ".backup": "Back the database up to a file"
+    "select": "Read rows"
+    "insert into": "Add rows"
+    "update": "Change rows"
+    "delete from": "Remove rows"
+    "create table": "Make a table"
+    "create index": "Make an index"
+    "alter table": "Change a table"
+    "drop table": "Remove a table"
+    "explain query plan": "Show how a query is run"
+    "pragma": "Read or set a setting of the database"
+    "vacuum": "Rebuild the file without its free pages"
+}}
+
 const SQLITE_VFS = {
     unix: "Standard POSIX advisory-locking VFS"
     "unix-dotfile": "POSIX VFS using dotfile locking"
@@ -224,7 +247,7 @@ export extern sqlite3 [
     ...sqlite-engine-flags
     ...sqlite-query-flags
     database?: sqlite-db # Database file, ':memory:', or 'file:...' URI
-    ...sql: string # SQL statements, dot-commands, or SQL script files
+    ...sql: string@$SQLITE_STATEMENTS # SQL statements or dot-commands
 ]
 
 # SQLite Archive (`sqlar` / ZIP) management mode (`-A` / `--A`).

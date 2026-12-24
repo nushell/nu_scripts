@@ -419,7 +419,7 @@ export extern "nomad alloc exec" [
     -job(--job)                                # Select a random running allocation belonging to given job ID
     -task(--task): nomad-task                  # Target task name when allocation has multiple tasks
     alloc_or_job: nomad-job                    # Allocation ID prefix (or job ID when -job is set)
-    ...command: string@command                 # Command and arguments to execute inside the task
+    ...command: string@(remote alloc_or_job)   # Command and arguments to execute inside the task
 ]
 
 # Browse or read files inside an allocation's directory on the client node

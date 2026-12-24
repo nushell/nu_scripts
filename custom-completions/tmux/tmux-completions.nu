@@ -1582,7 +1582,7 @@ export extern "tmux new-session(new)" [
     -t: tmux-target-session     # Group the session with this session
     -x: tmux-size               # Width (with -d)
     -y: tmux-size               # Height (with -d)
-    ...command: string@command  # Shell command of the first window
+    ...command: string@(script sh)  # Shell command of the first window
 ]
 
 # Destroy one or more sessions.
@@ -1704,7 +1704,7 @@ export extern "tmux new-window(neww)" [
     -P                          # Print information about the new window
     -S                          # Select the window if one with this name exists
     -t: tmux-target-window      # Where to create the window
-    ...command: string@command  # Shell command to run
+    ...command: string@(script sh)  # Shell command to run
 ]
 
 # Destroy one or more windows.
@@ -1835,7 +1835,7 @@ export extern "tmux respawn-window(respawnw)" [
     -e*: tmux-env               # Set an environment variable (VAR=value)
     -k                          # Kill the running command first
     -t: tmux-target-window      # Window
-    ...command: string@command  # Shell command to run
+    ...command: string@(script sh)  # Shell command to run
 ]
 
 # Search windows by content, name, or title.
@@ -1904,7 +1904,7 @@ export extern "tmux split-window(splitw split-pane splitp)" [
     -t: tmux-target-pane                # Pane to split
     -W                                  # Wait for command exit status
     -Z                                  # Zoom the new pane
-    ...command: string@command          # Shell command to run
+    ...command: string@(script sh)      # Shell command to run
 ]
 
 # Create a new floating pane.
@@ -1946,7 +1946,7 @@ export extern "tmux new-pane(newp)" [
     -Y: tmux-size                       # Vertical offset or percentage
     -y: tmux-size                       # Floating pane height
     -Z                                  # Zoom new pane
-    ...command: string@command          # Shell command to execute
+    ...command: string@(script sh)      # Shell command to execute
 ]
 
 # Select or configure a pane.
@@ -2103,7 +2103,7 @@ export extern "tmux respawn-pane(respawnp)" [
     -e*: tmux-env               # Set an environment variable (VAR=value)
     -k                          # Kill the running command first
     -t: tmux-target-pane        # Pane
-    ...command: string@command  # Shell command to run
+    ...command: string@(script sh)  # Shell command to run
 ]
 
 # Pipe pane input or output to a shell command.
@@ -2344,7 +2344,7 @@ export extern "tmux display-popup(popup)" [
     -w: tmux-size                        # Width
     -x: tmux-popup-x                     # Horizontal position (or a number)
     -y: tmux-popup-y                     # Vertical position (or a number)
-    ...command: string@command           # Shell command to run in the popup
+    ...command: string@(script sh)       # Shell command to run in the popup
 ]
 
 # Display an interactive menu.

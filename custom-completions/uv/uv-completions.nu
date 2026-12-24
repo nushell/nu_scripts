@@ -1138,31 +1138,37 @@ export extern "uv tool" [
 # Run a command provided by a Python package.
 @at-most-one [--offline --refresh]
 @example "Run a command from a package, without installing it" "uv tool run <command>"
+@options-first
 export extern "uv tool run" [
     ...uv-flags-7
     ...uv-flags-2
     ...uv-flags-1
-    ...command: string@command                            # The tool command to run
+    tool?: string@uv-tools      # The command to run, fetched where it is not installed
+    ...arguments: string        # Its arguments
 ]
 
 # Run a command provided by a Python package (the `uvx` alias).
 @at-most-one [--offline --refresh]
+@options-first
 export extern "uv tool uvx" [
     ...uv-flags-7
     ...uv-flags-2
     --version(-V)               # Display the uvx version
     ...uv-flags-1
-    ...command: string@command  # The tool command to run
+    tool?: string@uv-tools      # The command to run, fetched where it is not installed
+    ...arguments: string        # Its arguments
 ]
 
 # Run a command provided by a Python package (`uv tool run`).
 @at-most-one [--offline --refresh]
+@options-first
 export extern uvx [
     ...uv-flags-7
     ...uv-flags-2
     --version(-V)               # Display the uvx version
     ...uv-flags-1
-    ...command: string@command  # The tool command to run
+    tool?: string@uv-tools      # The command to run, fetched where it is not installed
+    ...arguments: string        # Its arguments
 ]
 
 # Install commands provided by a Python package.

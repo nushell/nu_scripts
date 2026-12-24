@@ -63,7 +63,7 @@ export extern watchexec [
 # Run a command when files change.
 @options-first
 export extern watchexec [
-    ...command: string@command                     # The command to run on changes
+    ...command: string@(script sh)                 # The command to run on changes
     --watch(-w)*: path                             # Watch this file or directory
     --watch-non-recursive(-W)*: directory          # Watch this directory, not its subdirectories
     --watch-file(-F): path                         # Watch the paths listed in this file (- for stdin)
@@ -118,7 +118,7 @@ export extern watchexec [
     --verbose(-v)*                                 # Log more (repeatable)
     --log-file?: path                              # Write the log to this file, or to the current directory
     --
-    ...after: string@command                       # The command to run, after --
+    ...after: string@(script sh)                   # The command to run, after --
 ]
 
 # Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.
