@@ -123,12 +123,17 @@ export def git-worktrees []: nothing -> table<path: string, commit: string, bran
 
 # --- Revisions ------------------------------------------------------------------------------------
 
+# Offer these rows in the order they are in, the most recent first, instead of by name.
+def in-order []: any -> record {
+    {options: {sort: false}, completions: $in}
+}
+
 # Every ref a revision can name, one row each: its short `name`, its `kind` (`branch`, `remote`,
 # `tag` or `head` for HEAD and the other pseudo-refs git has written) and a `description`: the
 # subject of the commit, with the upstream a branch tracks. Local branches come first, the most
 # recently committed first; `*` marks the branch checked out.
 @refresh 1min --watch [.git/HEAD .git/refs .git/packed-refs]
-def git-refs [--git-dir: string, --work-tree: string]: nothing -> table<name: string, kind: string, description: string> {
+def git-refs [--git-dir: string, --work-tree: string]: nothing -> record<options: record, completions: table<name: string, kind: string, description: string>> {
     let refs = git-out $git_dir $work_tree for-each-ref --sort=-committerdate '--format=%(refname)%00%(refname:short)%00%(HEAD)%00%(upstream:short)%00%(contents:subject)' refs/heads refs/remotes refs/tags
         | lines
         | split column (char nul) ref name head upstream subject
@@ -139,7 +144,7 @@ def git-refs [--git-dir: string, --work-tree: string]: nothing -> table<name: st
             let current = if $r.head == '*' { '* ' } else { '' }
             {name: $r.name, kind: $kind, description: $"($current)($kind)($tracks): ($r.subject)"}
         }
-    if ($refs | is-empty) and (git-out $git_dir $work_tree rev-parse --git-dir | is-empty) { return [] }
+    if ($refs | is-empty) and (git-out $git_dir $work_tree rev-parse --git-dir | is-empty) { return ([] | in-order) }
     let git_dir_path = git-out $git_dir $work_tree rev-parse --absolute-git-dir | str trim
     let pseudo = [
         [name description];
@@ -154,19 +159,19 @@ def git-refs [--git-dir: string, --work-tree: string]: nothing -> table<name: st
         ($refs | where kind == branch)
         ($pseudo | select name kind description)
         ($refs | where kind != branch)
-    ] | flatten
+    ] | flatten | in-order
 }
 
 # Refs, then the recent commits as abbreviated hashes (`kind` is `commit`), described by their
 # subject and age: what commands that take one commit (cherry-pick, revert, fixup) offer.
 @refresh 1min --watch [.git/HEAD .git/refs .git/packed-refs]
-def git-commits [--git-dir: string, --work-tree: string]: nothing -> table<name: string, kind: string, description: string> {
+def git-commits [--git-dir: string, --work-tree: string]: nothing -> record<options: record, completions: table<name: string, kind: string, description: string>> {
     let commits = git-out $git_dir $work_tree log --branches --remotes --tags HEAD --max-count=300 '--format=%h%x00%s (%ar, %an)'
         | lines
         | split column (char nul) name description
         | insert kind commit
         | select name kind description
-    git-refs --git-dir=$git_dir --work-tree=$work_tree | append $commits
+    git-refs --git-dir=$git_dir --work-tree=$work_tree | get completions | append $commits | in-order
 }
 
 # Fully qualified refs (`refs/heads/main`), for plumbing: `ref`, `kind` (the part after
@@ -188,15 +193,10 @@ def git-branch-names [
     --all
     --git-dir: string
     --work-tree: string
-]: nothing -> table<name: string, description: string> {
-    let refs = git-refs --git-dir=$git_dir --work-tree=$work_tree
-    if $all {
-        $refs | where kind in [branch remote] | select name description
-    } else if $remotes {
-        $refs | where kind == remote | select name description
-    } else {
-        $refs | where kind == branch | select name description
-    }
+]: nothing -> record<options: record, completions: table<name: string, description: string>> {
+    let refs = git-refs --git-dir=$git_dir --work-tree=$work_tree | get completions
+    let kinds = if $all { [branch remote] } else if $remotes { [remote] } else { [branch] }
+    $refs | where kind in $kinds | select name description | in-order
 }
 
 # What `git switch` switches to: the local branches, and the branches of a remote no local
@@ -209,20 +209,21 @@ def git-switch-targets [
     --force-create: string
     --git-dir: string
     --work-tree: string
-]: nothing -> table<name: string, description: string> {
-    let refs = git-refs --git-dir=$git_dir --work-tree=$work_tree
+]: nothing -> record<options: record, completions: table<name: string, description: string>> {
+    let refs = git-refs --git-dir=$git_dir --work-tree=$work_tree | get completions
     if $detach or $create != null or $force_create != null {
-        $refs | select name description
+        $refs | select name description | in-order
     } else {
         let local = $refs | where kind == branch
         # git guesses only when exactly one remote has a branch of that name.
         let guesses = git-remote-branches --git-dir=$git_dir --work-tree=$work_tree
+            | get completions
             | where branch not-in $local.name
             | group-by branch
             | values
             | where ($it | length) == 1
             | each {|rows| let r = $rows.0; {name: $r.branch, description: $"new, tracking ($r.remote)/($r.branch)"} }
-        $local | select name description | append $guesses
+        $local | select name description | append $guesses | in-order
     }
 }
 
@@ -281,9 +282,9 @@ def git-remote-groups [--git-dir: string, --work-tree: string]: nothing -> table
 # `remote` they belong to: a hole named `remote` on the same line narrows them to that remote
 # (`git pull origin ⌶`), and so does the parameter of the same name.
 @refresh 1min --watch [.git/refs/remotes .git/packed-refs .git/config]
-def git-remote-branches [remote?: string, --git-dir: string, --work-tree: string]: nothing -> table<branch: string, remote: string, description: string> {
+def git-remote-branches [remote?: string, --git-dir: string, --work-tree: string]: nothing -> record<options: record, completions: table<branch: string, remote: string, description: string>> {
     let remotes = git-out $git_dir $work_tree remote | lines
-    git-out $git_dir $work_tree for-each-ref '--format=%(refname:lstrip=2)%00%(contents:subject)' refs/remotes
+    git-out $git_dir $work_tree for-each-ref --sort=-committerdate '--format=%(refname:lstrip=2)%00%(contents:subject)' refs/remotes
     | lines
     | split column (char nul) ref subject
     | each {|r|
@@ -296,23 +297,24 @@ def git-remote-branches [remote?: string, --git-dir: string, --work-tree: string
     | compact
     | where branch != HEAD
     | where {|r| $remote == null or $r.remote == $remote }
+    | in-order
 }
 
 # What `git push` sends: local branches and tags; with `--delete`, the branches of the remote
 # named on the line (`git push --delete origin ⌶`).
 @refresh 1min --watch [.git/HEAD .git/refs .git/packed-refs .git/config]
-def git-push-sources [remote?: string, --delete, --git-dir: string, --work-tree: string]: nothing -> table<name: string, description: string> {
+def git-push-sources [remote?: string, --delete, --git-dir: string, --work-tree: string]: nothing -> record<options: record, completions: table<name: string, description: string>> {
     if $delete {
-        git-remote-branches $remote --git-dir=$git_dir --work-tree=$work_tree | select branch description | rename name
+        git-push-destinations $remote --git-dir=$git_dir --work-tree=$work_tree
     } else {
-        git-refs --git-dir=$git_dir --work-tree=$work_tree | where kind in [branch tag head] | select name description
+        git-refs --git-dir=$git_dir --work-tree=$work_tree | get completions | where kind in [branch tag head] | select name description | in-order
     }
 }
 
 # Where `git push` sends to: the branches of the remote named on the line.
 @refresh 1min --watch [.git/refs/remotes .git/packed-refs .git/config]
-def git-push-destinations [remote?: string, --git-dir: string, --work-tree: string]: nothing -> table<name: string, description: string> {
-    git-remote-branches $remote --git-dir=$git_dir --work-tree=$work_tree | select branch description | rename name
+def git-push-destinations [remote?: string, --git-dir: string, --work-tree: string]: nothing -> record<options: record, completions: table<name: string, description: string>> {
+    git-remote-branches $remote --git-dir=$git_dir --work-tree=$work_tree | get completions | select branch description | rename name | in-order
 }
 
 # --- Working tree and index -----------------------------------------------------------------------
