@@ -470,7 +470,7 @@ export def "scoop list" [
     let result = ^scoop list ($query | default '') | complete
     if $result.exit_code == 0 {
         $result.stdout
-        | decode utf-8
+        | if ($in | describe) == binary { decode utf-8 } else { $in }
         | lines
         | skip 4
         | parse --regex '(?P<name>\S+)\s+(?P<version>\S+)\s+(?P<source>\S+)\s+(?P<updated>\S+\s+\S+)\s+(?P<info>\S+)?'

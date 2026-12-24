@@ -8,13 +8,15 @@ def parse-help [] {
 
 # takes a table of parsed help commands in format [short? long format? description]
 def make-completion [command_name: string] {
-    build-string "extern \"" $command_name "\" [\n" ($in | each { |it|
-        build-string "\t--" $it.long (if ($it.short | is-empty) == false {
-            build-string "(-" $it.short ")"
-        }) (if ($it.description | is-empty) == false {
-            build-string "\t\t# " $it.description
-        })
-    } | str join "\n") "\n\t...args\n]"
+    let flags = (
+        $in | each { |it|
+            let short = (if ($it.short | is-empty) { "" } else { "(-" + $it.short + ")" })
+            let description = (if ($it.description | is-empty) { "" } else { "\t\t# " + $it.description })
+            "\t--" + $it.long + $short + $description
+        } | str join "\n"
+    )
+
+    'extern "' + $command_name + "\" [\n" + $flags + "\n\t...args\n]"
 }
 
 module tests {

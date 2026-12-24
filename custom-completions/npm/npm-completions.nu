@@ -6,10 +6,25 @@
 
 # --- Sources --------------------------------------------------------------------------------------
 
-# The scripts of ./package.json, one row each: `name` and `command`.
+# The package.json npm runs scripts from: the nearest one, looked for no further up than the first
+# directory that has a node_modules.
+def npm-manifest []: nothing -> path {
+    mut dir = $env.PWD
+    while not ($dir | path join package.json | path exists) and not ($dir | path join node_modules | path exists) {
+        let parent = $dir | path dirname
+        if $parent == $dir { break }
+        $dir = $parent
+    }
+    $dir | path join package.json
+}
+
+# The scripts of the nearest package.json, one row each: `name` and `command`.
 @refresh --watch [package.json]
 export def npm-scripts []: nothing -> table<name: string, command: string> {
-    try { open package.json | get scripts | transpose name command } catch { [] }
+    try {
+        open --raw (npm-manifest) | from json --strict | get scripts | transpose name command
+        | where ($it.command | describe) == string
+    } catch { [] }
 }
 
 # The dependencies of ./package.json: `name`, `version` (range), and `kind`.

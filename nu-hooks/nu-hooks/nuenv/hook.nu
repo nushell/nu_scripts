@@ -2,7 +2,7 @@ const NUENV_FILE = ($nu.cache-dir | path join 'nuenv' 'allowed.txt')
 
 def get-allowed []: [ nothing -> list<string> ] {
     if ($NUENV_FILE | path exists) {
-        open $NUENV_FILE | lines
+        open --raw $NUENV_FILE | lines
     } else {
         []
     }
@@ -20,12 +20,12 @@ export def setup []: [ nothing -> record<condition: closure, code: string> ] {
         condition: {|_, after| $after | path join '.env.nu' | path exists }
         code: $"
             let allowed = if \('($NUENV_FILE)' | path exists\) {
-                open ($NUENV_FILE) | lines
+                open --raw ($NUENV_FILE) | lines
             } else {
                 []
             }
 
-            if \(open .env.nu | hash sha256\) not-in $allowed {
+            if \(open --raw .env.nu | hash sha256\) not-in $allowed {
                 error make --unspanned {
                     msg: $'\(ansi purple\)\('.env.nu' | path expand\)\(ansi reset\) is not allowed',
                     help: $'please run \(ansi default_dimmed\)nuenv allow\(ansi reset\) first',
@@ -65,7 +65,7 @@ export def "nuenv allow" [] {
 
     let allowed = get-allowed
 
-    let hash = open .env.nu | hash sha256
+    let hash = open --raw .env.nu | hash sha256
     if $hash in $allowed {
         warning "is already allowed"
         return
@@ -82,7 +82,7 @@ export def "nuenv disallow" [] {
 
     let allowed = get-allowed
 
-    let hash = open .env.nu | hash sha256
+    let hash = open --raw .env.nu | hash sha256
     if $hash not-in $allowed {
         warning "is already disallowed"
         return

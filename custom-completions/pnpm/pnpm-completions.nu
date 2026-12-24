@@ -1,22 +1,36 @@
 # Completions for pnpm, the fast, disk-space-efficient package manager, written in the completion language.
 #
 # Scripts, dependencies, workspace packages, catalogs, binaries and settings come from the project
-# itself: ./package.json, pnpm-workspace.yaml, `pnpm list --json`, node_modules/.bin and `pnpm
-# config list --json`. Nothing here reaches the registry.
+# itself: ./package.json (or package.json5, package.yaml), pnpm-workspace.yaml, node_modules/.bin,
+# `pnpm list --json` and `pnpm config list --json`. Nothing here reaches the registry.
 
 # --- Sources --------------------------------------------------------------------------------------
 
-# The scripts of ./package.json: `script` and the command it runs as `description`.
-@refresh --watch [package.json]
-def pnpm-scripts []: nothing -> table<script: string, description: string> {
-    try { open package.json | get scripts | transpose script description } catch { [] }
+# The manifest pnpm reads, the first there is of its three names, or none while it can't be parsed.
+# Of package.json5, only what is JSON too can be read.
+def pnpm-manifest []: nothing -> record {
+    try {
+        match ([package.json package.json5 package.yaml] | where ($it | path exists) | first) {
+            package.yaml => (open --raw package.yaml | from yaml)
+            $json => (open --raw $json | from json --strict)
+        }
+    } catch { {} }
 }
 
-# The dependencies declared in ./package.json: `name`, `wanted` (range), and `kind`.
-@refresh --watch [package.json]
+# The scripts of the manifest: `script` and the command it runs as `description`.
+@refresh --watch [package.json package.json5 package.yaml]
+def pnpm-scripts []: nothing -> table<script: string, description: string> {
+    try {
+        pnpm-manifest | get scripts | transpose script description
+        | where ($it.description | describe) == string
+    } catch { [] }
+}
+
+# The dependencies the manifest declares: `name`, `wanted` (range), and `kind`.
+@refresh --watch [package.json package.json5 package.yaml]
 def pnpm-declared []: nothing -> table<name: string, wanted: string, kind: string> {
     try {
-        let manifest = open package.json
+        let manifest = pnpm-manifest
         [dependencies devDependencies optionalDependencies peerDependencies]
         | each {|kind| $manifest | get -o $kind | default {} | transpose name wanted | insert kind $kind }
         | flatten
@@ -24,7 +38,7 @@ def pnpm-declared []: nothing -> table<name: string, wanted: string, kind: strin
 }
 
 # Packages installed at depth 0 via `pnpm list --json --depth=0` (empty when pnpm is absent).
-@refresh --watch [package.json pnpm-lock.yaml node_modules/.modules.yaml]
+@refresh --watch [package.json package.json5 package.yaml pnpm-lock.yaml node_modules/.modules.yaml]
 def pnpm-installed []: nothing -> table<name: string, installed: string> {
     let out = try { ^pnpm list --json --depth=0 | complete } catch { return [] }
     if $out.exit_code != 0 { return [] }
@@ -38,7 +52,7 @@ def pnpm-installed []: nothing -> table<name: string, installed: string> {
 }
 
 # Project dependencies combining ./package.json declarations and installed versions.
-@refresh --watch [package.json pnpm-lock.yaml node_modules/.modules.yaml]
+@refresh --watch [package.json package.json5 package.yaml pnpm-lock.yaml node_modules/.modules.yaml]
 def pnpm-deps []: nothing -> table<name: string, installed: string, wanted: string, kind: string, description: string> {
     let declared = pnpm-declared
     let installed = pnpm-installed
@@ -53,7 +67,7 @@ def pnpm-deps []: nothing -> table<name: string, installed: string, wanted: stri
 }
 
 # Versions and dist-tags offered after `name@`, narrowed by `name`.
-@refresh --watch [package.json pnpm-lock.yaml node_modules/.modules.yaml]
+@refresh --watch [package.json package.json5 package.yaml pnpm-lock.yaml node_modules/.modules.yaml]
 def pnpm-versions []: nothing -> table<name: string, version: string, description: string> {
     pnpm-deps | each {|dep|
         [
@@ -111,11 +125,11 @@ def pnpm-bins []: nothing -> table<name: string, description: string> {
     try { ls node_modules/.bin | each {|f| {name: ($f.name | path basename), description: 'node_modules/.bin'} } } catch { [] }
 }
 
-# Top-level fields of ./package.json, for `pnpm pkg`.
-@refresh --watch [package.json]
+# Top-level fields of the manifest, for `pnpm pkg`.
+@refresh --watch [package.json package.json5 package.yaml]
 def pnpm-pkg-fields []: nothing -> table<field: string, description: string> {
     try {
-        open package.json | transpose field value
+        pnpm-manifest | transpose field value
         | each {|row| {field: $row.field, description: ($row.value | to json --raw | str substring 0..60)} }
     } catch { [] }
 }
@@ -141,7 +155,7 @@ export def "nu-complete get scripts" [] {
 
 # Dependencies of package.json (retained for backwards-compatible user configs).
 export def "nu-complete get deps" [] {
-    pnpm-deps | select name description | rename value description
+    pnpm-declared | where kind != peerDependencies | get name | uniq
 }
 
 # A workspace selector for `--filter` / `--filter-prod`:
