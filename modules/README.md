@@ -21,6 +21,7 @@
   - [maths](#maths)
   - [network](#network)
   - [nvim](#nvim)
+  - [primitive](#primitive)
   - [progress\_bar](#progress_bar)
   - [rbenv](#rbenv)
   - [record](#record)
@@ -248,6 +249,10 @@ It is basically a join of the tables produced by the `lsof` command, and the nus
 
 ## [nvim](./nvim/)
 ??? (not sure how universal this is) Mix of hooks, defs and alias wrapper around neovim.
+
+## [primitive](./primitive/)
+[Match job receipts to saved results offline](./primitive/README.md#try-it-offline).
+`primitive reconcile` counts duplicate receipts and flags missing or conflicting results.
 
 ## [progress_bar](../sourced/progress_bar/)
 ??? (make a module out of these scripts?) - Collection of progress bars
