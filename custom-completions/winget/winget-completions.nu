@@ -427,7 +427,7 @@ def "winget upgrades" [] {
         
     let colnames = [ Name Id Version Available Source ]
     # We must be unicode aware in determining and using index; winget uses `…` elippses to hide overflow
-    let cols = $colnames | each {|col| $head | {name: $col i: ($head | str index-of $col --grapheme-clusters) } }
+    let cols = $colnames | each {|col| {name: $col i: ($head | str index-of $col --grapheme-clusters) } }
         
     let dirty = $rest | each {|line|
         let chars = $line | split chars
