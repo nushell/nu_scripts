@@ -259,7 +259,7 @@ export extern watch [
     --chgexit(-g)                           # Exit when the output changes
     --no-wrap(-w)                           # Truncate long lines instead of wrapping them
     --exec(-x)                              # Pass the command to exec instead of sh -c
-    ...command: string@command              # The command to run
+    ...command: string@(remote)             # The command that `sh -c` runs
 ]
 
 # Print help or the version.
