@@ -174,10 +174,10 @@ type delta-wrap-max-lines = ["unlimited" | lines: int]
 
 # `--features`: space-separated feature tokens with optional `+` or `-` prefixes.
 type delta-feature-spec = [("+" | "-")? feature: string@delta-features.name]
-type delta-feature-list = [first: delta-feature-spec ((" ")* more: delta-feature-spec)*]
+type delta-feature-list = [first: delta-feature-spec (" " (" ")* more: delta-feature-spec)*]
 
 # `--*-style` and `--blame-palette`: space-separated color and attribute tokens (or empty string).
-type delta-style = [(first: string@delta-style-tokens.token ((" ")* more: string@delta-style-tokens.token)*)?]
+type delta-style = [(first: string@delta-style-tokens.token (" " (" ")* more: string@delta-style-tokens.token)*)?]
 
 # `delta cat` 1-based inclusive line range: `N`, `M:N`, `M:`, `:N`, or `M:+K`.
 type delta-line-range = [
@@ -187,18 +187,18 @@ type delta-line-range = [
 
 # Shared delta display, theme, blame, grep, merge, and wrapping flags.
 type delta-options = (
-    --blame-code-style: string@delta-style-tokens.token # Style for git blame code text
+    --blame-code-style: delta-style # Style for git blame code text
     --blame-format: string # Format string for git blame commit metadata
-    --blame-palette: string@delta-style-tokens.token # Space-separated background colors for blame
+    --blame-palette: delta-style # Space-separated background colors for blame
     --blame-separator-format: string # Separator between blame metadata and code
-    --blame-separator-style: string@delta-style-tokens.token # Style for blame separator column
+    --blame-separator-style: delta-style # Style for blame separator column
     --blame-timestamp-format: string # Raw git blame input timestamp format
     --blame-timestamp-output-format: string # strftime format for blame output timestamps
-    --cat-highlight-line-style: string@delta-style-tokens.token # Style for lines highlighted by delta cat -H
+    --cat-highlight-line-style: delta-style # Style for lines highlighted by delta cat -H
     --color-only # Color lines without structural changes
-    --commit-decoration-style: string@delta-style-tokens.token # Decoration style for commit hash header
+    --commit-decoration-style: delta-style # Decoration style for commit hash header
     --commit-regex: string # Regex identifying commit lines in git output
-    --commit-style: string@delta-style-tokens.token # Style for commit hash header line
+    --commit-style: delta-style # Style for commit hash header line
     --config: path # Load options from file instead of ~/.gitconfig
     --dark # Use default colors for dark terminal backgrounds
     --default-language: string@delta-languages.name # Fallback syntax language when unknown
@@ -207,34 +207,34 @@ type delta-options = (
     --diff-highlight[=]: bool # Emulate git contrib diff-highlight
     --diff-so-fancy[=]: bool # Emulate diff-so-fancy appearance
     --diff-stat-align-width: int # Width allocated for paths in diffstat
-    --features: delta-feature-spec # Activate or disable named delta features
+    --features: delta-feature-list # Activate or disable named delta features
     --file-added-label: string # Label shown before added file paths
     --file-copied-label: string # Label shown before copied file paths
-    --file-decoration-style: string@delta-style-tokens.token # Decoration style for file headers
+    --file-decoration-style: delta-style # Decoration style for file headers
     --file-modified-label: string # Label shown before modified file paths
     --file-removed-label: string # Label shown before removed file paths
     --file-renamed-label: string # Label shown before renamed file paths
-    --file-style: string@delta-style-tokens.token # Style for file header section
+    --file-style: delta-style # Style for file header section
     --file-transformation: string # Sed replacement transforming displayed file paths
     --generate-completion: string@$DELTA_SHELLS # Print shell completion script
-    --grep-context-line-style: string@delta-style-tokens.token # Style for non-matching grep context lines
-    --grep-file-style: string@delta-style-tokens.token # Style for file paths in grep output
-    --grep-header-decoration-style: string@delta-style-tokens.token # Decoration style for grep file headers
-    --grep-header-file-style: string@delta-style-tokens.token # Style for file path in grep headers
-    --grep-line-number-style: string@delta-style-tokens.token # Style for line numbers in grep output
-    --grep-match-line-style: string@delta-style-tokens.token # Style for matching lines in grep output
-    --grep-match-word-style: string@delta-style-tokens.token # Style for matched substrings in grep output
+    --grep-context-line-style: delta-style # Style for non-matching grep context lines
+    --grep-file-style: delta-style # Style for file paths in grep output
+    --grep-header-decoration-style: delta-style # Decoration style for grep file headers
+    --grep-header-file-style: delta-style # Style for file path in grep headers
+    --grep-line-number-style: delta-style # Style for line numbers in grep output
+    --grep-match-line-style: delta-style # Style for matching lines in grep output
+    --grep-match-word-style: delta-style # Style for matched substrings in grep output
     --grep-output-type: string@$DELTA_GREP_OUTPUT # Output layout for grep results
     --grep-separator-symbol: string # Separator printed after file and line number
-    --hunk-header-decoration-style: string@delta-style-tokens.token # Decoration style for hunk headers
-    --hunk-header-file-style: string@delta-style-tokens.token # Style for file path in hunk headers
-    --hunk-header-line-number-style: string@delta-style-tokens.token # Style for line number in hunk headers
-    --hunk-header-style: string@delta-style-tokens.token # Style for hunk header text
+    --hunk-header-decoration-style: delta-style # Decoration style for hunk headers
+    --hunk-header-file-style: delta-style # Style for file path in hunk headers
+    --hunk-header-line-number-style: delta-style # Style for line number in hunk headers
+    --hunk-header-style: delta-style # Style for hunk header text
     --hunk-label: string # Prefix label displayed before hunk headers
     --hyperlinks[=]: bool # Render files, lines, and commits as hyperlinks
     --hyperlinks-commit-link-format: string # URL template for commit hash hyperlinks
     --hyperlinks-file-link-format: string # URL template for file and line hyperlinks
-    --inline-hint-style: string@delta-style-tokens.token # Style for tab and line-wrap hint symbols
+    --inline-hint-style: delta-style # Style for tab and line-wrap hint symbols
     --inspect-raw-lines: bool # Inspect incoming ANSI colors for color-moved
     --keep-plus-minus-markers[=]: bool # Prefix added and removed lines with +/-
     --light # Use default colors for light terminal backgrounds
@@ -242,12 +242,12 @@ type delta-options = (
     --line-fill-method: string@$DELTA_LINE_FILL # Background fill method in side-by-side mode
     --line-numbers(-n)[=]: bool # Display line numbers beside diff output
     --line-numbers-left-format: string # Format template for left line-number column
-    --line-numbers-left-style: string@delta-style-tokens.token # Style for left line-number column frame
-    --line-numbers-minus-style: string@delta-style-tokens.token # Style for removed-line numbers
-    --line-numbers-plus-style: string@delta-style-tokens.token # Style for added-line numbers
+    --line-numbers-left-style: delta-style # Style for left line-number column frame
+    --line-numbers-minus-style: delta-style # Style for removed-line numbers
+    --line-numbers-plus-style: delta-style # Style for added-line numbers
     --line-numbers-right-format: string # Format template for right line-number column
-    --line-numbers-right-style: string@delta-style-tokens.token # Style for right line-number column frame
-    --line-numbers-zero-style: string@delta-style-tokens.token # Style for unchanged-line numbers
+    --line-numbers-right-style: delta-style # Style for right line-number column frame
+    --line-numbers-zero-style: delta-style # Style for unchanged-line numbers
     --list-languages # List supported languages and file extensions
     --list-syntax-themes # List available syntax-highlighting themes
     --map-styles: string # Map raw input ANSI styles to delta styles
@@ -256,24 +256,24 @@ type delta-options = (
     --max-syntax-highlighting-length: int # Stop syntax highlighting after N characters
     --merge-conflict-begin-symbol: string # Symbol marking start of merge conflict
     --merge-conflict-end-symbol: string # Symbol marking end of merge conflict
-    --merge-conflict-ours-diff-header-decoration-style: string@delta-style-tokens.token # Decoration for 'ours' conflict diff header
-    --merge-conflict-ours-diff-header-style: string@delta-style-tokens.token # Style for 'ours' conflict diff header
-    --merge-conflict-theirs-diff-header-decoration-style: string@delta-style-tokens.token # Decoration for 'theirs' conflict diff header
-    --merge-conflict-theirs-diff-header-style: string@delta-style-tokens.token # Style for 'theirs' conflict diff header
-    --minus-emph-style: string@delta-style-tokens.token # Style for emphasized tokens in removed lines
-    --minus-empty-line-marker-style: string@delta-style-tokens.token # Style for empty removed-line marker
-    --minus-non-emph-style: string@delta-style-tokens.token # Style for unemphasized parts of removed lines
-    --minus-style: string@delta-style-tokens.token # Style for removed lines
+    --merge-conflict-ours-diff-header-decoration-style: delta-style # Decoration for 'ours' conflict diff header
+    --merge-conflict-ours-diff-header-style: delta-style # Style for 'ours' conflict diff header
+    --merge-conflict-theirs-diff-header-decoration-style: delta-style # Decoration for 'theirs' conflict diff header
+    --merge-conflict-theirs-diff-header-style: delta-style # Style for 'theirs' conflict diff header
+    --minus-emph-style: delta-style # Style for emphasized tokens in removed lines
+    --minus-empty-line-marker-style: delta-style # Style for empty removed-line marker
+    --minus-non-emph-style: delta-style # Style for unemphasized parts of removed lines
+    --minus-style: delta-style # Style for removed lines
     --navigate[=]: bool # Enable n/N file and hunk navigation in pager
     --navigate-regex: string # Custom regex for pager navigation stops
     --no-gitconfig # Ignore settings from git config files
     --pager: string@(script sh) # Pager command used to display output
     --paging: string@$DELTA_AUTO_ALWAYS_NEVER # When to pipe output through a pager
     --parse-ansi # Print incoming ANSI sequences in readable form
-    --plus-emph-style: string@delta-style-tokens.token # Style for emphasized tokens in added lines
-    --plus-empty-line-marker-style: string@delta-style-tokens.token # Style for empty added-line marker
-    --plus-non-emph-style: string@delta-style-tokens.token # Style for unemphasized parts of added lines
-    --plus-style: string@delta-style-tokens.token # Style for added lines
+    --plus-emph-style: delta-style # Style for emphasized tokens in added lines
+    --plus-empty-line-marker-style: delta-style # Style for empty added-line marker
+    --plus-non-emph-style: delta-style # Style for unemphasized parts of added lines
+    --plus-style: delta-style # Style for added lines
     --raw # Emit input unaltered without styling
     --relative-paths # Format file paths relative to current directory
     --rgi-alt-editor: string # Editor opened on Alt+Enter in delta rgi
@@ -291,7 +291,7 @@ type delta-options = (
     --tabs: int # Tab expansion width in spaces (0 keeps tabs)
     --true-color: string@$DELTA_AUTO_ALWAYS_NEVER # Emit 24-bit true-color ANSI sequences
     --24-bit-color: string@$DELTA_AUTO_ALWAYS_NEVER # Deprecated alias for --true-color
-    --whitespace-error-style: string@delta-style-tokens.token # Style for trailing whitespace errors
+    --whitespace-error-style: delta-style # Style for trailing whitespace errors
     --width(-w): delta-width # Decoration width in columns or 'variable'
     --word-diff-regex: string # Regex defining a word for within-line diffs
     --wrap-left-symbol: string # End-of-line marker for left-aligned wraps
@@ -299,7 +299,7 @@ type delta-options = (
     --wrap-right-percent: float # Width percentage threshold for right-aligning wraps
     --wrap-right-prefix-symbol: string # Prefix marker before right-aligned wrapped text
     --wrap-right-symbol: string # End-of-line marker for right-aligned wraps
-    --zero-style: string@delta-style-tokens.token # Style for unchanged context lines
+    --zero-style: delta-style # Style for unchanged context lines
     --help(-h) # Print help summary or full manual
     --version(-V) # Print version information
 )

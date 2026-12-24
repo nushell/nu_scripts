@@ -210,29 +210,33 @@ type tcpdump-esp-spec = [(spi: text "@" addr: text " ")? algo: string@$tcpdump_e
 type tcpdump-byte-access = [proto: string@$tcpdump_protocols "[" offset: text "]"]
 
 # A direction: `src`, `dst`, `src or dst`, `src and dst`, or an 802.11 address.
-type tcpdump-dir = [dir: string@tcpdump-dirs (("or" | "and") dir2: string@[src dst])?]
+type tcpdump-dir = (dir: string@tcpdump-dirs (("or" | "and") dir2: string@[src dst])?)
 
 # What a primitive matches on: a host, a network, a port, a port range or a protocol number.
-type tcpdump-id = ["host" host: string@hosts]
-                | ["net" net: string ("mask" mask: string)?]
-                | ["port" port: string@tcpdump-ports]
-                | ["portrange" range: string]
-                | ["gateway" host: string@hosts]
-                | [("proto" | "protochain") proto: string]
+type tcpdump-id = (
+    "host" host: string@hosts
+    | "net" net: string ("mask" mask: string)?
+    | "port" port: string@tcpdump-ports
+    | "portrange" range: string
+    | "gateway" host: string@hosts
+    | ("proto" | "protochain") proto: string
+)
 
 # A primitive: `[proto] [dir] host|net|port|portrange ID`, a protocol, or a length or other test.
-type tcpdump-primitive = [(proto: string@tcpdump-protocols)? (...tcpdump-dir)? (...tcpdump-id)]
-                       | [proto: string@tcpdump-protocols ("broadcast" | "multicast")?]
-                       | [("broadcast" | "multicast" | "inbound" | "outbound")]
-                       | [("less" | "greater") len: int]
-                       | [("vlan" | "mpls" | "pppoed" | "pppoes" | "geneve" | "vxlan") (id: string)?]
-                       | ["llc" (kind: string@[i s u rr rnr rej ui ua disc sabme test xid frmr])?]
-                       | [("ifname" | "on") iface: string@tcpdump-interfaces]
-                       | ["ifindex" idx: int]
-                       | [("rnr" | "rulenum" | "srnr" | "subrulenum") num: int]
-                       | ["reason" code: string@[match bad-offset fragment short normalize memory]]
-                       | ["action" act: string@[pass block nat rdr binat scrub]]
-                       | ["wlan" ("type" string@[mgt ctl data] ("subtype" string)? | "subtype" string | "dir" string@[nods tods fromds dstods])]
+type tcpdump-primitive = (
+    (proto: string@tcpdump-protocols)? (...tcpdump-dir)? ...tcpdump-id
+    | proto: string@tcpdump-protocols ("broadcast" | "multicast")?
+    | ("broadcast" | "multicast" | "inbound" | "outbound")
+    | ("less" | "greater") len: int
+    | ("vlan" | "mpls" | "pppoed" | "pppoes" | "geneve" | "vxlan") (id: string)?
+    | "llc" (kind: string@[i s u rr rnr rej ui ua disc sabme test xid frmr])?
+    | ("ifname" | "on") iface: string@tcpdump-interfaces
+    | "ifindex" idx: int
+    | ("rnr" | "rulenum" | "srnr" | "subrulenum") num: int
+    | "reason" code: string@[match bad-offset fragment short normalize memory]
+    | "action" act: string@[pass block nat rdr binat scrub]
+    | "wlan" ("type" type: string@[mgt ctl data] ("subtype" subtype: string)? | "subtype" subtype: string | "dir" dir: string@[nods tods fromds dstods])
+)
 
 # The operators of packet-data arithmetic.
 def tcpdump-arith-ops []: nothing -> list<string> {
@@ -240,21 +244,25 @@ def tcpdump-arith-ops []: nothing -> list<string> {
 }
 
 # Packet-data arithmetic, as `tcp[13] & 2`.
-type tcpdump-arith = [(...tcpdump-arith-atom) (op: string@tcpdump-arith-ops (...tcpdump-arith-atom))*]
+type tcpdump-arith = (...tcpdump-arith-atom (op: string@tcpdump-arith-ops ...tcpdump-arith-atom)*)
 
-type tcpdump-arith-atom = ["(" tcpdump-arith ")"]
-                        | [access: tcpdump-byte-access]
-                        | [val: int]
-                        | [sym: string@$tcpdump_field_consts]
+type tcpdump-arith-atom = (
+    "(" sum: tcpdump-arith ")"
+    | access: tcpdump-byte-access
+    | val: int
+    | sym: string@$tcpdump_field_consts
+)
 
 # A pcap-filter(7) expression: terms joined by `and`/`or`.
-type tcpdump-filter = [tcpdump-term (("and" | "or" | "&&" | "||") tcpdump-term)*]
+type tcpdump-filter = (term: tcpdump-term (("and" | "or" | "&&" | "||") term: tcpdump-term)*)
 
 # A negated term, a parenthesised expression, a comparison of packet data, or a primitive.
-type tcpdump-term = [("not" | "!") tcpdump-term]
-                  | ["(" tcpdump-filter ")"]
-                  | [(...tcpdump-arith) ("=" | "==" | "!=" | "<" | ">" | "<=" | ">=") (...tcpdump-arith)]
-                  | [...tcpdump-primitive]
+type tcpdump-term = (
+    ("not" | "!") term: tcpdump-term
+    | "(" filter: tcpdump-filter ")"
+    | ...tcpdump-arith ("=" | "==" | "!=" | "<" | ">" | "<=" | ">=") ...tcpdump-arith
+    | ...tcpdump-primitive
+)
 
 # tcpdump capture and print options
 type tcpdump-capture-flags = (
