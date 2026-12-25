@@ -7,10 +7,19 @@ def "from env" []: string -> record {
     # A hash inside a quoted value is data. Only discard a comment outside it.
     | parse -r r#'^\s*(?<key>[^#=\s][^=#]*?)\s*=\s*(?<value>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^#]*?)\s*(?:#.*)?$'#
     | update value {
-        str replace -r r#'^"(.*)"$|^'(.*)'$'# '$1$2'
-          | str replace -a "\\n" "\n"   # replace `\n` with newline char
-          | str replace -a "\\r" "\r"   # replace `\r` with carriage return
-          | str replace -a "\\t" "\t"   # replace `\t` with tab
+        # Consume escaped backslashes in double quotes before interpreting
+        # n, r or t. Leave literal backslash pairs in bare paths alone.
+        let double_quoted = ($in | str starts-with '"') and ($in | str ends-with '"')
+        let escapes = if $double_quoted { '\\[\\nrt"]' } else { '\\[nrt]' }
+        $in | str replace -r r#'^"(.*)"$|^'(.*)'$'# '$1$2'
+          | str replace -ar $escapes {
+                match $in {
+                    '\n' => "\n"
+                    '\r' => "\r"
+                    '\t' => "\t"
+                    _ => ($in | str substring 1..)
+                }
+            }
     }
     | transpose -r -d
 }
