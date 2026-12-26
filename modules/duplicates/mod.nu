@@ -3,16 +3,9 @@ export def duplicates  [
     column: string # Column to look duplicates at
     --count(-c) # set it to display the number of times the value is repeated.
 ] {
-    group-by {
-        let value = get $column
-        # Formatted file sizes can round distinct byte counts to the same string.
-        if ($value | describe) == 'filesize' {
-            $value | into int | into string
-        } else {
-            $value | into string
-        }
-    }
-    | values
+    # Group on the original values, including exact file sizes.
+    group-by --to-table { get $column }
+    | get items
     | where {|rows| ($rows | length) > 1 }
     | each --flatten {|rows|
         if $count {
