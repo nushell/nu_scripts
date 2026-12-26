@@ -2300,5 +2300,5 @@ export def "gh my stars" [] {
             break
         }
     }
-    $stars | flatten | update cells { $in | into datetime } starredAt | sort-by starredAt
+    $stars | flatten | into datetime starredAt | sort-by starredAt
 }
