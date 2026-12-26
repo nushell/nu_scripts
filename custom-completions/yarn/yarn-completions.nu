@@ -1,632 +1,908 @@
-# !! WARNING !!
-# This is for yarn v2(berry) and higher, which is not installed by default. see https://yarnpkg.com/getting-started/migration for a migration guide
-# Before running any command after this is installed, please run `refresh-cache` to update the NPM registry and yarn plugin cache
+# Completions for yarn 2+ (berry), written in the completion language.
+#
+# This is for yarn 2 and later, not the classic yarn 1 (see
+# https://yarnpkg.com/getting-started/migration). Scripts, dependencies and workspaces come from
+# the project (./package.json, `yarn bin --json`, `yarn workspaces list --json`), settings from
+# `yarn config --json`, installed plugins from .yarnrc.yml. Package names for `yarn add`/`dlx`
+# and the official plugins come from a local cache that `refresh-cache` fills; run it once
+# after installing these completions.
 
-def "nu-complete yarn run" [] {
+# --- Sources --------------------------------------------------------------------------------------
 
-  let userScripts = try {
-    open ./package.json 
-    | get scripts 
-    | transpose 
-    | rename value description
-  } catch {[]}
-
-  let binaries = try {
-    yarn bin --json 
-    | lines 
-    | each { |it| $it | from json } 
-    | select name source 
-    | rename value description
-  } catch {[]}
-
-  $userScripts | append $binaries
+# Directory where `refresh-cache` optionally stores registry package and plugin lists.
+def yarn-cache-dir []: nothing -> path {
+    $nu.config-path | path dirname | path join yarnCache
 }
 
-def 'nu-complete yarn' [] {
-  let commands = [
-    {value:'add', description:'Add dependencies to the project'}
-    {value:'bin', description:'Get the path to a binary script'}
-    {value: 'cache clean', description: 'Remove the shared cache files'}
-    {value: 'config get', description: 'Read a configuration settings'}
-    {value: 'config set', description: 'Change a configuration settings'}
-    {value: 'config unset', description: 'Unset a configuration setting'}
-    {value: 'config', description: 'Display the current configuration'}
-    {value: 'constraints query', description: 'Query the constraints fact database'}
-    {value: 'constraints source', description: 'Print the source code for the constraints'}
-    {value: 'yarn constraints', description: 'Check that the project constraints are met'}
-    {value: 'dedupe', description: 'Deduplicate dependencies with overlapping ranges'}
-    {value: 'dlx', description: 'Run a package in a temporary environment'}
-    {value: 'exec', description: 'Execute a shell script'}
-    {value: 'explain peer-requirements', description: 'Explain a set of peer requirements'}
-    {value: 'explain', description: 'Explain an error code'}
-    {value: 'info', description: 'See information related to packages'}
-    {value: 'install', description: 'Install the project dependencies'}
-    {value: 'link', description: 'Connect the local project to another one'}
-    {value: 'node', description: 'Run node with the hook already setup'}
-    {value: 'npm audit', description: 'Perform a vulnerability audit against the installed packages'}
-    {value: 'npm info', description: 'Show information about a package'}
-    {value: 'npm login', description: 'Store new login info to access the npm registry'}
-    {value: 'npm logout', description: 'Logout of the npm registry'}
-    {value: 'npm publish', description: 'Publish the active workspace to the npm registry'}
-    {value: 'npm tag add', description: 'Add a tag for a specific version of a package'}
-    {value: 'npm tag list', description: 'List all dist-tags of a package'}
-    {value: 'npm tag remove', description: 'Remove a tag from a package'}
-    {value: 'npm whoami', description: 'Display the name of the authenticated user'}
-    {value: 'pack', description: 'Generate a tarball from the active workspace'}
-    {value: 'patch-commit', description: 'Generate a patch out of a directory'}
-    {value: 'patch', description: 'Prepare a package for patching'}
-    {value: 'plugin import from sources', description: 'Build a plugin from sources'}
-    {value: 'plugin import', description: 'Download a plugin'}
-    {value: 'plugin list', description: 'List the available official plugins'}
-    {value: 'plugin remove', description: 'Remove a plugin'}
-    {value: 'plugin runtime', description: 'List the active plugins'}
-    {value: 'rebuild', description: "Rebuild the project's native packages"}
-    {value: 'remove', description: 'Remove dependencies from the project'}
-    {value: 'run', description: 'Run a script defined in the package.json'}
-    {value: 'search', description: 'Open the search interface'}
-    {value: 'set resolution', description: 'Enforce a package resolution'}
-    {value: 'set version from sources', description: 'Build Yarn from master'}
-    {value: 'set version', description: 'Lock the Yarn version used by the project'}
-    {value: 'stage', description: 'Add all yarn files to your vcs'}
-    {value: 'unlink', description: 'Disconnect the local project from another one'}
-    {value: 'unplug', description: 'Force the unpacking of a list of packages'}
-    {value: 'up', description: 'Upgrade dependencies across the project'}
-    {value: 'upgrade-interactive', description: 'Open the upgrade interface'}
-    {value: 'version', description: 'Apply a new version to the current package'}
-    {value: 'version apply', description: 'Apply all the deferred version bumps at once'}
-    {value: 'version check', description: 'Check that all the relevant packages have been bumped'}
-    {value: 'why', description: 'Display the reason why a package is needed'}
-    {value: 'workspace', description: 'Run a command within the specified workspace'}
-    {value: 'workspaces focus', description: 'Install a single workspace and its dependencies'}
-    {value: 'workspaces foreach', description: 'Run a command on all workspaces'}
-    {value: 'workspaces list', description: 'List all available workspaces'}
-  ]
-
- let runnables = try {(nu-complete yarn run)} catch {[]}
-  
- $commands | append $runnables
+# Optionally populate local CSV caches of npm package names and official yarn plugins.
+export def refresh-cache []: nothing -> nothing {
+    let dir = yarn-cache-dir
+    mkdir $dir
+    ^npm install --global all-the-package-names
+    ^all-the-package-names | lines | wrap package | to csv | save --force ($dir | path join npmCache.csv)
+    ^yarn plugin list --json | lines | each { from json } | to csv | save --force ($dir | path join yarnPluginCache.csv)
 }
 
-export extern "yarn" [
-  command?: string@"nu-complete yarn"
+# Parse NDJSON lines printed by a read-only `yarn ... --json` command; empty on any failure.
+def --wrapped yarn-ndjson [...args: string]: nothing -> list<any> {
+    let out = try { ^yarn ...$args | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    try { $out.stdout | lines | where $it != '' | each { from json } } catch { [] }
+}
+
+# Scripts of ./package.json plus dependency binaries from `yarn bin --json` (or node_modules/.bin).
+@refresh --watch [package.json yarn.lock]
+def yarn-runnables []: nothing -> table<value: string, description: string> {
+    let scripts = try { open package.json | get scripts | transpose value description } catch { [] }
+    let binaries = yarn-binaries | each {|b| {value: $b.value, description: $"Binary from ($b.description)"} }
+    $scripts ++ ($binaries | where value not-in $scripts.value)
+}
+
+# Binaries exposed by dependencies (`yarn bin --json`, falling back to `./node_modules/.bin`).
+@refresh --watch [package.json yarn.lock]
+def yarn-binaries []: nothing -> table<value: string, description: string> {
+    let live = yarn-ndjson bin --json | each {|b| {value: $b.name, description: $b.source} }
+    if ($live | is-not-empty) { return $live }
+    try { %ls node_modules/.bin | each {|f| {value: ($f.name | path basename), description: 'node_modules/.bin'} } } catch { [] }
+}
+
+# Dependencies declared in ./package.json, with their semver range and section.
+@refresh --watch [package.json]
+def yarn-declared []: nothing -> table<name: string, wanted: string, kind: string, description: string> {
+    try {
+        let manifest = open package.json
+        [dependencies devDependencies peerDependencies optionalDependencies]
+        | each {|kind|
+            $manifest | get -o $kind | default {} | transpose name wanted
+            | each {|d| {name: $d.name, wanted: ($d.wanted | into string), kind: $kind, description: $"($d.wanted) · ($kind)"} }
+        }
+        | flatten
+    } catch { [] }
+}
+
+# Project dependencies as `{value, description}` for commands taking installed package names.
+@refresh --watch [package.json]
+def yarn-deps []: nothing -> table<value: string, description: string> {
+    yarn-declared | select name description | rename value description
+}
+
+# Workspaces of the project (`yarn workspaces list --json`, falling back to ./package.json globs).
+@refresh --watch [package.json]
+def yarn-workspaces []: nothing -> table<value: string, description: string> {
+    let live = yarn-ndjson workspaces list --json | each {|w| {value: $w.name, description: $w.location} }
+    if ($live | is-not-empty) { return $live }
+    try {
+        let spec = open package.json | get -o workspaces | default []
+        let globs = if ($spec | describe) =~ '^record' { $spec | get -o packages | default [] } else { $spec }
+        $globs
+        | each {|pattern| glob --no-file $pattern }
+        | flatten
+        | where {|dir| ($dir | path join package.json | path exists) }
+        | each {|dir|
+            let folder = $dir | path relative-to $env.PWD
+            let name = try { open ($dir | path join package.json) | get name } catch { $folder }
+            {value: $name, description: $folder}
+        }
+    } catch { [] }
+}
+
+# Candidate package names for `yarn add` / `yarn npm info`: project deps, workspaces, and optional registry cache.
+@refresh --watch [package.json]
+def yarn-packages []: nothing -> table<name: string, description: string> {
+    let deps = yarn-declared | select name description
+    let ws = yarn-workspaces | each {|w| {name: $w.value, description: $"workspace ($w.description)"} }
+    let cached = try {
+        open (yarn-cache-dir | path join npmCache.csv) | select package | rename name | insert description 'npm registry'
+    } catch { [] }
+    $deps ++ ($ws | where name not-in $deps.name) ++ ($cached | where name not-in $deps.name)
+}
+
+# Version ranges, protocols, and dist-tags offered after `name@`, joined on `name`.
+@refresh --watch [package.json]
+def yarn-versions []: nothing -> table<name: string, version: string, description: string> {
+    let dep_rows = (
+        yarn-declared | each {|d|
+            [
+                [version description];
+                [$d.wanted $"range in ($d.kind)"]
+                ['workspace:^' 'workspace semver caret']
+                ['workspace:*' 'workspace exact version']
+                [latest 'dist-tag: latest release']
+                [next 'dist-tag: next release']
+            ]
+            | where version != ''
+            | insert name $d.name
+        }
+        | flatten
+    )
+    let ws_rows = (
+        yarn-workspaces | each {|w|
+            [
+                [version description];
+                ['workspace:^' $"workspace ($w.description)"]
+                ['workspace:*' $"workspace ($w.description)"]
+                ['workspace:~' $"workspace ($w.description)"]
+            ]
+            | insert name $w.value
+        }
+        | flatten
+    )
+    $dep_rows ++ $ws_rows
+}
+
+const yarn_builtin_plugins = [[value description];
+    [constraints "Official plugin: Prolog/TypeScript workspace constraints"]
+    [dlx "Official plugin: temporary package execution"]
+    [exec "Official plugin: exec: protocol resolver"]
+    [interactive-tools "Official plugin: search and upgrade-interactive UIs"]
+    [stage "Official plugin: VCS staging integration"]
+    [typescript "Official plugin: automatic @types/* management"]
+    [version "Official plugin: deferred release versioning"]
+    [workspace-tools "Official plugin: workspaces foreach and focus"]
+    [compat "Official plugin: compatibility patches"]
 ]
 
-def 'nu-complete yarn mode' [] {
-  ["skip-build", "update-lockfile"]
+# Official Yarn plugins (from `refresh-cache` when present, falling back to built-in official list).
+@refresh once
+def yarn-official-plugins []: nothing -> table<value: string, description: string> {
+    let cached = try {
+        open (yarn-cache-dir | path join yarnPluginCache.csv)
+        | each {|p| {value: $p.name, description: (if ($p.experimental? | default false) == true { 'Experimental plugin' } else { 'Official plugin' })} }
+    } catch { [] }
+    if ($cached | is-not-empty) { $cached } else { $yarn_builtin_plugins }
 }
 
-export def "refresh-cache" [] {
-  npm i -g all-the-package-names
-  let npmCacheFilePath = ($nu.config-path | path dirname | path join "yarnCache" | path join $"npmCache.csv")
-  all-the-package-names | each { |i| $i | split column "\n" | transpose col0 package | reject col0 } | flatten | to csv | save $npmCacheFilePath
-
-  let yarnPluginCacheFilePath = ($nu.config-path | path dirname | path join "yarnCache" | path join $"yarnPluginCache.csv")
-  ^yarn plugin list --json | lines | each { |it| from json } | to csv | save $yarnPluginCacheFilePath
+# Plugins currently configured in `.yarnrc.yml`.
+@refresh --watch [.yarnrc.yml]
+def yarn-installed-plugins []: nothing -> table<value: string, description: string> {
+    try {
+        open .yarnrc.yml | get -o plugins | default []
+        | each {|p|
+            if ($p | describe) =~ '^record' {
+                {value: ($p.spec? | default ($p.path? | default '')), description: ($p.path? | default '')}
+            } else {
+                {value: ($p | into string), description: '.yarnrc.yml'}
+            }
+        }
+    } catch { [] }
 }
 
-def "nu-complete yarn add" [] {
-  let cacheFilePath = ($nu.config-path | path dirname | path join "yarnCache" | path join $"npmCache.csv")
-  # TODO switch to dataframes
-  open $cacheFilePath | $in.package
+const yarn_known_settings = [[value description];
+    [nodeLinker "How Node packages are linked (pnp, pnpm, node-modules)"]
+    [cacheFolder "Path where downloaded package archives are stored"]
+    [enableGlobalCache "Share package cache across all projects (true/false)"]
+    [enableImmutableInstalls "Refuse lockfile modifications during install (true/false)"]
+    [enableScripts "Allow dependencies to run postinstall build scripts (true/false)"]
+    [enableStrictSsl "Verify HTTPS certificates on registry requests (true/false)"]
+    [enableTelemetry "Send anonymous usage telemetry (true/false)"]
+    [nmMode "Hardlink strategy for node-modules linker (classic, hardlinks-local, hardlinks-global)"]
+    [npmRegistryServer "Base URL of the npm registry"]
+    [npmAlwaysAuth "Send credentials on every registry request"]
+    [npmAuthToken "Bearer authentication token for the registry"]
+    [npmPublishAccess "Default access level when publishing (public, restricted)"]
+    [npmPublishRegistry "Registry URL used by yarn npm publish"]
+    [pnpMode "Plug'n'Play resolution strictness (strict, loose)"]
+    [pnpEnableEsmLoader "Generate .pnp.loader.mjs for ESM support"]
+    [yarnPath "Path to the project-pinned Yarn binary"]
+    [compressionLevel "Zip compression level for cache archives (0-9, mixed)"]
+    [httpTimeout "Timeout in milliseconds for HTTP requests"]
+    [httpRetry "Retry count on transient HTTP failures"]
+    [defaultSemverRangePrefix "Default range prefix for yarn add (^, ~, '')"]
+]
+
+# Configuration settings from `yarn config --json`, falling back to `.yarnrc.yml` + well-known keys.
+@refresh --watch [.yarnrc.yml]
+def yarn-settings []: nothing -> table<value: string, description: string> {
+    let live = yarn-ndjson config --json | each {|s| {value: $s.key, description: ($s.description? | default '')} }
+    if ($live | is-not-empty) { return $live }
+    let local = try { open .yarnrc.yml | transpose value val | each {|r| {value: $r.value, description: 'Configured in .yarnrc.yml'} } } catch { [] }
+    $yarn_known_settings ++ ($local | where value not-in $yarn_known_settings.value)
 }
 
-# Add dependencies to the project
+# Peer requirement hashes (`p1a2b3`) from `yarn explain peer-requirements`.
+@refresh --watch [yarn.lock]
+def yarn-peer-requirements []: nothing -> table<value: string, description: string> {
+    let out = try { ^yarn explain peer-requirements | complete } catch { return [] }
+    if $out.exit_code != 0 { return [] }
+    $out.stdout | lines
+    | parse --regex '^(?<who>.+): (?<value>\w+) → (?<what>.*)$'
+    | each {|r| {value: $r.value, description: $"($r.who) → ($r.what)"} }
+}
+
+# Scripts of a specific named workspace, bound from the `workspace` positional of `yarn workspace`.
+@refresh --watch [package.json]
+def yarn-workspace-scripts [workspace?: string]: nothing -> table<value: string, description: string> {
+    if $workspace == null { return [] }
+    let found = yarn-workspaces | where value == $workspace | get -o 0
+    if $found == null { return [] }
+    try { open ($found.description | path join package.json) | get scripts | transpose value description } catch { [] }
+}
+
+const yarn_modes = {
+    skip-build: "Don't run the build scripts"
+    update-lockfile: "Only update the lockfile, skipping the link step"
+}
+
+const yarn_version_strategies = {
+    major: "Bump the major version"
+    minor: "Bump the minor version"
+    patch: "Bump the patch version"
+    premajor: "Bump to a prerelease of the next major version"
+    preminor: "Bump to a prerelease of the next minor version"
+    prepatch: "Bump to a prerelease of the next patch version"
+    prerelease: "Bump the prerelease number"
+    decline: "Don't bump the version"
+}
+
+# A Yarn Berry package descriptor: `[@scope/]pkg[@range-or-protocol]`.
+type yarn-pkg-spec = [name: string@yarn-packages.name ("@" version: string@yarn-versions.version)?]
+
+# Parallel job limit for `yarn workspaces foreach -j`: integer count or `unlimited`.
+type yarn-jobs = int | string@[unlimited]
+
+# --- yarn -----------------------------------------------------------------------------------------
+
+# Print help or the version.
+@example "Install a module globally" "yarn global add <module_name>"
+@example "Install globally a specified package" "yarn global add <package_name>"
+export extern yarn [
+    (
+        --help(-h)       # Print help
+        | --version(-v)  # Print the version
+    )
+]
+
+# Run a package.json script or a binary (`yarn build` is `yarn run build`); the words after it are
+# its own.
+@options-first
+export extern yarn [
+    --cwd: directory@cwd            # Run the command in this directory
+    script?: string@yarn-runnables  # A package.json script or a binary
+    ...script_arguments: string     # Arguments for the script
+]
+
+# --- yarn: dependencies & installation ------------------------------------------------------------
+
+# Add dependencies to the project.
+@example "Install a module and save it as a dependency to the `package.json` file (add `--dev` to save as a dev dependency)" "yarn add <module_name>@<version>"
+@example "Install a specified package" "yarn add <package_name>"
+@example "Install a specified dev package" "yarn add <package_name> --dev"
 export extern "yarn add" [
-  --json # Format the output as an NDJSON stream
-  --exact(-E) # Don't use any semver modifier on the resolved range
-  --tilde(-T) # Use the ~ semver modifier on the resolved range
-  --caret(-C) # Use the ^ semver modifier on the resolved range
-  --dev(-D) # Add a package as a dev dependency
-  --peer(-P) # Add a package as a peer dependency
-  --optional(-O) # Add / upgrade a package to an optional regular / peer dependency
-  --prefer-dev # Add / upgrade a package to a dev dependency
-  --interactive(-i) # Reuse the specified package from other workspaces in the project
-  --cached # Reuse the highest version already used somewhere within the project
-  --mode: string@"nu-complete yarn mode" # Change what artifacts installs generate
-  package: string@"nu-complete yarn add"
+    ...packages: yarn-pkg-spec  # Packages to add
+    --json                      # Format the output as an NDJSON stream
+    (
+        --fixed(-F)             # Store exact version for resolutions/tags
+        | --exact(-E)           # Don't use any semver modifier on the resolved range
+        | --tilde(-T)           # Use the ~ semver modifier on the resolved range
+        | --caret(-C)           # Use the ^ semver modifier on the resolved range
+    )?
+    (
+        --dev(-D)               # Add the packages as dev dependencies
+        | --peer(-P)            # Add the packages as peer dependencies
+        | --prefer-dev          # Add or upgrade the packages as dev dependencies
+    )?
+    --optional(-O)              # Add or upgrade the packages as optional dependencies
+    --interactive(-i)           # Reuse the package from other workspaces of the project
+    --cached                    # Reuse the highest version already used in the project
+    --no-time-gate              # Bypass npmMinimalAgeGate release cooldown check
+    --mode: string@$yarn_modes  # Change what artifacts installs generate
+    --help(-h)                  # Print help
 ]
 
-def 'nu-complete yarn bin' [] {
-  ^yarn bin --json
-  |lines
-  |each { |it| $it | from json }
-  |$in.name
-}
-
-# Get the path to a binary script
-export extern "yarn bin" [
-  --json # Format the output as an NDJSON stream
-  --verbose(-v) # Print both the binary name and the locator of the package that provides the binary
-  binary?: string@"nu-complete yarn bin"
-]
-
-# Remove the shared cache files
-export extern "yarn cache clean" [
-  --mirror # Remove the global cache files instead of the local cache files
-  --all # Remove both the global cache files and the local cache files of the current project
-]
-
-def "nu-complete yarn config" [] {
-  ^yarn config --json
-  |lines
-  |each { |it| $it | from json }
-  |$in.key
-}
-
-# Read a configuration settings
-export extern "yarn config get" [
-  --json # Format the output as an NDJSON stream
-  --no-redacted # Don't redact secrets (such as tokens) from the output
-  name: string@"nu-complete yarn config"
-]
-
-# Change a configuration settings
-export extern "yarn config set" [
-  --json # Set complex configuration settings to JSON values
-  --home(-H) # Update the home configuration instead of the project configuration
-  name: string@"nu-complete yarn config"
-  value: string
-]
-
-# Unset a configuration setting
-export extern "yarn config unset" [
-  --home(-H) # Update the home configuration instead of the project configuration
-  name: string@"nu-complete yarn config"
-]
-
-# Display the current configuration
-export extern "yarn config" [
-  --verbose(-v) # Print the setting description on top of the regular key/value information
-  --json # Format the output as an NDJSON stream
-  --why # Print the reason why a setting is set a particular way
-]
-
-# Query the constraints fact database
-export extern "yarn constraints query" [
-  --json # Format the output as NDJSON stream
-  query: string
-]
-
-# Print the source code for the constraints
-export extern "yarn constraints source" [
-  --verbose(-v) # Also print the fact database automatically compiled from the workspace manifests
-]
-
-# Check that the project constraints are met
-export extern "yarn constraints" [
-  --fix # Attempt to automatically fix unambiguous issues, following a multi-pass process
-]
-
-def 'nu-complete yarn dedupe strategy' [] {
-   ["highest"]
-}
-
-# Deduplicate dependencies with overlapping ranges
-export extern "yarn dedupe" [
-  --strategy(-s): string@"nu-complete yarn dedupe strategy" # The strategy to use when deduping dependencies
-  --check(-c) # Exit with exit code 1 when duplicates are found, without persisting the dependency tree
-  --json # Format the output as an NDJSON stream
-  --mode: string@"nu-complete yarn mode" # Change what artifacts installs generate
-  package: string
-]
-
-def "nu-complete yarn dlx" [] {
-  let cacheFilePath = ($nu.config-path | path dirname | path join "yarnCache" | path join $"npmCache.csv")
-  # TODO switch to dataframes
-  open $cacheFilePath | $in.package
-}
-
-# Run a package in a temporary environment
-export extern "yarn dlx" [
-  --package(-p) # The package(s) to install before running the command
-  --quiet(-q) # Only report critical errors instead of printing the full install logs
-  package: string@"nu-complete yarn dlx"
-  ...args: string
-]
-
-# Execute a shell script
-export extern "yarn exec" [
-  ...command: string
-]
-
-def "nu-complete yarn explain peer-requirements" [] {
-  let cacheFilePath = ($nu.config-path | path dirname | path join "yarnCache" | path join $"(open ./package.json | get name)-peerReqs.json")
-
-  if ($cacheFilePath | path exists) {
-    let cache = (open $cacheFilePath)
-
-    let hash = ($cache | get hash)
-    let computedHash = (open yarn.lock | hash sha256)
-
-    if $hash == $computedHash {
-      $cache | get hashes
-    } else {
-       ^yarn explain peer-requirements | lines | parse -r '.+: (?P<hash>\w+) → .*' | $in.hash
-    }
-  } else {
-    let hashes = (^yarn explain peer-requirements | lines | parse -r '.+: (?P<hash>\w+) → .*' | $in.hash)
-    let computedHash = (open yarn.lock | hash sha256)
-
-    let cache = {
-      hash: $computedHash,
-      hashes: $hashes
-    }
-
-    $cache | save $cacheFilePath
-    $hashes
-  }
-}
-
-# Explain a set of peer requirements
-export extern "yarn explain peer-requirements" [
-  hash?: string@"nu-complete yarn explain peer-requirements"
-]
-
-# Explain an error code
-export extern "yarn explain" [
-  --json # Format the output as an NDJSON stream
-  code: string
-]
-
-
-def "nu-complete yarn info" [] {
-  let packagejson = (open ./package.json)
-  let deps = ($packagejson | get dependencies | columns)
-  let devDeps = ($packagejson | get devDependencies | columns)
-
-  $deps | append $devDeps
-}
-
-# See information related to packages
-export extern "yarn info" [
-  --all(-A) # Print versions of a package from the whole project
-  --recursive(-R) # Print information for all packages, including transitive dependencies
-  --extra(-X): string # An array of requests of extra data provided by plugins
-  --cache # Print information about the cache entry of a package (path, size, checksum)
-  --dependents # Print all dependents for each matching package
-  --manifest # Print data obtained by looking at the package archive (license, homepage, ...)
-  --name-only # Only print the name for the matching packages
-  --virtuals # Print each instance of the virtual packages
-  --json # Format the output as an NDJSON stream
-  package: string@"nu-complete yarn info"
-]
-
-# Install the project dependencies
+# Install the project dependencies.
+@example "Install all dev dependencies packages" "yarn install --save-dev"
 export extern "yarn install" [
-  --json # Format the output as an NDJSON stream
-  --immutable # Abort with an error exit code if the lockfile was to be modified
-  --immutable-cache # Abort with an error exit code if the cache folder was to be modified
-  --check-cache # Always refetch the packages and ensure that their checksums are consistent
-  --inline-builds # Verbosely print the output of the build steps of dependencies
-  --mode: string@"nu-complete yarn mode" # Change what artifacts installs generate
+    --json                      # Format the output as an NDJSON stream
+    --immutable                 # Fail if the lockfile would be modified
+    --immutable-cache           # Fail if the cache folder would be modified
+    --refresh-lockfile          # Refresh package metadata in yarn.lock
+    --check-cache               # Refetch the packages and check their checksums
+    --check-resolutions         # Validate that lockfile resolutions are consistent
+    --inline-builds             # Print the output of the dependencies' build steps
+    --mode: string@$yarn_modes  # Change what artifacts installs generate
+    --help(-h)                  # Print help
 ]
 
-# Connect the local project to another one
-export extern "yarn link" [
-  --all(-A) # Link all workspaces belonging to the target project to the current one
-  --private(-p) # Also link private workspaces belonging to the target project to the current one
-  --relative(-r) # Link workspaces using relative paths instead of absolute paths
-  path: string
-]
-
-# Run node with the hook already setup
-export extern "yarn node" [
-  ...command: string
-]
-
-def "nu-complete yarn npm audit severity" [] {
-  ["info", "low", "moderate", "high", "critical"]
-}
-
-# Perform a vulnerability audit against the installed packages.
-export extern "yarn npm audit" [
-  --all(-A) # Audit dependencies from all workspaces
-  --recursive(-R) # Audit transitive dependencies as well
-  --environment: string # Which environments to cover
-  --json # Format the output as an NDJSON stream
-  --severity: string@"nu-complete yarn npm audit severity" # Minimal severity requested for packages to be displayed
-]
-
-# Show information about a package
-export extern "yarn npm info" [
-  --json # Format the output as an NDJSON stream
-  --fields(-f): string # A comma-separated list of manifest fields that should be displayed
-  package: string
-]
-
-# Store new login info to access the npm registry
-export extern "yarn npm login" [
-  --scope(-s) # Login to the registry configured for a given scope
-  --publish # Login to the publish registry
-]
-
-# Logout of the npm registry.
-export extern "yarn npm logout" [
-  --scope(-s) # Logout of the registry configured for a given scope
-  --publish # Logout of the publish registry
-  --all(-A) # Logout of all registries
-]
-
-# Publish the active workspace to the npm registry
-export extern "yarn npm publish" [
-  --access: string # The access level of the published package (public or restricted)
-  --tag: string # The tag on the registry that the package should be attached to
-  --tolerate-republish # Warn and exit when republishing an already existing version of a package
-  --opt: string # The OTP token to use with the command
-]
-
-# Add a tag for a specific version of a package
-export extern "yarn npm tag add" [
-  package: string
-  tag: string
-]
-
-# List all dist-tags of a package
-export extern "yarn npm tag list" [
-  --json # Format the output as an NDJSON stream
-  package: string
-]
-
-# Remove a tag from a package
-export extern "yarn npm tag remove" [
-  package: string
-  tag: string
-]
-
-# Display the name of the authenticated user
-export extern "yarn npm whoami" [
-  --scope(-s) # Print username for the registry configured for a given scope
-  --publish # Print username for the publish registry
-]
-
-# Generate a tarball from the active workspace
-export extern "yarn pack" [
-  --install-if-needed # Run a priliminary yarn install if the package contains build scripts
-  --dry-run(-n) # Print the file paths without actually generating the package archive
-  --json # Format the output as an NDJSON stream
-  --out(-o): string # Create the archive at the specified path
-]
-
-# Generate a patch out of a directory
-export extern "yarn patch-commit" [
-  --save(-s) # Add the patch to your resolution entries
-]
-
-def "nu-complete yarn patch" [] {
-  let packagejson = (open ./package.json)
-  let deps = ($packagejson | get dependencies | columns)
-  let devDeps = ($packagejson | get devDependencies | columns)
-
-  $deps | append $devDeps
-}
-
-# Prepare a package for patching
-export extern "yarn patch" [
-  --json # Format the output as an NDJSON stream
-  package: string@"nu-complete yarn patch"
-]
-
-export extern "yarn plugin" []
-
-# Build a plugin from sources
-export extern "yarn plugin import from sources" [
-  --path: string # The path where the repository should be cloned to
-  --repository: string # The repository that should be cloned
-  --branch: string # The branch of the repository that should be cloned
-  --no-minify # Build a plugin for development (debugging) - non-minified and non-mangled
-  --force(-f) # Always clone the repository instead of trying to fetch the latest commits
-  plugin: string
-]
-
-def "nu-complete yarn plugin import" [] {
-  let yarnPluginCacheFilePath = ($nu.config-path | path dirname | path join "yarnCache" | path join $"yarnPluginCache.csv")
-  open $yarnPluginCacheFilePath | get name
-}
-
-# Download a plugin
-export extern "yarn plugin import" [
-  plugin: string@"nu-complete yarn plugin import"
-]
-
-# List the available official plugins
-export extern "yarn plugin list" [
-  --json # Format the output as an NDJSON stream
-]
-
-def "nu-complete yarn plugin remove" [] {
-  open ./.yarnrc.yml | get plugins | get spec
-}
-
-# Remove a plugin
-export extern "yarn plugin remove" [
-  plugin: string@"nu-complete yarn plugin remove"
-]
-
-# List the active plugins
-export extern "yarn plugin runtime" [
-  --json # Format the output as an NDJSON stream
-]
-
-def "nu-complete yarn rebuild" [] {
-  let packagejson = (open ./package.json)
-  let deps = ($packagejson | get dependencies | columns)
-  let devDeps = ($packagejson | get devDependencies | columns)
-
-  $deps | append $devDeps
-}
-
-# Rebuild the project's native packages
-export extern "yarn rebuild" [
-  ...packages: string@"nu-complete yarn rebuild"
-]
-
-# Remove a dependency from the project
+# Remove dependencies from the project.
+@example "Uninstall a module and remove it from the `package.json` file" "yarn remove <module_name>"
 export extern "yarn remove" [
-  --all(-A) # Apply the operation to all workspaces from the current project
-  --mode: string@"nu-complete yarn mode" # The mode to use when removing the dependency
+    ...packages: string@yarn-deps  # Packages to remove
+    --all(-A)                      # Remove from every workspace of the project
+    --mode: string@$yarn_modes     # Change what artifacts installs generate
+    --help(-h)                     # Print help
 ]
 
-# Run a script defined in the package.json
-export extern "yarn run" [
-  --inspect # forwarded to the underlying node process
-  --inspect-brk # forwarded to the underlying node process
-  --top-level(-T) # Check the root workspace for scripts and/or binaries instead of the current one
-  --binaries-only(-B) # Ignore any user defined scripts and only check for binaries
-  script: string@"nu-complete yarn run"
-]
-
-# Open the search interface. NOTE: requires the interactive-tools plugin to be installed.
-export extern "yarn search" []
-
-export extern "yarn set" []
-
-# Enforce a package resolution
-export extern "yarn set resolution" [
- --save(-s) # Persist the resolution inside the top-level manifest
- descriptor: string
- resolution: string
-]
-
-# Build yarn from master
-export extern "yarn set version from sources" [
-  --path: string # The path where the repository should be cloned to
-  --repository: string # The repository that should be cloned
-  --branch: string # The branch of the repository that should be cloned
-  --no-minify # Build a plugin for development (debugging) - non-minified and non-mangled
-  --force(-f) # Always clone the repository instead of trying to fetch the latest commits
-  --skip-plugins # Skip updating the contrib plugins
-]
-
-# Lock the Yarn version used by the project
-export extern "yarn set version" [
-  --only-if-needed # Only lock the yarn version if it isn't already locked
-  version: string
-]
-
-# Add all yarn files to your vcs. NOTE: requires the stage plugin to be installed.
-export extern "yarn stage" [
-  --commit(-c) # Commit the staged files
-  --reset(-r) # Remove all files from the staging area
-  --dry-run(-n) # Print the commit message and the list of modified files without staging / committing
-]
-
-# Disconnect the local project from another one
-export extern "yarn unlink" [
-  --all(-A) # Unlink all workspaces belonging to the target project from the current one
-  ...packages: string
-]
-
-# Force the unpacking of a list of packages
-export extern "yarn unplug" [
-  --all(-A) #Unplug direct dependencies from the entire project
-  --recursive(-R) #Unplug both direct and transitive dependencies
-  --json # Format the output as an NDJSON stream
-  ...packages: string
-]
-
-# Upgrade dependencies across the project
+# Upgrade dependencies across the project.
 export extern "yarn up" [
- --interactive(-i) # Offer various choices, depending on the detected upgrade paths
- --exact(-E) # Don't use any semver modifier on the resolved range
- --tilde(-T) # Use the ~ semver modifier on the resolved range
- --caret(-C) # Use the ^ semver modifier on the resolved range
- --recursive(-R) # Resolve again ALL resolutions for those packages
- --mode: string@"nu-complete yarn mode" # Change what artifacts installs generate
+    ...packages: yarn-pkg-spec  # Packages to upgrade
+    --interactive(-i)           # Offer choices depending on the upgrade paths found
+    (
+        --fixed(-F)             # Store exact version
+        | --exact(-E)           # Don't use any semver modifier on the resolved range
+        | --tilde(-T)           # Use the ~ semver modifier on the resolved range
+        | --caret(-C)           # Use the ^ semver modifier on the resolved range
+    )?
+    --recursive(-R)             # Resolve every resolution of the packages again
+    --no-time-gate              # Bypass npmMinimalAgeGate release cooldown check
+    --mode: string@$yarn_modes  # Change what artifacts installs generate
+    --help(-h)                  # Print help
 ]
 
-# Open the upgrade interface. NOTE: requires the interactive-tools plugin to be installed.
-export extern "yarn upgrade-interactive" []
-
-def "nu-complete yarn version strategy" [] {
-  let originalStrats = ["patch", "minor", "major"]
-  let preStrats = ($originalStrats | each { |it| $"pre($it)" } | append "prerelease")
-  let otherStrats = ["decline"]
-
-  $originalStrats | append $preStrats | append $otherStrats
-}
-
-
-
-# Apply a new version to the current package. NOTE: requires the version plugin to be installed.
-export extern "yarn version" [
-  --deferred(-d) # Prepare the version to be bumped during the next release cycle
-  --immediate(-i) # Bump the version immediately
-  strategy: string@"nu-complete yarn version strategy"
+# Open the upgrade interface.
+export extern "yarn upgrade-interactive" [
+    --mode: string@$yarn_modes  # Control which install artifacts are generated
+    --help(-h)                  # Print help
 ]
 
-# Apply all the deferred version bumps at once. NOTE: requires the version plugin to be installed.
-export extern "yarn version apply" [
-  --all # Apply the deferred version changes on all workspaces
-  --dry-run # Print the versions without actually generating the package archive
-  --prerelease # Add a prerelease identifier to new versions
-  --recursive(-R) # Release the transitive workspaces as well
-  --json # Format the output as an NDJSON stream
+# Open the search interface.
+export extern "yarn search" [
+    --help(-h)  # Print help
 ]
 
-# Check that all the relevant packages have been bumped. NOTE: requires the version plugin to be installed. WARNING: This command currently requires git.
-export extern "yarn version check" [
-  --interactive(-i) # Open an interactive interface used to set version bumps
+# Deduplicate dependencies with overlapping ranges.
+export extern "yarn dedupe" [
+    ...patterns: string@yarn-deps           # Packages to deduplicate (all by default)
+    --strategy(-s): string@[highest fewer]  # How to deduplicate
+    --check(-c)                             # Exit with 1 when duplicates are found, changing nothing
+    --json                                  # Format the output as an NDJSON stream
+    --mode: string@$yarn_modes              # Change what artifacts installs generate
+    --help(-h)                              # Print help
 ]
 
-def "nu-complete yarn why" [] {
-  let packagejson = (open ./package.json)
-  let deps = ($packagejson | get dependencies | columns)
-  let devDeps = ($packagejson | get devDependencies | columns)
+# Rebuild the project's native packages.
+export extern "yarn rebuild" [
+    ...packages: string@yarn-deps  # Packages to rebuild (all by default)
+    --help(-h)                     # Print help
+]
 
-  $deps | append $devDeps
-}
+# Show information about packages.
+export extern "yarn info" [
+    ...packages: string@yarn-deps                     # Packages to show
+    --all(-A)                                         # Print the versions of a package from the whole project
+    --recursive(-R)                                   # Print every package, transitive dependencies too
+    --extra(-X)*: string@[cache dependents manifest]  # Extra data from plugins
+    --cache                                           # Print the cache entry of each package (path, size, checksum)
+    --dependents                                      # Print the dependents of each package
+    --manifest                                        # Print data from the package archive (license, homepage …)
+    --name-only                                       # Only print the names of the packages
+    --virtuals                                        # Print each instance of the virtual packages
+    --json                                            # Format the output as an NDJSON stream
+    --help(-h)                                        # Print help
+]
 
-# Display the reason why a package is needed
+# Print why a package is needed.
+@example "Identify whether a module is a dependency and list other modules that depend upon it" "yarn why <module_name>"
 export extern "yarn why" [
-  --recursive(-R) # List, for each workspace, what are all the paths that lead to the dependency
-  --json # Format the output as an NDJSON stream
-  --peers # Also print the peer dependencies that match the specified name
-  package: string@"nu-complete yarn why"
+    package: string@yarn-deps  # The package
+    --recursive(-R)            # List every path to the dependency, per workspace
+    --json                     # Format the output as an NDJSON stream
+    --peers                    # Also print the peer dependencies of that name
+    --help(-h)                 # Print help
 ]
 
-def "nu-complete yarn workspace" [] {
-  ^yarn workspaces list --json | lines | each {|it| from json} | get name
-}
+# Connect the local project to another one.
+export extern "yarn link" [
+    ...destinations: directory  # The projects to link
+    --all(-A)                   # Link every workspace of the target project
+    --private(-p)               # Also link the private workspaces of the target project
+    --relative(-r)              # Link with relative paths instead of absolute ones
+    --help(-h)                  # Print help
+]
 
-# Run a command within the specified workspace.
+# Disconnect the local project from another one.
+export extern "yarn unlink" [
+    ...packages: string@yarn-deps  # Packages or directories to unlink
+    --all(-A)                      # Unlink every workspace of the target project
+    --help(-h)                     # Print help
+]
+
+# Unpack packages on disk.
+export extern "yarn unplug" [
+    ...patterns: string@yarn-deps  # The packages
+    --all(-A)                      # Unplug direct dependencies from the whole project
+    --recursive(-R)                # Unplug transitive dependencies too
+    --json                         # Format the output as an NDJSON stream
+    --help(-h)                     # Print help
+]
+
+# Prepare a package for patching.
+export extern "yarn patch" [
+    package: string@yarn-deps  # The package to patch
+    --update(-u)               # Re-apply existing patch onto the extracted folder
+    --json                     # Format the output as an NDJSON stream
+    --help(-h)                 # Print help
+]
+
+# Make a patch from a directory.
+export extern "yarn patch-commit" [
+    patch_folder: directory  # Temporary folder printed by `yarn patch`
+    --save(-s)               # Add the patch to the resolutions
+    --help(-h)               # Print help
+]
+
+# --- yarn: scripts, binaries & execution ----------------------------------------------------------
+
+# Run a package.json script or a binary; the words after it are its own.
+@options-first
+@example "Run a script" "yarn run <script>"
+export extern "yarn run" [
+    script?: string@yarn-runnables  # The script or binary
+    ...script_arguments: string     # Arguments for the script
+    --inspect[=]: string            # Pass --inspect to node
+    --inspect-brk[=]: string        # Pass --inspect-brk to node
+    --require: string               # Preload a Node module via `NODE_OPTIONS --require`
+    --top-level(-T)                 # Look in the root workspace instead of the current one
+    --binaries-only(-B)             # Ignore the scripts and only look for binaries
+    --json                          # List the scripts as NDJSON (with no script)
+    --help(-h)                      # Print help
+]
+
+# Print the path to a binary script.
+export extern "yarn bin" [
+    binary?: string@yarn-binaries  # The binary
+    --verbose(-v)                  # Print the binary name and the locator of its package
+    --json                         # Format the output as an NDJSON stream
+    --help(-h)                     # Print help
+]
+
+# Run a shell script.
+export extern "yarn exec" [
+    --help(-h)                  # Print help
+    ...command: string@command  # The command to run
+]
+
+# Run a package in a temporary environment; the words after it are its own.
+@options-first
+export extern "yarn dlx" [
+    command: string@yarn-packages.name  # The package binary to run
+    ...command_arguments: string        # Arguments for the command
+    --package(-p)*: yarn-pkg-spec       # Install this package before running the command
+    --quiet(-q)                         # Only report critical errors, not the install logs
+    --help(-h)                          # Print help
+]
+
+# Create a project from a create-* starter kit (`yarn dlx create-<name>`); the words after it
+# are the starter's.
+@options-first
+export extern "yarn create" [
+    name: string                  # The starter kit: `vite` runs create-vite, `@scope` runs @scope/create
+    ...starter_arguments: string  # Arguments of the starter kit
+    --package(-p): yarn-pkg-spec  # The package that provides the starter
+    --quiet(-q)                   # Only report critical errors, not the install logs
+    --help(-h)                    # Print help
+]
+
+# Run node with the hook already set up; the words after the script are its own.
+@options-first
+export extern "yarn node" [
+    --eval(-e): string           # Evaluate this script
+    --print(-p): string          # Evaluate this script and print the result
+    --require(-r)*: string       # Preload this module
+    --inspect[=]: string         # Activate the Node.js inspector
+    --inspect-brk[=]: string     # Activate the inspector and break before user code starts
+    script?: path                # The script to run (a REPL when left out)
+    --help(-h)                   # Print help
+    ...script_arguments: string  # Arguments of the script
+]
+
+# Create a new package.
+export extern "yarn init" [
+    initializer?: string   # Optional starter kit name
+    --private(-p)          # Make the package private
+    --workspace(-w)        # Make the package a workspace root
+    --install(-i): string  # Install this yarn version and its dependencies
+    --name(-n): string     # Set package `"name"` field
+    --yes(-y)              # Accept defaults non-interactively
+    -2                     # Initialize with latest Yarn Berry release
+    --help(-h)             # Print help
+]
+
+# --- yarn: workspaces & constraints ---------------------------------------------------------------
+
+# Run a script of a workspace.
 export extern "yarn workspace" [
-  workspaceName: string@"nu-complete yarn workspace"
-  ...commandName: string
+    workspace: string@yarn-workspaces       # The workspace
+    command: string@yarn-workspace-scripts  # A script of the workspace
+    ...command_arguments: string            # Arguments of the script
 ]
 
+# Run a yarn command in a workspace.
+export extern "yarn workspace" [
+    workspace: string@yarn-workspaces  # The workspace
+    ...command: string@(argv-of yarn)  # The yarn command
+]
+
+# Manage the workspaces.
 export extern "yarn workspaces" [
-  command: string
+    --help(-h)  # Print help
 ]
-# Install a single workspace and its dependencies. NOTE: requires the workspace-tools plugin to be installed.
+
+# Install a single workspace and its dependencies.
 export extern "yarn workspaces focus" [
-  --json # Format the output as an NDJSON stream
-  --production # Only install regular dependencies by omitting dev dependencies
-  --all(-A) # Install the entire project
-  ...packages: string
+    ...workspaces: string@yarn-workspaces  # The workspaces to focus
+    --json                                 # Format the output as an NDJSON stream
+    --production                           # Only install regular dependencies, not dev ones
+    --all(-A)                              # Install the entire project
+    --help(-h)                             # Print help
 ]
 
-# Run a command on all workspaces. NOTE: requires the workspace-tools plugin to be installed.
+# Run a command in every workspace; the words of the command are its own.
+@options-first
 export extern "yarn workspaces foreach" [
-  --recursive(-R) # Find packages via dependencies/devDependencies instead of using the workspaces field
-  --from: string #An array of glob pattern idents from which to base any recursion
-  --all(-A) #Run the command on all workspaces of a project
-  --verbose(-v) # Prefix each output line with the name of the originating workspace
-  --parallel(-p) # Run the commands in parallel
-  --interlaced(-i) # Print the output of commands in real-time instead of buffering it
-  --jobs(-j): string # The maximum number of parallel tasks that the execution will be limited to; or unlimited
-  --topological(-t) # Run the command after all workspaces it depends on (regular) have finished
-  --topological-dev # Run the command after all workspaces it depends on (regular + dev) have finished
-  --include: string # An array of glob pattern idents; only matching workspaces will be traversed
-  --exclude: string # An array of glob pattern idents; matching workspaces won't be traversed
-  --no-private # Avoid running the command on private workspaces
-  --since # Only include workspaces that have been changed since the specified ref.
-  ...commandName: string
+    --from*: string@yarn-workspaces     # Glob of the workspaces to start from
+    --all(-A)                           # Run in every workspace of the project
+    --recursive(-R)                     # Follow dependencies instead of the workspaces field
+    --worktree(-W)                      # Run in every workspace of the current worktree
+    --since[=]: string                  # Only workspaces changed since this ref (default the main branch)
+    --verbose(-v)*                      # Prefix each output line with its workspace
+    --parallel(-p)                      # Run the commands in parallel
+    --interlaced(-i)                    # Print the output as it comes (with --parallel)
+    --jobs(-j): yarn-jobs               # Most commands to run at once (with --parallel)
+    (
+        --topological(-t)               # Wait for the workspaces each depends on (regular)
+        | --topological-dev             # Wait for the workspaces each depends on (regular and dev)
+    )?
+    --include*: string@yarn-workspaces  # Only run in workspaces matching this glob
+    --exclude*: string@yarn-workspaces  # Don't run in workspaces matching this glob
+    --no-private                        # Skip the private workspaces
+    --dry-run(-n)                       # Print the commands without running them
+    --help(-h)                          # Print help
+    ...command: string@(argv-of yarn)   # The script or yarn command to run
 ]
 
-# List all available workspaces
+# List the workspaces.
 export extern "yarn workspaces list" [
-  --since # Only include workspaces that have been changed since the specified ref.
-  --recursive(-R) # Find packages via dependencies/devDependencies instead of using the workspaces field
-  --verbose(-v) # Also return the cross-dependencies between workspaces
-  --json # Format the output as an NDJSON stream
+    --since[=]: string  # Only workspaces changed since this ref
+    --recursive(-R)     # Follow dependencies instead of the workspaces field
+    --no-private        # Skip the private workspaces
+    --verbose(-v)       # Also print the dependencies between workspaces
+    --json              # Format the output as an NDJSON stream
+    --help(-h)          # Print help
 ]
+
+# Check that the project constraints are met.
+export extern "yarn constraints" [
+    --fix       # Fix the unambiguous issues automatically
+    --json      # Format the output as an NDJSON stream
+    --help(-h)  # Print help
+]
+
+# Query the constraints fact database.
+export extern "yarn constraints query" [
+    query: string  # The Prolog query
+    --json         # Format the output as an NDJSON stream
+    --help(-h)     # Print help
+]
+
+# Print the source code of the constraints.
+export extern "yarn constraints source" [
+    --verbose(-v)  # Also print the fact database compiled from the manifests
+    --help(-h)     # Print help
+]
+
+# --- yarn: config, cache, plugins, set, version & stage ------------------------------------------
+
+# Manage the cache.
+export extern "yarn cache" [
+    --help(-h)  # Print help
+]
+
+# Remove the shared cache files.
+export extern "yarn cache clean(clear)" [
+    (
+        --mirror  # Remove the global cache files instead of the local ones
+        | --all   # Remove the global and the local cache files
+    )?
+    --help(-h)    # Print help
+]
+
+# Print the current configuration.
+export extern "yarn config" [
+    ...names: string@yarn-settings  # Filter output to specific setting names
+    --no-defaults                   # Omit settings that still hold their default values
+    --json                          # Format the output as an NDJSON stream
+    --verbose(-v)                   # Print the description of each setting too
+    --why                           # Print why each setting is set as it is
+    --help(-h)                      # Print help
+]
+
+# Read a configuration setting.
+export extern "yarn config get" [
+    name: string@yarn-settings  # The setting
+    --why                       # Print explanation of why the setting has its value
+    --json                      # Format the output as JSON
+    --no-redacted               # Don't redact secrets such as tokens
+    --help(-h)                  # Print help
+]
+
+# Change a configuration setting.
+export extern "yarn config set" [
+    name: string@yarn-settings  # The setting
+    value: string               # The new value
+    --json                      # Read the value as JSON
+    --home(-H)                  # Update the home configuration instead of the project's
+    --help(-h)                  # Print help
+]
+
+# Unset a configuration setting.
+export extern "yarn config unset" [
+    name: string@yarn-settings  # The setting
+    --home(-H)                  # Update the home configuration instead of the project's
+    --help(-h)                  # Print help
+]
+
+# Explain an error code.
+export extern "yarn explain" [
+    code?: string  # The error code, such as YN0002
+    --json         # Format the output as an NDJSON stream
+    --help(-h)     # Print help
+]
+
+# Explain a set of peer requirements.
+export extern "yarn explain peer-requirements" [
+    hash?: string@yarn-peer-requirements  # The hash of the peer requirements
+    --help(-h)                            # Print help
+]
+
+# Manage plugins.
+export extern "yarn plugin" [
+    --help(-h)  # Print help
+]
+
+# Verify that imported plugins match upstream checksums.
+export extern "yarn plugin check" [
+    --json      # Format output as an NDJSON stream
+    --help(-h)  # Print help
+]
+
+# Download a plugin.
+export extern "yarn plugin import" [
+    name: string@yarn-official-plugins  # An official plugin's name, a URL or a path
+    --[no-]checksum                     # Verify (or skip verifying) checksum if already imported
+    --help(-h)                          # Print help
+]
+
+# Build a plugin from sources.
+export extern "yarn plugin import from sources" [
+    name: string@yarn-official-plugins  # The plugin
+    --path: directory                   # Where to clone the repository
+    --repository: string                # The repository to clone
+    --branch: string                    # The branch to clone
+    --no-minify                         # Build a non-minified plugin, for debugging
+    --force(-f)                         # Clone the repository again instead of fetching
+    --help(-h)                          # Print help
+]
+
+# List the official plugins.
+export extern "yarn plugin list" [
+    --json      # Format the output as an NDJSON stream
+    --help(-h)  # Print help
+]
+
+# Remove a plugin.
+export extern "yarn plugin remove" [
+    name: string@yarn-installed-plugins  # The plugin
+    --help(-h)                           # Print help
+]
+
+# List the active plugins.
+export extern "yarn plugin runtime" [
+    --json      # Format the output as an NDJSON stream
+    --help(-h)  # Print help
+]
+
+# Change settings of the project.
+export extern "yarn set" [
+    --help(-h)  # Print help
+]
+
+# Enforce a package resolution.
+export extern "yarn set resolution" [
+    descriptor: yarn-pkg-spec  # The descriptor to resolve
+    resolution: string         # The resolution
+    --save(-s)                 # Persist the resolution in the top-level manifest
+    --help(-h)                 # Print help
+]
+
+# Lock the yarn version the project uses.
+export extern "yarn set version" [
+    version: string@[stable canary classic berry self latest]  # A release, a version, a URL or a file
+    --yarn-path       # Set yarnPath to the downloaded release
+    --only-if-needed  # Only lock the version if it isn't locked already
+    --help(-h)        # Print help
+]
+
+# Build yarn from sources.
+export extern "yarn set version from sources" [
+    --path: directory     # Where to clone the repository
+    --repository: string  # The repository to clone
+    --branch: string      # The branch to clone
+    --plugin*: string     # Also build this plugin
+    --dry-run(-n)         # Show build commands without executing them
+    --no-minify           # Build a non-minified bundle, for debugging
+    --force(-f)           # Clone the repository again instead of fetching
+    --skip-plugins        # Don't update the contrib plugins
+    --help(-h)            # Print help
+]
+
+# Make a tarball of the active workspace.
+export extern "yarn pack" [
+    --install-if-needed  # Run yarn install first if the package has build scripts
+    --dry-run(-n)        # Print the files without making the archive
+    --json               # Format the output as an NDJSON stream
+    --out(-o): path      # Where to write the archive
+    --help(-h)           # Print help
+]
+
+# Add the yarn files to the version control system.
+export extern "yarn stage" [
+    (
+        --commit(-c)   # Commit the staged files
+        | --reset(-r)  # Remove every file from the staging area
+    )?
+    --dry-run(-n)      # Print the commit message and files without staging
+    --help(-h)         # Print help
+]
+
+# Bump the version of the active workspace.
+export extern "yarn version" [
+    strategy: string@$yarn_version_strategies  # The bump, or an exact version
+    (
+        --deferred(-d)                         # Bump the version during the next release cycle
+        | --immediate(-i)                      # Bump the version now
+    )?
+    --all                                      # Apply across all deferred workspaces (immediate mode)
+    --recursive(-R)                            # Release transitive dependent workspaces too
+    --exact                                    # Use exact version numbers when updating workspace ranges
+    --prerelease: string                       # Prerelease pattern (e.g. `rc.%n`)
+    --dry-run                                  # Print planned version updates without writing manifests
+    --force                                    # Apply even when no version files exist
+    --json                                     # Format output as an NDJSON stream
+    --help(-h)                                 # Print help
+]
+
+# Apply the deferred version bumps at once.
+export extern "yarn version apply" [
+    --all                    # Apply the changes of every workspace
+    --recursive(-R)          # Release the transitive workspaces too
+    --exact                  # Write exact workspace versions instead of ranges
+    --prerelease[=]: string  # Add a prerelease identifier to the new versions
+    --dry-run                # Print the versions without changing anything
+    --force                  # Proceed even if constraints or checks report warnings
+    --json                   # Format the output as an NDJSON stream
+    --help(-h)               # Print help
+]
+
+# Check that the relevant packages have been bumped.
+export extern "yarn version check" [
+    --interactive(-i)  # Choose the bumps interactively
+    --help(-h)         # Print help
+]
+
+# Generate editor SDK wrappers for Plug'n'Play TypeScript/ESLint/Prettier support.
+export extern "yarn sdks" [
+    ...integrations: string@[base vim vscode]  # Editor SDKs to generate (`base` + editors)
+    --verbose(-v)                              # Verbose SDK generation output
+    --help(-h)                                 # Print help
+]
+
+# --- yarn npm (registry commands) -----------------------------------------------------------------
+
+# Interact with the npm registry.
+export extern "yarn npm" [
+    --help(-h)  # Print help
+]
+
+# Audit the installed packages for vulnerabilities.
+export extern "yarn npm audit" [
+    --all(-A)                                             # Audit the dependencies of every workspace
+    --recursive(-R)                                       # Audit transitive dependencies too
+    --environment: string@[all production development]    # Which dependencies to cover
+    --json                                                # Format the output as an NDJSON stream
+    --no-deprecations                                     # Don't report deprecated packages
+    --severity: string@[info low moderate high critical]  # Lowest severity to show
+    --exclude*: string@yarn-deps                          # Exclude specific packages from audit
+    --ignore*: string                                     # Ignore specific advisory IDs
+    --help(-h)                                            # Print help
+]
+
+# Show information about a package from the registry.
+export extern "yarn npm info" [
+    ...packages: yarn-pkg-spec  # The packages
+    --fields(-f): list<string>  # Manifest fields to show
+    --json                      # Format the output as an NDJSON stream
+    --help(-h)                  # Print help
+]
+
+# Store login information for the npm registry.
+export extern "yarn npm login" [
+    --scope(-s): string  # Log in to the registry of this scope
+    --publish            # Log in to the publish registry
+    --always-auth        # Set `npmAlwaysAuth: true` for this registry
+    --web-login          # Force browser-based web authentication
+    --help(-h)           # Print help
+]
+
+# Log out of the npm registry.
+export extern "yarn npm logout" [
+    (
+        --scope(-s): string  # Log out of the registry of this scope
+        | --publish          # Log out of the publish registry
+        | --all(-A)          # Log out of every registry
+    )?
+    --help(-h)               # Print help
+]
+
+# Publish the active workspace to the npm registry.
+export extern "yarn npm publish" [
+    --access: string@[public restricted]  # Access level of the published package
+    --tag: string                         # The dist-tag to attach the package to
+    --tolerate-republish                  # Warn and exit when the version is already published
+    --otp: string                         # The one-time password
+    --provenance                          # Generate SLSA provenance statement
+    --dry-run(-n)                         # Simulate publish without uploading tarball
+    --staged                              # Stage package release for deferred 2FA approval
+    --json                                # Format output as an NDJSON stream
+    --help(-h)                            # Print help
+]
+
+# Manage staged npm package releases.
+export extern "yarn npm stage" [
+    --help(-h)  # Print help
+]
+
+# Approve and publish a staged npm release.
+export extern "yarn npm stage approve" [
+    id: string     # The staged release
+    --otp: string  # One-time password
+    --help(-h)     # Print help
+]
+
+# List staged npm releases.
+export extern "yarn npm stage list" [
+    package?: string@yarn-deps  # Optional package filter
+    --json                      # Format output as an NDJSON stream
+    --help(-h)                  # Print help
+]
+
+# Reject and delete a staged npm release.
+export extern "yarn npm stage reject" [
+    id: string     # The staged release
+    --otp: string  # One-time password
+    --help(-h)     # Print help
+]
+
+# Manage the dist-tags of a package.
+export extern "yarn npm tag" [
+    --help(-h)  # Print help
+]
+
+# Add a dist-tag to a version of a package.
+export extern "yarn npm tag add" [
+    package: yarn-pkg-spec  # The package and version (name@version)
+    tag: string             # The tag
+    --help(-h)              # Print help
+]
+
+# List the dist-tags of a package.
+export extern "yarn npm tag list" [
+    package?: string@yarn-deps  # The package
+    --json                      # Format the output as an NDJSON stream
+    --help(-h)                  # Print help
+]
+
+# Remove a dist-tag from a package.
+export extern "yarn npm tag remove" [
+    package: string@yarn-deps  # The package
+    tag: string                # The tag
+    --help(-h)                 # Print help
+]
+
+# Print the name of the authenticated user.
+export extern "yarn npm whoami" [
+    --scope(-s): string  # Use the registry of this scope
+    --publish            # Use the publish registry
+    --help(-h)           # Print help
+]
+
+# Some examples are from tldr-pages (https://github.com/tldr-pages/tldr), under CC BY 4.0.
