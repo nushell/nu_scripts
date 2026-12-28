@@ -100,8 +100,7 @@ def get_keep [] {
 
   $keep
   | str trim
-  | split column " "
-  | get column1
+  | split row -r '\s+'
 }
 
 # List all the branches that have been merged fully into the default branch.
