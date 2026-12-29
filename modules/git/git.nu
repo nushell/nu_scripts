@@ -1,35 +1,21 @@
-export def _git_stat [n]  {
-    do -i {
-        git log -n $n --pretty=»¦«%h --stat
-        | lines
-        | reduce -f { c: '', r: [] } {|it, acc|
-            if ($it | str starts-with '»¦«') {
-                $acc | upsert c ($it | str substring 6.. )
-            } else if ($it | find -r '[0-9]+ file.+change' | is-empty) {
-                $acc
-            } else {
-                let x = (
-                    $it
-                    | split row ','
-                    | each {|x| $x
-                        | str trim
-                        | parse -r "(?P<num>[0-9]+) (?P<col>.+)"
-                        | get 0
-                        }
-                    | reduce -f {sha: $acc.c file:0 ins:0 del:0} {|i,a|
-                        let col = if ($i.col | str starts-with 'file') {
-                                'file'
-                            } else {
-                                $i.col | str substring ..3
-                            }
-                        let num = ($i.num | into int)
-                        $a | upsert $col $num
-                    }
-                )
-                $acc | upsert r ($acc.r | append $x)
+export def _git_stat [n] {
+    # A NUL starts each commit, even when Git has no diff to display.
+    # Without -z, Git quotes tabs and newlines in file names.
+    do -i { ^git log -n $n --pretty=%x00%h --numstat --no-notes --no-color --no-show-signature }
+    | split row (char nul)
+    | where { is-not-empty }
+    | each {|commit|
+        let rows = ($commit | lines | where { is-not-empty })
+        $rows | skip 1 | reduce -f {sha: ($rows | first), file: 0, ins: 0, del: 0} {|line, stats|
+            let fields = ($line | split row (char tab))
+            # Binary changes count as files but Git reports "-" for both counts.
+            {
+                sha: $stats.sha
+                file: ($stats.file + 1)
+                ins: ($stats.ins + (if $fields.0 == '-' { 0 } else { $fields.0 | into int }))
+                del: ($stats.del + (if $fields.1 == '-' { 0 } else { $fields.1 | into int }))
             }
         }
-        | get r
     }
 }
 
