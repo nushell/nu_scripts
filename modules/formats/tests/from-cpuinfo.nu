@@ -11,3 +11,9 @@ let x86 = "processor : 0\nflags : fpu sse2\nbugs : spectre_v1 spectre_v2\n\n"
 assert equal ($x86 | from cpuinfo) [
     {processor: "0", flags: [fpu sse2], bugs: [spectre_v1 spectre_v2]}
 ]
+
+# A colon in a field value must not introduce a second record.
+let details = "processor : 0\nmodel name : Vendor: Model: Rev 2\nflags : fpu sse2\nbugs :\n"
+assert equal ($details | from cpuinfo) [
+    {processor: "0", model_name: "Vendor: Model: Rev 2", flags: [fpu sse2], bugs: []}
+]
