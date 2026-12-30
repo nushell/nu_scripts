@@ -4,11 +4,11 @@ export def "from cpuinfo" [] {
     | split list ''
     | where { is-not-empty }
     | each {
-        split column ':'
+        split column --number 2 ':'
         | str trim
         | str replace -a ' ' '_' column0
         | transpose -r -d
-        | update flags? { split row ' ' }
-        | update bugs? { split row ' ' }
+        | update flags? { split row ' ' | where { is-not-empty } }
+        | update bugs? { split row ' ' | where { is-not-empty } }
     }
 }
