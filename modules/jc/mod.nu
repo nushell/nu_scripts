@@ -1,4 +1,4 @@
-def --env "nu-complete jc" [commandline: string] {
+def "nu-complete jc" [commandline: string] {
   let stor = stor open
 
   if $stor.jc_completions? == null {
