@@ -1,15 +1,17 @@
-def "nu-complete jc" [commandline: string] {
+def "nu-complete jc" [place: record] {
   let stor = stor open
+  let tables = $stor | columns
 
-  if $stor.jc_completions? == null {
+  if "jc_completions" not-in $tables {
     stor create --table-name jc_completions --columns { value: str, description: str, is_flag: bool }
   }
 
-  if $stor.jc_completions_ran? == null {
+  if "jc_completions_ran" not-in $tables {
     stor create --table-name jc_completions_ran --columns { _: bool }
   }
 
-  if $stor.jc_completions_ran == [] { try {
+  # `is-empty` is always false for a `stor` table, so count the rows instead.
+  if ($stor.jc_completions_ran | length) == 0 { try {
     let about = ^jc --about
     | from json
 
@@ -51,12 +53,12 @@ def "nu-complete jc" [commandline: string] {
     stor insert --table-name jc_completions_ran --data-record { _: true }
   } }
 
-  if ($commandline | str contains "-") {
-    $stor.jc_completions
-  } else {
-    $stor.jc_completions
-    | where is_flag == 0
-  } | select value description
+  let show_flags = $place.command | any { str contains "-" }
+
+  # `where` also reads the rows: a completer that returns an unread `stor` query offers nothing.
+  $stor.jc_completions
+  | where $show_flags or $it.is_flag == 0
+  | select value description
 }
 
 # Run `jc` (JSON Converter).
