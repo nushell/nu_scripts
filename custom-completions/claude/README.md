@@ -2,7 +2,11 @@
 
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) is an agentic coding tool by Anthropic that lives in your terminal.
 
-This completion script covers the `claude` command and its subcommands: `auth`, `mcp`, `plugin`, `agents`, `setup-token`, `doctor`, `update`, `upgrade`, and `install`.
+This completion script covers the `claude` command and its subcommands: `agents` and the background
+sessions (`attach`, `logs`, `respawn`, `rm`, `stop`), `auth`, `auto-mode`, `mcp`, `plugin` and its
+marketplaces, `doctor`, `gateway`, `import`, `install`, `purge`, `setup-token`, `ultrareview` and
+`update`. MCP servers, plugins, marketplaces, agents and saved sessions complete from your
+configuration.
 
 ## Install completion script
 

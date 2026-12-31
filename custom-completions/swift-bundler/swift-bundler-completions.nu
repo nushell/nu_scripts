@@ -1,474 +1,439 @@
-def "nu-complete sbun bundle-arg-values" [arg_name: string]: nothing -> list<string> {
-    ^swift-bundler bundle --experimental-dump-help
-        | from json
-        | get command.arguments
-        | where valueName == $arg_name
-        | get abstract
-        | parse "{_} ({values}){_}"
-        | get values
-        | split row "|"
+# Completions for swift-bundler, a tool for creating apps from Swift packages, in the completion language.
+# Load with `use swift-bundler-completions.nu *`.
+
+# --- Sources --------------------------------------------------------------------------------------
+
+const SBUN_DEFAULT_OPTIONS = [[option value description];
+    [bundler darwinApp "macOS, iOS, tvOS, or visionOS .app bundle"]
+    [bundler linuxGeneric "Generic Linux directory bundle"]
+    [bundler linuxAppImage "Standalone Linux AppImage"]
+    [bundler linuxRPM "Linux RPM package"]
+    [bundler windowsGeneric "Generic Windows directory bundle"]
+    [bundler windowsMSI "Windows MSI installer"]
+    [bundler androidAPK "Android APK package"]
+    [configuration debug "Debug build configuration"]
+    [configuration release "Release build configuration"]
+    [arch arm64 "64-bit ARM (Apple Silicon / aarch64)"]
+    [arch x86_64 "64-bit x86"]
+    [arch x86 "32-bit x86 (Android)"]
+    [arch armv7 "32-bit ARMv7 (Android)"]
+    [platform macOS "Apple macOS"]
+    [platform macCatalyst "Apple Mac Catalyst"]
+    [platform iOS "Apple iOS physical device"]
+    [platform iOSSimulator "Apple iOS Simulator"]
+    [platform tvOS "Apple tvOS physical device"]
+    [platform tvOSSimulator "Apple tvOS Simulator"]
+    [platform visionOS "Apple visionOS physical device"]
+    [platform visionOSSimulator "Apple visionOS Simulator"]
+    [platform linux "Linux desktop"]
+    [platform windows "Windows desktop"]
+    [platform android "Android device or emulator"]
+]
+
+const SBUN_OSES = {
+    macOS: "Apple macOS"
+    iOS: "Apple iOS"
+    visionOS: "Apple visionOS"
+    tvOS: "Apple tvOS"
+    linux: "Linux"
+    windows: "Windows"
+    android: "Android"
 }
 
-def "nu-complete sbun bundler" [] {
-    nu-complete sbun bundle-arg-values bundler
+const SBUN_SIMULATOR_OSES = {
+    iOS: "Apple iOS Simulator"
+    visionOS: "Apple visionOS Simulator"
+    tvOS: "Apple tvOS Simulator"
+    android: "Android Virtual Device"
 }
-def "nu-complete sbun configuration" [] {
-    nu-complete sbun bundle-arg-values configuration
-}
-def "nu-complete sbun arch" [] {
-    nu-complete sbun bundle-arg-values arch
-}
-def "nu-complete sbun platform" [] {
-    nu-complete sbun bundle-arg-values platform
-}
-def "nu-complete sbun apps" [context: string] {
-    let directory = $context
-        | split row --regex '\s+'
-        | skip until {|arg| $arg in ["--directory" "-d"] }
-        | get 1?
-        | default "./"
 
-    swift-bundler config apps list --json --directory $directory | from json | get name
+# The values of `--bundler`, `--configuration`, `--arch` and `--platform`: swift-bundler's dumped help,
+# or the values of swift-bundler 3 when it is not installed.
+@refresh once
+def sbun-options []: nothing -> table<option: string, value: string, description: string> {
+    let help = try { ^swift-bundler bundle --experimental-dump-help | complete } catch { return $SBUN_DEFAULT_OPTIONS }
+    if $help.exit_code != 0 { return $SBUN_DEFAULT_OPTIONS }
+    let dumped = try {
+        $help.stdout | from json | get command.arguments
+        | where valueName? != null
+        | each {|arg|
+            $arg.abstract | parse '{_} ({values}){_}' | get --optional 0.values | default ''
+            | split row '|' | where $it != ''
+            | each {|v| {option: $arg.valueName, value: ($v | str trim), description: ''} }
+        }
+        | flatten
+    } catch { [] }
+    $SBUN_DEFAULT_OPTIONS | append $dumped | uniq-by option value
 }
-def "nu-complete sbun templates" [] {
-    swift-bundler templates list | lines | parse "* {value}: {description}"
-}
-def "nu-complete sbun devices" [] {
-    {
-        options: { match_description: true, sort: false }
-        completions: (swift-bundler devices list
-            | lines
-            | parse --regex r#'\* (?:(?<uuid>[a-zA-Z0-9-]+): )?(?<device>.*) \(.*\)$'#
-            | each {
-                if $in.uuid != null {
-                    rename --column {uuid: "value", device: "description"}
-                } else {
-                    rename --column {device: "value"}
-                }
+
+# The apps of Bundler.toml (the one `--config-file` or `--directory` names), or of
+# `swift-bundler config app ls` when it can't be read.
+@refresh 5sec --watch [Bundler.toml]
+export def sbun-apps [
+    --directory(-d): string
+    --config-file: string
+]: nothing -> table<value: string, description: string> {
+    let toml_path = if ($config_file | is-not-empty) {
+        $config_file
+    } else if ('Bundler.toml' | path exists) {
+        'Bundler.toml'
+    } else {
+        ($directory | default '.') | path join 'Bundler.toml'
+    }
+    if ($toml_path | path exists) {
+        let parsed = try {
+            open $toml_path | get -o apps | default {} | transpose value cfg
+            | each {|a|
+                let product = $a.cfg | get -o product | default ''
+                let ident = $a.cfg | get -o identifier | default ''
+                let desc = [$product $ident] | where $it != '' | str join ', '
+                {value: $a.value, description: (if $desc == '' { null } else { $desc })}
             }
-            | prepend "host")
+        } catch { [] }
+        if ($parsed | is-not-empty) { return $parsed }
     }
-}
-def "nu-complete sbun simulators" [] {
-    {
-        options: { match_description: true, sort: false }
-        completions: (swift-bundler simulators list
-            | lines
-            | parse --regex r#'\* (?:(?<uuid>[a-zA-Z0-9-]+): )?(?<simulator>.*) \(.*\)$'#
-            | each {
-                if $in.uuid != null {
-                    rename --column {uuid: "value", simulator: "description"}
-                } else {
-                    rename --column {simulator: "value"}
-                }
-            })
+    let dir = $directory | default './'
+    let out = try { ^swift-bundler config app ls --json --directory $dir | complete } catch { return [] }
+    if $out.exit_code == 0 {
+        return (try { $out.stdout | from json | each {|a| {value: $a.name, description: $a.product?} } } catch { [] })
     }
+    try {
+        let legacy = ^swift-bundler config apps list --json --directory $dir | complete
+        if $legacy.exit_code == 0 {
+            $legacy.stdout | from json | each {|a| {value: $a.name} }
+        } else { [] }
+    } catch { [] }
 }
 
-# A tool for creating apps from Swift packages.
+# The templates of `swift-bundler create`.
+@refresh 1min
+export def sbun-templates [--template-repository: string]: nothing -> table<value: string, description: string> {
+    let args = if ($template_repository | is-not-empty) {
+        [template ls --template-repository $template_repository]
+    } else {
+        [template ls]
+    }
+    let out = try { ^swift-bundler ...$args | complete } catch { return [] }
+    if $out.exit_code == 0 {
+        return ($out.stdout | lines | parse '* {value}: {description}')
+    }
+    try { ^swift-bundler templates list | lines | parse '* {value}: {description}' } catch { [] }
+}
+
+# Devices and simulators keep swift-bundler's order. Each is offered by id (described by its name)
+# and then by name, which swift-bundler also accepts, so typing part of a name finds it.
+def sbun-id-or-name [uuid: any, name: string] {
+    if ($uuid | is-empty) { {value: $name} } else { {value: $uuid, description: $name} }
+}
+
+# Devices to run on, by id and by name, the host first.
+@refresh 30sec
+export def sbun-devices []: nothing -> any {
+    let host_row = [{value: host, description: 'The host machine'}]
+    let out = try { ^swift-bundler device ls | complete } catch { return $host_row }
+    let text = if $out.exit_code == 0 {
+        $out.stdout
+    } else {
+        let legacy = try { ^swift-bundler devices list | complete } catch { return $host_row }
+        if $legacy.exit_code == 0 { $legacy.stdout } else { return $host_row }
+    }
+    let found = $text | lines | parse --regex '\* (?:(?<uuid>[a-zA-Z0-9-]+): )?(?<device>.*) \(.*\)$'
+    let ids = $found | each {|d| sbun-id-or-name $d.uuid $d.device }
+    let names = $found | where {|d| $d.uuid | is-not-empty } | each {|d| {value: $d.device, description: $d.uuid} }
+    {options: {sort: false}, completions: ($host_row ++ $ids ++ $names)}
+}
+
+# Simulators and Android virtual devices to run on, by id and by name.
+@refresh 30sec
+export def sbun-simulators []: nothing -> any {
+    let out = try { ^swift-bundler simulator ls | complete } catch { return [] }
+    let text = if $out.exit_code == 0 {
+        $out.stdout
+    } else {
+        let legacy = try { ^swift-bundler simulators list | complete } catch { return [] }
+        if $legacy.exit_code == 0 { $legacy.stdout } else { return [] }
+    }
+    let found = $text | lines | parse --regex '\* (?:(?<uuid>[a-zA-Z0-9-]+): )?(?<simulator>.*) \(.*\)$'
+    let ids = $found | each {|s| sbun-id-or-name $s.uuid $s.simulator }
+    let names = $found | where {|s| $s.uuid | is-not-empty } | each {|s| {value: $s.simulator, description: $s.uuid} }
+    {options: {sort: false}, completions: ($ids ++ $names)}
+}
+
+# Codesigning identities, by id, described by their names.
+@refresh 30sec
+export def sbun-identities []: nothing -> table<value: string, description: string> {
+    let out = try { ^swift-bundler identity ls | complete } catch { return [] }
+    let text = if $out.exit_code == 0 {
+        $out.stdout
+    } else {
+        let legacy = try { ^swift-bundler list-identities | complete } catch { return [] }
+        if $legacy.exit_code == 0 { $legacy.stdout } else { return [] }
+    }
+    $text | lines | parse --regex "^\\* (?<value>[^:]+): '(?<description>.*)'$"
+}
+
+# Indentation style for `swift-bundler create --indentation`: `tabs` or `spaces=<count>`.
+type sbun-indentation = ["tabs"] | ["spaces=" count: int]
+
+# General options
+type sbun-common-flags = (
+    --verbose(-v)  # Print verbose error messages
+    --help(-h)  # Show help information
+)
+
+# Build and codesigning options
+type sbun-bundle-flags = (
+    --bundler: string@sbun-options.value(option: bundler)  # Bundler backend to package with
+    --toolchain: directory  # Alternative Swift toolchain directory
+    --directory(-d): directory@cwd  # Package directory to build
+    --config-file: path  # Custom Bundler.toml configuration file
+    --output-directory(-o): directory  # Output directory for generated artifacts
+    --products-directory: directory  # Directory of products already built (with --skip-build)
+    --configuration(-c): string@sbun-options.value(option: configuration)  # Build configuration (debug or release)
+    --arch(-a)*: string@sbun-options.value(option: arch)  # Target CPU architecture
+    --scratch-path: directory  # Custom build scratch directory (default .build)
+    --Xswiftpm*: string  # Extra argument forwarded to SwiftPM
+    --Xxcodebuild*: string  # Extra argument forwarded to xcodebuild
+    --platform(-p): string@sbun-options.value(option: platform)  # Target platform to build for
+    (
+        --device: string@sbun-devices  # Target device UUID, name, or `host`
+        | --simulator: string@sbun-simulators  # Target simulator UUID or name
+    )?
+    --strip  # Strip the main executable
+    --identity: string@sbun-identities  # Codesigning identity
+    --azure-artifact-signing-metadata: path  # Azure Artifact Signing metadata JSON file
+    --provisioning-profile: path  # Provisioning profile to embed for Apple devices
+    --[no-]codesign  # Enable or disable application codesigning
+    --entitlements: path  # Entitlements plist for codesigning
+    --universal(-u)  # Build a universal binary (arm64 + x86_64)
+    --experimental-stand-alone  # Don't rely on system-wide libraries such as gtk (experimental)
+    --[no-]xcodebuild  # Use xcodebuild instead of SwiftPM for Apple builds
+    --skip-dependencies  # Skip building Swift Bundler builder dependencies
+)
+
+# --- swift-bundler --------------------------------------------------------------------------------
+
+# Create, build, and run apps from Swift packages.
 export extern swift-bundler [
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    --version  # Show the version
+    --help(-h)  # Show help information
 ]
 
 # Create an app bundle from a package.
+@requires [--products-directory --built-with-xcode] [--skip-build]
 export extern "swift-bundler bundle" [
-    app_name?: string@"nu-complete sbun apps"
-    # The name of the app to build.
-    --bundler: string@"nu-complete sbun bundler"
-    # The bundler to use.
-    --toolchain: string
-    # An alternative Swift toolchain to use.
-    --directory(-d): directory
-    # The directory containing the package to build. This changes the working directory before any other operation.
-    --config-file: path
-    # Overrides the default configuration file location.
-    --products-directory: directory
-    # The directory containing the built products. Can only be set when `--skip-build` is supplied.
-    --configuration(-c): string@"nu-complete sbun configuration"
-    # The build configuration to use.
-    --arch(-a): string@"nu-complete sbun arch"
-    # The architectures to build for. Defaults to the host architecture.
-    --scratch-path: directory
-    # A custom scratch directory path. Defaults to `.build` in the current directory.
-    --Xswiftpm: string
-    # Additional arguments to pass to the SwiftPM builder when building.
-    --Xxcodebuild: string
-    # Additional arguments to pass to the xcodebuild builder when building.
-    --platform(-p): string@"nu-complete sbun platform"
-    # The platform to build for. Defaults to the host platform.
-    --device: string@"nu-complete sbun devices"
-    # A device name, id or search term to select a target device (e.g. `"Apple TV"` or `"John Appleseed's iPhone"`). Can be a simulator. Use `"host"` to refer to the host machine.
-    --strip
-    # Strip the main executable.
-    --simulator: string@"nu-complete sbun simulators"
-    # A simulator name, id or search term to select the target simulator (e.g. `"iPhone 8"` or `"Apple Vision Pro"`).
-    --identity: string
-    # The identity to use for codesigning.
-    --provisioning-profile
-    # The provisioning profile to embed in the app (only applicable when targeting non-macOS physical Apple devices).
-    --codesign
-    # Codesign the application. Default on non-macOS Apple devices.
-    --no-codesign
-    # Do not codesign the application. Default on macOS, Linux and simulators.
-    --entitlements: path
-    # Provide an entitlements file to use when codesigning.
-    --universal(-u)
-    # Build a universal application. Equivalent to `--arch` `arm64` `--arch` `x86_64`.
-    --experimental-stand-alone
-    # Build an application which doesn't rely on any system-wide third-party libraries being installed (such as gtk). This features is experimental and potentially incompatible with `--universal`, use with care.
-    --xcodebuild
-    # Build with xcodebuild instead of SwiftPM. This is the default when building for non-macOS Apple platforms from a Mac, since SwiftPM has issues doing so.
-    --no-xcodebuild
-    # Force swiftpm to be used when targeting non-macOS Apple platforms. Use with care because many features, such as conditional dependencies in package manifests, may break.
-    --skip-build
-    # Skip the build step.
-    --show-bundle-path
-    # Print the path of the output bundle and exits. The bundle may not exist yet if you haven't already performed a build.
-    --built-with-xcode
-    # Treats the products in the products directory as if they were built by Xcode (which is the same as universal builds by SwiftPM). Can only be set when `--skip-build` is supplied.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    app?: string@sbun-apps  # App name from Bundler.toml
+    ...sbun-bundle-flags
+    --skip-build  # Skip the build step and bundle existing products
+    --show-bundle-path  # Print the output bundle path and exit
+    --built-with-xcode  # Treat the products directory as built by Xcode
+    ...sbun-common-flags
 ]
 
-# Run a package as an app.
+# Build and run a package as an app.
+@requires [--products-directory] [--skip-build]
 export extern "swift-bundler run" [
-    app_name?: string@"nu-complete sbun apps"
-    # The name of the app to build.
-    ...passThroughArguments
-    # Command line arguments to pass through to the app.
-    --bundler: string@"nu-complete sbun bundler"
-    # The bundler to use.
-    --toolchain: string
-    # An alternative Swift toolchain to use.
-    --directory(-d): directory
-    # The directory containing the package to build. This changes the working directory before any other operation.
-    --config-file: path
-    # Overrides the default configuration file location
-    --products-directory: directory
-    # The directory containing the built products. Can only be set when `--skip-build` is supplied.
-    --configuration(-c): string@"nu-complete sbun configuration"
-    # The build configuration to use.
-    --arch(-a): string@"nu-complete sbun arch"
-    # The architectures to build for. Defaults to the host architecture.
-    --scratch-path: directory
-    # A custom scratch directory path. Defaults to `.build` in the current directory.
-    --Xswiftpm: string
-    # Additional arguments to pass to the SwiftPM builder when building.
-    --Xxcodebuild: string
-    # Additional arguments to pass to the xcodebuild builder when building.
-    --platform(-p): string@"nu-complete sbun platform"
-    # The platform to build for. Defaults to the host platform.
-    --device: string@"nu-complete sbun devices"
-    # A device name, id or search term to select a target device (e.g. `"Apple TV"` or `"John Appleseed's iPhone"`). Can be a simulator. Use `"host"` to refer to the host machine.
-    --strip
-    # Strip the main executable.
-    --simulator: string@"nu-complete sbun simulators"
-    # A simulator name, id or search term to select the target simulator (e.g. `"iPhone 8"` or `"Apple Vision Pro"`).
-    --identity: string
-    # The identity to use for codesigning.
-    --provisioning-profile
-    # The provisioning profile to embed in the app (only applicable when targeting non-macOS physical Apple devices).
-    --codesign
-    # Codesign the application. Default on non-macOS Apple devices.
-    --no-codesign
-    # Do not codesign the application. Default on macOS, Linux and simulators.
-    --entitlements: path
-    # Provide an entitlements file to use when codesigning.
-    --universal(-u)
-    # Build a universal application. Equivalent to `--arch arm64 --arch x86_64`.
-    --experimental-stand-alone
-    # Build an application which doesn't rely on any system-wide third-party libraries being installed (such as gtk). This features is experimental and potentially incompatible with `--universal`, use with care.
-    --xcodebuild
-    # Build with xcodebuild instead of SwiftPM. This is the default when building for non-macOS Apple platforms from a Mac, since SwiftPM has issues doing so.
-    --no-xcodebuild
-    # Force swiftpm to be used when targeting non-macOS Apple platforms. Use with care because many features, such as conditional dependencies in package manifests, may break.
-    --env: path
-    # A file containing environment variables to pass to the app.
-    --skip-build
-    # Skips the building and bundling steps.
-    --hot
-    # Enables hot reloading.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    app?: string@sbun-apps  # App name from Bundler.toml
+    --
+    ...args: string  # Arguments passed through to the app
+    ...sbun-bundle-flags
+    --env: path  # Environment file loaded before running the app
+    --skip-build  # Skip building and bundling before running
+    --hot  # Enable hot reloading while running
+    ...sbun-common-flags
 ]
 
 # Clean a project's scratch directory.
 export extern "swift-bundler clean" [
-    --directory(-d): directory
-    # The directory containing the package to build.
-    --scratch-path: directory
-    # A custom scratch directory path. Defaults to `.build` in the current directory.
-    --toolchain: string
-    # An alternative Swift toolchain to use.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    --directory(-d): directory@cwd  # Package directory to clean
+    --scratch-path: directory  # Custom scratch directory (default .build)
+    --toolchain: directory  # Alternative Swift toolchain directory
+    ...sbun-common-flags
 ]
 
-# Create a new app package.
+# Create a new app package from a template.
 export extern "swift-bundler create" [
-    app_name: string
-    # The app's name. Must only contain characters from the English alphabet.
-    --identifier(-i): string
-    # The app's identifier (e.g. `"com.example.ExampleApp"`).
-    --version: string
-    # The app's initial version.
-    --category: string
-    # The app's category.
-    --icon: path
-    # The app's icon file (1024x1024 png or icns file).
-    --info-plist: path
-    # An Info.plist file containing entries to add to the app's configuration.
-    --directory(-d): directory
-    # Directory to create the app in. Default: create a new directory at `./[app-name]`.
-    --template(-t): string@"nu-complete sbun templates"
-    # Template to create the app from.
-    --template-repository: directory
-    # A directory to search for the template in.
-    --toolchain: string
-    # An alternative Swift toolchain to use.
-    --indentation: string
-    # Custom indentation style: either `"tabs"` or `"spaces=[count]"`. Defaults to `"spaces=4"`.
-    --force(-f)
-    # Force creation even if the template does not support the current OS and installed Swift version.
-    --vscode
-    # Add vscode configuration files necessary to enable ergonomic debugging.
-    --verbose(-v)
-    # Print verbose error messages.
-    --help(-h)
-    # Show help information.
+    app: string  # New app name (ASCII letters)
+    --identifier(-i): string  # Reverse-DNS bundle identifier (e.g. com.example.App)
+    --version: string  # Initial app version
+    --category: string  # App Store / desktop category identifier
+    --icon: path  # App icon file (1024x1024 PNG or ICNS)
+    --info-plist: path  # Extra Info.plist entries to merge
+    --directory(-d): directory  # Output directory for the created package
+    --template(-t): string@sbun-templates  # Project template name
+    --template-repository: directory  # Custom directory containing templates
+    --toolchain: directory  # Alternative Swift toolchain directory
+    --indentation: sbun-indentation  # Indentation style (`tabs` or `spaces=<count>`)
+    --force(-f)  # Create even if template OS or Swift version check fails
+    --vscode  # Generate VS Code debugging configuration
+    --no-auto-update  # Do not auto-update the default template repository
+    ...sbun-common-flags
 ]
 
-# Converts an xcodeproj to a Swift Bundler project.
+# Convert an Xcode project or workspace into a Swift Bundler package.
 export extern "swift-bundler convert" [
-    xcode_file: path
-    # Xcodeproj to convert.
-    --out(-o): directory
-    # The output directory.
-    --dont-warn
-    # Disables the experimental feature warning
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    project: path  # The .xcodeproj or .xcworkspace to convert
+    --out(-o): directory  # Output directory for the converted package
+    --dont-warn  # Suppress the experimental feature prompt
+    ...sbun-common-flags
 ]
 
-# List apps in the current Swift Bundler project.
-export extern "swift-bundler config apps" [
-    --directory(-d): directory
-    # The directory containing the package to inspect.
-    --json
-    # Format command output as JSON.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# --- swift-bundler config -------------------------------------------------------------------------
+
+# Inspect and migrate project configuration.
+export extern "swift-bundler config" [
+    ...sbun-common-flags
 ]
 
-# List apps in the current Swift Bundler project.
-export extern "swift-bundler config apps list" [
-    --directory(-d): directory
-    # The directory containing the package to inspect.
-    --json
-    # Format command output as JSON.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Inspect apps declared in Bundler.toml.
+export extern "swift-bundler config app(apps)" [
+    ...sbun-common-flags
 ]
 
-# Migrate a project's config file to the latest format.
+# List apps in a Swift Bundler project.
+export extern "swift-bundler config app ls(list)" [
+    --directory(-d): directory@cwd  # Package directory to inspect
+    --json  # Format output as JSON
+    ...sbun-common-flags
+]
+
+# Migrate Bundler.toml to the latest schema version.
 export extern "swift-bundler config migrate" [
-    --directory(-d): directory
-    # The directory containing the package to migrate.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    --directory(-d): directory@cwd  # Package directory to migrate
+    --config-file: path  # Custom Bundler.toml file to migrate
+    ...sbun-common-flags
 ]
 
-# List available iOS, tvOS, visionOS, and Android devices.
-export extern "swift-bundler devices" [
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Migrate Bundler.toml to the latest schema version (legacy alias).
+export extern "swift-bundler migrate" [
+    --directory(-d): directory@cwd  # Package directory to migrate
+    --config-file: path  # Custom Bundler.toml file to migrate
+    ...sbun-common-flags
 ]
 
-# List available iOS, tvOS, visionOS, and Android devices.
-export extern "swift-bundler devices list" [
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# --- swift-bundler device & simulator -------------------------------------------------------------
+
+# Manage connected physical target devices.
+export extern "swift-bundler device(devices)" [
+    ...sbun-common-flags
 ]
 
-# List available iOS, tvOS visionOS, and Android simulators.
-export extern "swift-bundler simulators" [
-    filter?: string
-    # A search term to filter simulators with.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# List available connected devices.
+@at-most-one [--apple --os]
+export extern "swift-bundler device ls(list)" [
+    --filter: string  # Substring filter for device names
+    --os*: string@$SBUN_OSES  # Filter devices by operating system
+    --apple  # List only Apple devices
+    ...sbun-common-flags
 ]
 
-# List available iOS, tvOS visionOS, and Android simulators.
-export extern "swift-bundler simulators list" [
-    filter?: string
-    # A search term to filter simulators with.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Manage target simulators and Android virtual devices.
+export extern "swift-bundler simulator(simulators)" [
+    ...sbun-common-flags
 ]
 
-# Boot an iOS, tvOS, visionOS, or Android simulator.
-export extern "swift-bundler simulators boot" [
-    id_or_name: string@"nu-complete sbun simulators"
-    # The id or name of the simulator to start. Substring matching is used when filtering simulator names.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# List available simulators and virtual devices.
+@at-most-one [--apple --os]
+export extern "swift-bundler simulator ls(list)" [
+    --filter: string  # Substring filter for simulator names
+    --os*: string@$SBUN_SIMULATOR_OSES  # Filter simulators by operating system
+    (
+        --booted  # Show only booted simulators
+        | --not-booted  # Show only shut-down simulators
+    )?
+    --apple  # List only Apple simulators
+    ...sbun-common-flags
 ]
 
-# Boot an iOS, tvOS, or visionOS simulator.
-export extern "swift-bundler simulators simctl boot" [
-    id_or_name: string@"nu-complete sbun simulators"
-    # The id or name of the simulator to start. Substring matching is used when filtering simulator names.
-    simctl_arguments?: string
-    # Additional arguments to pass through to simctl.
-    --arch: string@"nu-complete sbun arch"
-    # Architecture for the simulator.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Boot a simulator or Android virtual device.
+export extern "swift-bundler simulator boot" [
+    simulator: string@sbun-simulators  # Simulator UUID or name
+    ...sbun-common-flags
 ]
 
-# Boot an Android virtual device.
-export extern "swift-bundler simulators avd boot" [
-    name: string@"nu-complete sbun simulators"
-    # The name of the emulator to start. Supports partial substring matching.
-    emulator_arguments?: string
-    # Additional arguments for the 'emulator' CLI.
-    --arch: string@"nu-complete sbun arch"
-    # Architecture to boot the emulator with.
-    --verbose(-v)
-    # Print verbose error messages.
-    --attach
-    # Attach to 'emulator' CLI after booting the emulator.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Manage Apple CoreSimulator devices via simctl.
+export extern "swift-bundler simulator simctl" [
+    ...sbun-common-flags
 ]
 
-# List available templates.
-export extern "swift-bundler templates" [
-    --template-repository: directory
-    # An alternate directory to search for templates in.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Boot an iOS, tvOS, or visionOS simulator with simctl options.
+export extern "swift-bundler simulator simctl boot" [
+    simulator: string@sbun-simulators  # Simulator UUID or name
+    --
+    ...args: string  # Extra arguments forwarded to simctl
+    --arch: string@sbun-options.value(option: arch)  # Simulator CPU architecture
+    ...sbun-common-flags
 ]
 
-# List available templates.
-export extern "swift-bundler templates list" [
-    --template-repository: directory
-    # An alternate directory to search for templates in.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Manage Android Virtual Devices (AVDs).
+export extern "swift-bundler simulator avd" [
+    ...sbun-common-flags
 ]
 
-# Get info about a template.
-export extern "swift-bundler templates info" [
-    template: string@"nu-complete sbun templates"
-    # The template to get info about.
-    --template-repository: directory
-    # An alternate directory to search for the template in.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# Boot an Android virtual device with emulator options.
+export extern "swift-bundler simulator avd boot" [
+    simulator: string@sbun-simulators  # AVD name or substring
+    --
+    ...args: string  # Extra arguments forwarded to the Android emulator CLI
+    --arch: string@sbun-options.value(option: arch)  # Emulator CPU architecture
+    --attach  # Attach to the emulator process after booting
+    ...sbun-common-flags
 ]
 
-# Update the default templates to the latest version.
-export extern "swift-bundler templates update" [
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# --- swift-bundler template, identity & self ------------------------------------------------------
+
+# Manage project templates.
+export extern "swift-bundler template(templates)" [
+    ...sbun-common-flags
 ]
 
-# Generate the files required for Xcode to work nicely with a package.
-#
-# This requires Swift Bundler to be installed at `/opt/swift-bundler/swift-bundler`.
-export extern "swift-bundler generate-xcode-support" [
-    --directory(-d): directory
-    # The root directory of the package to generate Xcode support files for.
-    --config-file: path
-    # Overrides the default configuration file location.
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+# List available project templates.
+export extern "swift-bundler template ls(list)" [
+    --template-repository: directory  # Alternate directory containing templates
+    ...sbun-common-flags
+]
+
+# Show details and supported platforms for a template.
+export extern "swift-bundler template info" [
+    template: string@sbun-templates  # Template name to inspect
+    --template-repository: directory  # Alternate directory containing templates
+    ...sbun-common-flags
+]
+
+# Update the default template repository to the latest version.
+export extern "swift-bundler template update" [
+    ...sbun-common-flags
+]
+
+# Manage codesigning identities.
+export extern "swift-bundler identity(identities)" [
+    ...sbun-common-flags
 ]
 
 # List available codesigning identities.
+export extern "swift-bundler identity ls(list)" [
+    ...sbun-common-flags
+]
+
+# List available codesigning identities (legacy alias).
 export extern "swift-bundler list-identities" [
-    --verbose(-v)
-    # Print verbose error messages.
-    --version
-    # Show the version.
-    --help(-h)
-    # Show help information.
+    ...sbun-common-flags
+]
+
+# Inspect the Swift Bundler installation.
+export extern "swift-bundler self" [
+    ...sbun-common-flags
+]
+
+# Show where swift-bundler is installed, and its environment.
+export extern "swift-bundler self info" [
+    --json  # Format output as JSON
+    --help(-h)  # Show help information
+]
+
+# Generate Xcode support files for a Swift Bundler package.
+export extern "swift-bundler generate-xcode-support" [
+    --directory(-d): directory@cwd  # Package directory to generate Xcode support for
+    --config-file: path  # Custom Bundler.toml configuration file
+    ...sbun-common-flags
 ]
