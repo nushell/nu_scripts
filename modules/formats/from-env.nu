@@ -7,6 +7,10 @@ def "from env" []: string -> record {
     # A hash inside a quoted value is data. Only discard a comment outside it.
     | parse -r r#'^\s*(?<key>[^#=\s][^=#]*?)\s*=\s*(?<value>"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^#]*?)\s*(?:#.*)?$'#
     | update value {
+        # Single-quoted values are literal, including backslashes.
+        if ($in | str starts-with "'") and ($in | str ends-with "'") {
+            return ($in | str substring 1..<-1)
+        }
         # Consume escaped backslashes in double quotes before interpreting
         # n, r or t. Leave literal backslash pairs in bare paths alone.
         let double_quoted = ($in | str starts-with '"') and ($in | str ends-with '"')

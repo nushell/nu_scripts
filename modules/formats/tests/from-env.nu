@@ -36,3 +36,11 @@ assert equal ($escaped | from env) {
     NOTE: "say \"hi\"\t#1"
     UNC: '\\server\share'
 }
+
+# Single quotes protect Windows paths and regular expressions from escape expansion.
+let literals = [
+    r#'DIR='C:\new\reports\today' # path'#
+    r#'PATTERN='\r\n#\t''#
+    r#'EMPTY='''#
+] | str join (char nl)
+assert equal ($literals | from env) {DIR: 'C:\new\reports\today', PATTERN: '\r\n#\t', EMPTY: ''}
